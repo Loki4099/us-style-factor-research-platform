@@ -388,23 +388,114 @@ function CurrentSessionResult({ result, chinese }: { result: CurrentExperimentRe
           : ""}</small>
       </article>)}
     </section> : null}
-    <aside className={`experiment-product-gate ${result.product_promotion_allowed ? "eligible" : "blocked"}`}>
-      <strong>{result.product_promotion_allowed
-        ? (chinese ? "结果证据完整，但 Product 功能尚未开放" : "Result evidence is complete, but Product is unavailable")
-        : (chinese ? "禁止晋升为 Product 证据" : "Product evidence promotion prohibited")}</strong>
-      <p>{result.product_promotion_allowed
-        ? (chinese
-          ? "v0.24 尚未提供 Product 运行能力。本结果只属于当前浏览器会话，释放后会从后端内存删除。"
-          : "Product operations are unavailable in v0.24. This result belongs only to the browser session and is removed from backend memory on release.")
-        : (chinese
-          ? "存在失败分支，本次结果不完整；即使未来开放 Product，也不能把它作为晋升证据。释放会删除本次会话结果。"
-          : "Failed branches make this result incomplete. It cannot become promotion evidence even after Product is introduced. Release deletes the session result.")}</p>
-    </aside>
+    {result.product_promotion_allowed
+      ? <ProductPromotionPanel
+        taskId={result.task_id}
+        sourceBranch={selectedBranch}
+        chinese={chinese}
+      />
+      : <aside className="experiment-product-gate blocked">
+        <strong>{chinese ? "禁止晋升为 Product 证据" : "Product evidence promotion prohibited"}</strong>
+        <p>{chinese
+          ? "存在失败分支，本次结果不完整，不能作为 Product 晋升证据；释放会删除本次会话结果。"
+          : "Failed branches make this result incomplete, so it cannot become Product evidence. Release deletes the session result."}</p>
+      </aside>}
   </section>;
 }
 
 type ResultBranch = CurrentExperimentResult["branches"][number];
 type ResultPoint = ResultBranch["series"][number];
+
+function ProductPromotionPanel({
+  taskId,
+  sourceBranch,
+  chinese,
+}: {
+  taskId: string;
+  sourceBranch: ResultBranch;
+  chinese: boolean;
+}) {
+  const [productKey, setProductKey] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [description, setDescription] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const validKey = /^[a-z][a-z0-9_-]{2,95}$/.test(productKey);
+  const promotion = useMutation({
+    mutationFn: () => api.promoteExperimentToProduct(taskId, {
+      source_experiment_run_id: sourceBranch.experiment_run_id,
+      product_key: productKey,
+      display_name: displayName.trim(),
+      description: description.trim() || null,
+      user_confirmation: true,
+    }),
+  });
+  return <aside className="experiment-product-gate eligible">
+    <strong>{chinese ? "将完整实验晋升为 Product" : "Promote complete experiment to Product"}</strong>
+    <p>{chinese
+      ? `当前选择：${sourceBranch.schedule_key === "weekly" ? "周频" : "月频"} · ${sourceBranch.strategy_variant_key}/${sourceBranch.strategy_preset_key}。晋升会同时冻结该配置的 10/20 bps 双成本完整证据。`
+      : `Selected: ${sourceBranch.schedule_key} · ${sourceBranch.strategy_variant_key}/${sourceBranch.strategy_preset_key}. Promotion freezes the complete 10/20 bps evidence cohort together.`}</p>
+    <form className="product-promotion-form" onSubmit={(event) => {
+      event.preventDefault();
+      if (validKey && displayName.trim() && confirmed) promotion.mutate();
+    }}>
+      <label><span>{chinese ? "Product 标识" : "Product key"}</span>
+        <input
+          value={productKey}
+          pattern="[a-z][a-z0-9_-]{2,95}"
+          maxLength={96}
+          required
+          placeholder="weekly_momentum"
+          onChange={(event) => setProductKey(event.target.value)}
+        />
+        <small>{chinese ? "稳定且不可变：小写字母开头，仅限字母、数字、_、-。" : "Stable and immutable: lowercase letters, digits, _ and -."}</small>
+      </label>
+      <label><span>{chinese ? "显示名称" : "Display name"}</span>
+        <input
+          value={displayName}
+          maxLength={240}
+          required
+          onChange={(event) => setDisplayName(event.target.value)}
+        />
+      </label>
+      <label className="wide"><span>{chinese ? "说明（可选）" : "Description (optional)"}</span>
+        <textarea
+          value={description}
+          maxLength={4000}
+          rows={3}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+      </label>
+      <label className="product-promotion-confirm wide">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+        <span>{chinese
+          ? "我确认把所选策略与调仓频率的完整研究证据永久复制到 Product。"
+          : "I confirm copying this strategy and schedule's complete research evidence into durable Product ownership."}</span>
+      </label>
+      <button
+        type="submit"
+        disabled={!validKey || !displayName.trim() || !confirmed || promotion.isPending}
+      >{promotion.isPending
+        ? (chinese ? "正在晋升…" : "Promoting…")
+        : (chinese ? "晋升为 Product" : "Promote to Product")}</button>
+    </form>
+    {promotion.error ? <ErrorState error={promotion.error} /> : null}
+    {promotion.data ? <div className="product-promotion-success" role="status">
+      <strong>{promotion.data.reused
+        ? (chinese ? "已复用相同 Product 版本" : "Identical Product version reused")
+        : (chinese ? "Product 版本已创建" : "Product version created")}</strong>
+      <span>{promotion.data.product_key} · v{promotion.data.version_number}</span>
+      <code>{promotion.data.product_version_id}</code>
+      {promotion.data.warning_codes?.length ? <small>{chinese ? "永久警告" : "Permanent warnings"}: {promotion.data.warning_codes.join(", ")}</small> : null}
+      <p>{chinese
+        ? "研究证据现已由 Product 持有，可以安全释放当前实验会话。"
+        : "The evidence is now Product-owned; this experiment session can be released safely."}</p>
+    </div> : null}
+  </aside>;
+}
 
 function CurrentResultBranch({ branch, chinese }: { branch: ResultBranch; chinese: boolean }) {
   const full = branch.windows.find((window) => window.window_key === "full_history");

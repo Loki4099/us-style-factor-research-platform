@@ -53,6 +53,7 @@ class ProductIdentitySeed(StrictModel):
     @model_validator(mode="after")
     def validate_identity(self) -> ProductIdentitySeed:
         required = {
+            "stable_product_key",
             "contract_release_sha256",
             "product_research_evidence_fingerprint",
             "research_asset_pool_revision_id",
@@ -62,7 +63,12 @@ class ProductIdentitySeed(StrictModel):
             "strategy_and_defense_preset_keys",
             "decision_schedule_key",
             "backtest_policy_key",
+            "market_execution_environment_key",
+            "benchmark_policy_key",
+            "research_asset_selection_identity",
             "production_usage_profile_key",
+            "production_activation_channel",
+            "production_asset_selection_identity",
         }
         if set(self.semantic_identity_fields) != required:
             raise ValueError("Product Version semantic identity fields are incomplete")
@@ -70,13 +76,19 @@ class ProductIdentitySeed(StrictModel):
 
 
 class ProductPromotionSeed(StrictModel):
-    source: Literal["completed_quality_passed_ephemeral_experiment_result"]
+    source: Literal["completed_ephemeral_experiment_result_with_no_failed_branches"]
     user_confirmation: Literal["required"]
     transaction: Literal["atomically_create_product_version_and_product_owned_research_evidence"]
     evidence_transfer: Literal["copy_and_verify_never_retain_a_required_experiment_fk"]
     experiment_after_success: Literal["may_expire_without_affecting_the_product"]
+    branch_cohort: Literal[
+        "exactly_one_decision_schedule_with_both_required_cost_profiles"
+    ]
     membership_admission: Literal[
-        "passed_research_gate_allows_evidence_backed_reconstruction_with_permanent_disclosure"
+        "source_experiment_membership_evidence_and_warnings_are_preserved_without_product_requalification"
+    ]
+    quality_warning_permission: Literal[
+        "warnings_are_copied_and_displayed_but_never_block_product_creation"
     ]
     warning_propagation: Literal[
         "copy_all_source_quality_warnings_losslessly_into_product_evidence"
@@ -141,7 +153,8 @@ class ProductResearchEvidenceSeed(StrictModel):
     ownership: Literal["product_owned_immutable_snapshot"]
     source_experiment_identity: Literal["audit_value_only_not_a_foreign_key_or_runtime_dependency"]
     required_cost_profiles: tuple[Literal["standard_10bps_per_side", "stress_20bps_per_side"], ...]
-    benchmark_key: Literal["spy_total_return"]
+    benchmark_source: Literal["source_market_execution_environment"]
+    benchmark_identity_fields: tuple[str, ...]
     required_contents: tuple[str, ...]
     product_page_source: Literal[
         "product_owned_evidence_only_never_recompute_or_read_expired_experiment_content"
@@ -154,11 +167,18 @@ class ProductResearchEvidenceSeed(StrictModel):
             "stress_20bps_per_side",
         }:
             raise ValueError("Product evidence must retain both cost profiles")
+        if set(self.benchmark_identity_fields) != {
+            "market_execution_environment_key",
+            "benchmark_policy_key",
+            "benchmark_subject_security_key",
+            "benchmark_dataset_revision_id",
+        }:
+            raise ValueError("Product Research Evidence benchmark identity is incomplete")
         if set(self.required_contents) != {
             "resolved_research_configuration",
             "contract_release_sha256",
-            "exact_research_asset_pool_and_dataset_revisions",
-            "factor_signal_model_strategy_and_schedule_identities",
+            "exact_research_asset_pool_selection_and_dataset_revisions",
+            "factor_signal_model_strategy_schedule_and_market_environment_identities",
             "daily_gross_net_and_benchmark_paths",
             "transaction_cost_and_turnover_paths",
             "result_metrics_and_evaluation_windows",
@@ -174,9 +194,24 @@ class ProductDeploymentSeed(StrictModel):
     activation: Literal[
         "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version"
     ]
+    activation_permission: Literal[
+        "user_controlled_and_never_blocked_by_quality_warnings"
+    ]
     schedule_source: Literal["research_methods_decision_schedule"]
+    production_binding: Literal[
+        "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version"
+    ]
+    asset_selection_mapping: Literal[
+        "research_all_pool_maps_to_bound_production_channel_current_membership_and_research_subset_maps_to_the_exact_security_sid_subset"
+    ]
+    environment_compatibility: Literal[
+        "production_scope_must_match_the_source_market_instrument_family_currency_and_calendar_environment"
+    ]
     current_input: Literal[
-        "latest_independently_passed_production_head_resolved_and_pinned_per_decision"
+        "latest_active_production_head_resolved_and_pinned_per_decision_without_a_second_product_admission_gate"
+    ]
+    input_unavailability: Literal[
+        "attempt_the_due_run_and_publish_no_new_recommendation_when_required_inputs_are_objectively_unavailable"
     ]
     research_input_substitution: Literal["forbidden"]
     retirement_command: Literal[
@@ -234,6 +269,9 @@ class ProductRecommendationSeed(StrictModel):
     ]
     candidate_population: Literal[
         "full_rankable_and_unrankable_production_population_with_explicit_missing_reasons"
+    ]
+    quality_warning_permission: Literal[
+        "warnings_are_visible_and_never_block_creation_activation_or_a_run_attempt"
     ]
 
     @model_validator(mode="after")
@@ -306,7 +344,7 @@ class ProductFailurePolicySeed(StrictModel):
 
 
 class ProductRegistry(StrictModel):
-    schema_version: Literal["v0.24.products.v2"]
+    schema_version: Literal["v0.24.products.v3"]
     contract_kind: Literal["products"]
     contract_version: Literal["0.24.0"]
     scope: ProductScopeSeed
@@ -391,11 +429,17 @@ class ProductRegistry(StrictModel):
         }
         if cost_profiles != set(self.research_evidence.required_cost_profiles):
             raise ValueError("Product evidence cost profiles differ from Research Methods")
-        benchmark = backtest.get("benchmark")
-        if not isinstance(benchmark, Mapping) or benchmark.get("benchmark_key") != (
-            self.research_evidence.benchmark_key
+        active_environments = tuple(
+            item
+            for item in _mapping_items(research_methods, "market_execution_environments")
+            if item.get("runtime_status") == "active"
+        )
+        if not active_environments or any(
+            not str(item.get("benchmark_policy_key", "")).strip()
+            or not str(item.get("benchmark_subject_security_key", "")).strip()
+            for item in active_environments
         ):
-            raise ValueError("Product benchmark differs from Research Methods")
+            raise ValueError("Product requires a benchmark identity for every active environment")
 
         model_state_fields = {
             str(field["name"])

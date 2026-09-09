@@ -13,13 +13,14 @@ import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     ResolvedAssetPool,
 )
 from style_rotation.experiment.run_context import (
     ResolvedRunInputs,
     ResolvedRunWindow,
+    RunContextError,
     RunContextRequest,
     RunContextService,
 )
@@ -138,6 +139,52 @@ def test_request_a_then_a_plus_b_reuses_a_series_without_republishing_it(
     assert first_a.dataset_revision_id == combined_a.dataset_revision_id
     assert len(publisher.manifests) == 2
     assert combined.reused is False
+
+
+def test_fixed_subset_factor_series_cannot_be_reused_as_all_pool(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    all_pool_inputs = _inputs(pool=pool)
+    selected_sid = all_pool_inputs.context.available_security_sids[0]
+    subset_context = RunContextService(
+        _Boundary(pool), project_root=ROOT, data_root=ROOT / "data"
+    ).resolve(
+        RunContextRequest(
+            profile="research_backtest",
+            activation_channel="research_fixture",
+            window=_window(),
+            factor_dataset_ids=(),
+            asset_selection_mode="subset",
+            selected_security_sids=(selected_sid,),
+        )
+    )
+    subset_frames = {
+        role: all_pool_inputs.frame(role) for role in all_pool_inputs.roles
+    }
+    subset_frames["valuation_market"] = subset_frames["valuation_market"].loc[
+        subset_frames["valuation_market"]["security_sid"] == str(selected_sid)
+    ]
+    subset_inputs = ResolvedRunInputs(context=subset_context, frames=subset_frames)
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    request = FactorMaterializationRequest(definition_ids=("core.total_return.w5",))
+
+    subset_result = service.materialize(subset_inputs, request)
+    all_pool_result = service.materialize(all_pool_inputs, request)
+
+    subset_dataset = subset_result.dataset("factor_value_daily")
+    all_pool_dataset = all_pool_result.dataset("factor_value_daily")
+    assert subset_dataset.factor_series_id != all_pool_dataset.factor_series_id
+    assert subset_result.reused is False
+    assert all_pool_result.reused is False
+    assert load_factor_dataset(subset_result, "factor_value_daily")[
+        "security_sid"
+    ].nunique() == 1
+    assert load_factor_dataset(all_pool_result, "factor_value_daily")[
+        "security_sid"
+    ].nunique() == 2
+    assert len(publisher.manifests) == 2
 
 
 def test_shorter_window_reads_a_compatible_long_series_without_recomputation(
@@ -432,11 +479,11 @@ def test_security_panel_uses_eligibility_intervals_not_observed_price_bounds(
 ) -> None:
     pool = _pool()
     delayed = replace(
-        pool.eligibility[0],
+        pool.asset_states[0],
         effective_from=date(2007, 1, 3),
         effective_to=date(2007, 1, 8),
     )
-    pool = replace(pool, eligibility=(delayed, pool.eligibility[1]))
+    pool = replace(pool, asset_states=(delayed, pool.asset_states[1]))
     inputs = _inputs(pool=pool)
 
     result = FactorMaterializationService(
@@ -469,25 +516,17 @@ def test_unbound_context_source_fails_closed_instead_of_using_old_readers(
         )
 
 
-def test_definition_applicability_partitions_a_mixed_asset_pool_without_request_identity(
-    tmp_path: Path,
-) -> None:
+def test_run_context_rejects_a_mixed_stock_and_etf_experiment() -> None:
     pool = _pool()
-    etf = replace(pool.eligibility[1], instrument_type="ETF")
-    inputs = _inputs(pool=replace(pool, eligibility=(pool.eligibility[0], etf)))
-    result = FactorMaterializationService(
-        _Publisher(), factor_root=tmp_path / "factors"
-    ).materialize(
-        inputs,
-        FactorMaterializationRequest(
-            definition_ids=("core.total_return.w5", "xs.XS020_VOLUME_SHOCK_50D"),
+    etf = replace(pool.asset_states[1], instrument_family="etf")
+    with pytest.raises(
+        RunContextError,
+        match=(
+            "market_execution_environment_requires_one_market_"
+            "instrument_family_and_currency"
         ),
-    )
-
-    payload = load_factor_dataset(result, "factor_value_daily")
-    subjects = payload.groupby("factor_definition_id")["security_sid"].nunique()
-    assert subjects["core.total_return.w5"] == 2
-    assert subjects["xs.XS020_VOLUME_SHOCK_50D"] == 1
+    ):
+        _inputs(pool=replace(pool, asset_states=(pool.asset_states[0], etf)))
 
 
 def test_context_factor_is_stored_once_per_definition_and_session(tmp_path: Path) -> None:
@@ -559,7 +598,7 @@ def _inputs(*, gap: bool = False, pool: ResolvedAssetPool | None = None) -> Reso
     )
     sessions = pd.bdate_range("2006-12-20", "2007-01-10")
     rows: list[dict[str, Any]] = []
-    for security_offset, security_sid in enumerate(context.eligible_security_sids):
+    for security_offset, security_sid in enumerate(context.available_security_sids):
         for index, session in enumerate(sessions):
             if gap and security_offset == 0 and session == pd.Timestamp("2007-01-04"):
                 continue
@@ -584,7 +623,7 @@ def _inputs(*, gap: bool = False, pool: ResolvedAssetPool | None = None) -> Reso
         }
     )
     benchmark = valuation.loc[
-        valuation["security_sid"] == str(context.eligible_security_sids[0])
+        valuation["security_sid"] == str(context.available_security_sids[0])
     ].copy()
     return ResolvedRunInputs(
         context=context,
@@ -642,13 +681,13 @@ def _full_inputs() -> ResolvedRunInputs:
             )
             for role in roles
         ),
-        eligibility=tuple(
+        asset_states=tuple(
             replace(
                 item,
                 effective_from=sessions[0].date(),
                 effective_to=None,
             )
-            for item in pool.eligibility
+            for item in pool.asset_states
         ),
     )
     window = ResolvedRunWindow(
@@ -671,12 +710,13 @@ def _full_inputs() -> ResolvedRunInputs:
             activation_channel="research_fixture",
             window=window,
             factor_dataset_ids=(),
+            history_dataset_roles=tuple(sorted(roles)),
         )
     )
     ordinal = np.arange(len(sessions), dtype="float64")
     source_as_of = datetime(2026, 9, 3, tzinfo=UTC)
     valuation_rows: list[pd.DataFrame] = []
-    for offset, security_sid in enumerate(context.eligible_security_sids):
+    for offset, security_sid in enumerate(context.available_security_sids):
         close = 80.0 + offset * 20.0 + ordinal * 0.03 + np.sin(ordinal / (13.0 + offset))
         valuation_rows.append(
             pd.DataFrame(
@@ -784,21 +824,21 @@ def _pool() -> ResolvedAssetPool:
         )
         for role in ("benchmark_market", "calendar", "valuation_market")
     )
-    eligibility = tuple(
-        AssetPoolEligibility(
+    asset_states = tuple(
+        AssetPoolAssetState(
             security_sid=security_sid,
             listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"listing:{security_sid}"),
             security_key=f"fixture-{index}",
             name=f"Fixture {index}",
-            asset_class="equity",
-            instrument_type="common_stock",
+            market_key="US",
+            instrument_family="stock",
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
             effective_from=date(2005, 1, 3),
             effective_to=None,
             observed_at=None,
-            eligible=True,
+            data_admitted=True,
             reason_codes=(),
         )
         for index, security_sid in enumerate(security_sids)
@@ -809,7 +849,7 @@ def _pool() -> ResolvedAssetPool:
         activation_channel="research_fixture",
         head_generation=1,
         universe_definition_id=uuid.uuid5(uuid.NAMESPACE_URL, "universe:factor"),
-        universe_key="factor_fixture",
+        universe_key="sp500_historical_free_research",
         membership_mode="reconstructed",
         membership_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "membership:factor"),
         data_binding_set_id=uuid.uuid5(uuid.NAMESPACE_URL, "bindings:factor"),
@@ -819,5 +859,5 @@ def _pool() -> ResolvedAssetPool:
         coverage_end=date(2026, 9, 3),
         release_fingerprint=sha256_hexdigest({"asset_pool": "factor"}),
         bindings=bindings,
-        eligibility=eligibility,
+        asset_states=asset_states,
     )

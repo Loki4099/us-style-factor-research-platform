@@ -9,7 +9,7 @@
   "database_transition": "v024_database_baseline_active",
   "contract_release": {
     "manifest_path": "v0.24/contract_release.v0.24.0.json",
-    "manifest_sha256": "a00fd1691d5953e8f1e91632c3958af66e3f4408aedf9497cce8a176d21c92df"
+    "manifest_sha256": "9a6db1af72bb156c124623d4b1d11fcf52da0bf328c0a386f7d7229bc5944655"
   },
   "workers": [
     "api"

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import cast
 
@@ -11,6 +12,9 @@ from httpx import Response
 
 from style_rotation.api.actor_context import AuthenticatedActor
 from style_rotation.api.app import create_app
+from style_rotation.data.asset_pool import AssetRuntimeScope
+from style_rotation.product.management import ProductSummary
+from style_rotation.product.runtime import ProductRecommendationRunResult
 
 ROOT = Path(__file__).resolve().parents[2]
 OPENAPI = ROOT / "frontend" / "src" / "api" / "openapi.generated.json"
@@ -37,6 +41,127 @@ class _OperatorOnlyActor:
         )
 
 
+class _FullActor:
+    def current(self) -> AuthenticatedActor:
+        return AuthenticatedActor(
+            actor_key="server-owner",
+            roles=frozenset({"researcher", "operator"}),
+            authentication_source="test-server-context",
+        )
+
+
+class _ProductManagement:
+    def list(self) -> tuple[ProductSummary, ...]:
+        return (
+            ProductSummary(
+                product_definition_id=uuid.UUID(
+                    "11111111-1111-4111-8111-111111111111"
+                ),
+                product_key="weekly_etf",
+                display_name="Weekly ETF",
+                description="Durable Product",
+                lifecycle_state="active",
+                deployment_generation=2,
+                active_product_version_id=uuid.UUID(
+                    "22222222-2222-4222-8222-222222222222"
+                ),
+                latest_version_number=1,
+                decision_schedule_key="weekly",
+                production_activation_channel="production_us_etf_exact20",
+                recommendation_state="current",
+                recommendation_decision_session=date(2026, 9, 4),
+                recommendation_effective_session=date(2026, 9, 8),
+                warning_codes=("historical_membership_retrospective",),
+                created_at=datetime(2026, 9, 1, tzinfo=UTC),
+                updated_at=datetime(2026, 9, 4, tzinfo=UTC),
+            ),
+        )
+
+
+class _ProductRecommendations:
+    def run_due(self, product_key: str) -> ProductRecommendationRunResult:
+        assert product_key == "weekly_etf"
+        return ProductRecommendationRunResult(
+            product_key=product_key,
+            product_version_id=uuid.UUID("22222222-2222-4222-8222-222222222222"),
+            product_run_id=uuid.UUID("33333333-3333-4333-8333-333333333333"),
+            decision_session=date(2026, 9, 4),
+            status="completed",
+            product_recommendation_id=uuid.UUID(
+                "44444444-4444-4444-8444-444444444444"
+            ),
+            reused=True,
+            warning_codes=("historical_membership_retrospective",),
+        )
+
+
+class _ResearchPool:
+    def __init__(
+        self,
+        activation_channel: str,
+        *,
+        universe_key: str,
+        market_key: str,
+        instrument_family: str,
+        currency: str,
+        calendar_keys: tuple[str, ...],
+    ) -> None:
+        self.asset_pool_revision_id = uuid.uuid5(uuid.NAMESPACE_URL, activation_channel)
+        self.activation_channel = activation_channel
+        self.release_fingerprint = "a" * 64
+        self.universe_key = universe_key
+        self._scope = AssetRuntimeScope(
+            universe_key=universe_key,
+            market_keys=(market_key,),
+            instrument_families=(instrument_family,),
+            currencies=(currency,),
+            calendar_keys=calendar_keys,
+        )
+
+    def runtime_scope(self) -> AssetRuntimeScope:
+        return self._scope
+
+
+class _AssetPools:
+    def __init__(self) -> None:
+        self._pools = {
+            item.activation_channel: item
+            for item in (
+                _ResearchPool(
+                    "research_us_stock_sp500_historical",
+                    universe_key="sp500_historical_free_research",
+                    market_key="US",
+                    instrument_family="stock",
+                    currency="USD",
+                    calendar_keys=("XNYS",),
+                ),
+                _ResearchPool(
+                    "research_us_etf_exact20",
+                    universe_key="us_etf_exact20_research",
+                    market_key="US",
+                    instrument_family="etf",
+                    currency="USD",
+                    calendar_keys=("XNYS",),
+                ),
+                _ResearchPool(
+                    "research_cn_etf_style9_plus_star1",
+                    universe_key="cn_etf_style9_plus_star1",
+                    market_key="CN",
+                    instrument_family="etf",
+                    currency="CNY",
+                    calendar_keys=("XSHG", "XSHE"),
+                ),
+            )
+        }
+
+    def resolve(self, *, profile: str, activation_channel: str) -> _ResearchPool:
+        assert profile == "research_backtest"
+        try:
+            return self._pools[activation_channel]
+        except KeyError as error:
+            raise LookupError(activation_channel) from error
+
+
 def _assert_correlated_error(
     response: Response,
     *,
@@ -55,13 +180,19 @@ def _assert_correlated_error(
 
 
 def test_research_methods_publish_a_minimal_strongly_typed_view() -> None:
-    app = create_app(_Reader())
+    app = create_app(_Reader(), asset_pools=_AssetPools())  # type: ignore[arg-type]
     with TestClient(app) as client:
-        response = client.get("/api/v2/current/research-methods")
+        response = client.get(
+            "/api/v2/current/research-methods",
+            params={"activation_channel": "research_us_stock_sp500_historical"},
+        )
 
     assert response.status_code == 200
     assert len(response.content) < 5_000
     methods = response.json()["methods"]
+    scope = response.json()["scope"]
+    assert scope["market_execution_environment_key"] == "us_sp500_stock_v1"
+    assert scope["instrument_family"] == "stock"
     assert set(methods) == {
         "contract_version",
         "models",
@@ -82,6 +213,39 @@ def test_research_methods_publish_a_minimal_strongly_typed_view() -> None:
         "target_keys",
         "training_preset_keys",
     }
+    assert [item["variant_key"] for item in methods["strategies"]] == [
+        "cross_section_rank_top_k_large_cap"
+    ]
+    assert [item["variant_key"] for item in methods["defenses"]] == [
+        "rsp_spy63_relative_strength_defense"
+    ]
+
+
+def test_research_methods_are_filtered_by_resolved_asset_identity() -> None:
+    app = create_app(_Reader(), asset_pools=_AssetPools())  # type: ignore[arg-type]
+    with TestClient(app) as client:
+        us_etf = client.get(
+            "/api/v2/current/research-methods",
+            params={"activation_channel": "research_us_etf_exact20"},
+        )
+        cn_etf = client.get(
+            "/api/v2/current/research-methods",
+            params={"activation_channel": "research_cn_etf_style9_plus_star1"},
+        )
+        unscoped = client.get("/api/v2/current/research-methods")
+
+    assert us_etf.status_code == 200
+    assert us_etf.json()["scope"]["market_execution_environment_key"] == "us_etf_v1"
+    assert us_etf.json()["methods"]["defenses"] == []
+    assert [item["variant_key"] for item in us_etf.json()["methods"]["strategies"]] == [
+        "cross_section_rank_top_k_etf"
+    ]
+    assert cn_etf.status_code == 200
+    assert cn_etf.json()["scope"]["market_execution_environment_key"] == (
+        "cn_domestic_equity_etf_v1"
+    )
+    assert cn_etf.json()["methods"]["defenses"] == []
+    assert unscoped.status_code == 422
 
 
 def test_openapi_is_current_and_is_the_only_frontend_server_type_source() -> None:
@@ -207,7 +371,7 @@ def test_static_shell_and_missing_resources_have_explicit_boundaries(
     )
 
 
-def test_product_boundary_is_explicitly_unavailable_without_stale_milestones() -> None:
+def test_product_promotion_boundary_is_explicitly_available() -> None:
     app = create_app(_Reader())
     with TestClient(app) as client:
         runtime = client.get("/api/v2/runtime-status").json()
@@ -217,12 +381,33 @@ def test_product_boundary_is_explicitly_unavailable_without_stale_milestones() -
     app_source = (ROOT / "src" / "style_rotation" / "api" / "app.py").read_text(
         encoding="utf-8"
     )
-    frontend_source = (ROOT / "frontend" / "src" / "App.tsx").read_text(
-        encoding="utf-8"
-    )
-    assert runtime["product_operations_allowed"] is False
-    assert product["availability"] == "planned"
-    assert product["delivery_milestone"] == "not_scheduled"
+    assert runtime["product_operations_allowed"] is True
+    assert product["availability"] == "available"
+    assert product["delivery_milestone"] == "P4"
     assert "outside WP3" not in app_source
-    assert "Post-WP4" not in frontend_source
-    assert "Unavailable in v0.24" in frontend_source
+
+
+def test_product_catalog_and_manual_recommendation_use_current_typed_api() -> None:
+    app = create_app(
+        _Reader(),
+        actor_context=_FullActor(),
+        product_management=_ProductManagement(),  # type: ignore[arg-type]
+        product_recommendations=_ProductRecommendations(),
+    )
+    with TestClient(app) as client:
+        catalog = client.get("/api/v2/current/products")
+        run = client.post("/api/v2/current/products/weekly_etf/run")
+
+    assert catalog.status_code == 200
+    assert catalog.json()["items"][0]["product_key"] == "weekly_etf"
+    assert catalog.json()["items"][0]["recommendation_state"] == "current"
+    assert catalog.json()["quality"] == {
+        "state": "warning",
+        "codes": ["historical_membership_retrospective"],
+    }
+    assert run.status_code == 200
+    assert run.json()["status"] == "completed"
+    assert run.json()["reused"] is True
+    assert run.json()["product_recommendation_id"] == (
+        "44444444-4444-4444-8444-444444444444"
+    )

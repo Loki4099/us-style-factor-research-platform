@@ -1,17 +1,41 @@
 {
-  "accepted_at": "2026-09-04T10:42:35.986802+00:00",
-  "asset_pool_revision_id": "8184efa5-3deb-5461-8e5a-8c560ea65873",
+  "accepted_at": "2026-09-08T00:17:12.813055+00:00",
+  "asset_pool_revision_id": "5778c3cd-e2b8-5737-b6d1-0a6ed0df6634",
   "branch_count": 4,
   "cost_profiles": [
     "standard_10bps_per_side",
     "stress_20bps_per_side"
   ],
-  "elapsed_seconds": 265.544,
-  "plan_fingerprint": "e522d6b6623954ed7badb0fe18aa850ec00da64b1cdf28290dd06fffb270d7fa",
+  "elapsed_seconds": 78.241,
+  "plan_fingerprint": "ceec34f018bd1899b2be101d5f8685c5f0a5f145978272fdf4fe7688fa0f6bad",
   "progress_revisions": [
     {
       "completed_stage_count": 0,
-      "elapsed_seconds": 2.013,
+      "elapsed_seconds": 2.973,
+      "revision": 2,
+      "stage": "resolve_inputs",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 0,
+      "elapsed_seconds": 3.235,
+      "revision": 3,
+      "stage": "resolve_inputs",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 0,
+      "elapsed_seconds": 3.744,
+      "revision": 4,
+      "stage": "resolve_inputs",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
+      "completed_stage_count": 0,
+      "elapsed_seconds": 4.07,
       "revision": 5,
       "stage": "resolve_inputs",
       "status": "running",
@@ -19,143 +43,95 @@
     },
     {
       "completed_stage_count": 2,
-      "elapsed_seconds": 137.198,
-      "revision": 21,
+      "elapsed_seconds": 24.444,
+      "revision": 10,
       "stage": "resolve_or_materialize_factors",
       "status": "running",
       "total_stage_count": 10
     },
     {
+      "completed_stage_count": 3,
+      "elapsed_seconds": 44.002,
+      "revision": 12,
+      "stage": "materialize_signals",
+      "status": "running",
+      "total_stage_count": 10
+    },
+    {
       "completed_stage_count": 4,
-      "elapsed_seconds": 146.608,
-      "revision": 37,
+      "elapsed_seconds": 54.492,
+      "revision": 14,
       "stage": "assemble_training_context",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 5,
-      "elapsed_seconds": 153.996,
-      "revision": 49,
+      "elapsed_seconds": 59.462,
+      "revision": 17,
       "stage": "train_and_score_daily_model",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 6,
-      "elapsed_seconds": 167.22,
-      "revision": 61,
-      "stage": "sample_decision_schedule",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 6,
-      "elapsed_seconds": 168.996,
-      "revision": 65,
+      "elapsed_seconds": 67.308,
+      "revision": 20,
       "stage": "sample_decision_schedule",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 7,
-      "elapsed_seconds": 170.271,
-      "revision": 77,
+      "elapsed_seconds": 68.848,
+      "revision": 24,
       "stage": "build_strategy_targets",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 7,
-      "elapsed_seconds": 197.032,
-      "revision": 81,
-      "stage": "build_strategy_targets",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 7,
-      "elapsed_seconds": 197.297,
-      "revision": 85,
+      "elapsed_seconds": 74.262,
+      "revision": 26,
       "stage": "build_strategy_targets",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 8,
-      "elapsed_seconds": 203.405,
-      "revision": 101,
-      "stage": "simulate_backtest",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 8,
-      "elapsed_seconds": 225.82,
-      "revision": 105,
-      "stage": "simulate_backtest",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 8,
-      "elapsed_seconds": 232.562,
-      "revision": 109,
-      "stage": "simulate_backtest",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 8,
-      "elapsed_seconds": 247.098,
-      "revision": 113,
+      "elapsed_seconds": 75.535,
+      "revision": 30,
       "stage": "simulate_backtest",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 9,
-      "elapsed_seconds": 248.784,
-      "revision": 125,
-      "stage": "evaluate_results",
+      "elapsed_seconds": 77.074,
+      "revision": 34,
+      "stage": "simulate_backtest",
       "status": "running",
       "total_stage_count": 10
     },
     {
-      "completed_stage_count": 9,
-      "elapsed_seconds": 252.611,
-      "revision": 129,
-      "stage": "evaluate_results",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 9,
-      "elapsed_seconds": 256.694,
-      "revision": 133,
-      "stage": "evaluate_results",
-      "status": "running",
-      "total_stage_count": 10
-    },
-    {
-      "completed_stage_count": 9,
-      "elapsed_seconds": 261.032,
-      "revision": 137,
+      "completed_stage_count": 10,
+      "elapsed_seconds": 77.839,
+      "revision": 46,
       "stage": "evaluate_results",
       "status": "running",
       "total_stage_count": 10
     },
     {
       "completed_stage_count": 10,
-      "elapsed_seconds": 265.371,
-      "revision": 146,
+      "elapsed_seconds": 78.092,
+      "revision": 50,
       "stage": "evaluate_results",
       "status": "completed",
       "total_stage_count": 10
     }
   ],
   "requested_end": "2026-06-30",
-  "requested_start": "2007-01-03",
+  "requested_start": "2006-11-10",
   "schedules": [
     "monthly",
     "weekly"

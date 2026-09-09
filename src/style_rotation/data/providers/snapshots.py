@@ -11,7 +11,6 @@ import pandas as pd
 import yfinance as yf
 
 from style_rotation.data.providers.yahoo import YAHOO_DOWNLOAD_PARAMETERS, _symbol_frame
-from style_rotation.data.service import SnapshotInput
 
 Clock = Callable[[], datetime]
 HttpGet = Callable[..., httpx.Response]
@@ -31,25 +30,6 @@ class RawFetch:
     response_metadata: dict[str, Any]
     payload: bytes
 
-    def snapshot_input(
-        self,
-        *,
-        series_key: str,
-        series_version: int,
-        snapshot_key: str,
-    ) -> SnapshotInput:
-        return SnapshotInput(
-            series_key=series_key,
-            series_version=series_version,
-            snapshot_key=snapshot_key,
-            requested_at=self.requested_at,
-            fetched_at=self.fetched_at,
-            as_of_at=self.as_of_at,
-            media_type=self.media_type,
-            request_parameters=self.request_parameters,
-            response_metadata=self.response_metadata,
-            raw_payload=self.payload,
-        )
 
 
 class YahooYFinanceSnapshotAdapter:

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from style_rotation.config.current_release import current_release_manifest
 from style_rotation.signal.views import SignalTransformStep
@@ -86,9 +86,14 @@ class CurrentAssetPoolSummary(ApiModel):
     membership_mode: str
     coverage_start: date
     coverage_end: date
-    eligible_security_count: int = Field(ge=1)
+    available_security_count: int = Field(ge=1)
     release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     generation: int = Field(ge=1)
+    market_keys: list[str] = Field(min_length=1)
+    instrument_families: list[str] = Field(min_length=1)
+    currencies: list[str] = Field(min_length=1)
+    calendar_keys: list[str] = Field(min_length=1)
+    display_name: str | None = None
 
 
 class CurrentAssetPoolCatalogResponse(ApiModel):
@@ -96,6 +101,67 @@ class CurrentAssetPoolCatalogResponse(ApiModel):
     quality: QualitySummary
     contract_version: Literal["0.24.0"] = "0.24.0"
     items: list[CurrentAssetPoolSummary]
+
+
+class CurrentAssetPoolSelectableAsset(ApiModel):
+    security_sid: UUID
+    security_key: str
+    symbol: str
+    name: str
+    market_key: str
+    instrument_family: str
+    venue_mic: str
+    currency: str
+    calendar_key: str
+    available_from: date | None
+    available_to: date | None
+    interval_count: int = Field(ge=1)
+    currently_available: bool
+
+
+class CurrentAssetPoolSelectableCatalogResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    asset_pool_revision_id: UUID
+    activation_channel: str
+    release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    items: list[CurrentAssetPoolSelectableAsset] = Field(min_length=1)
+
+
+class AssetInformationSource(ApiModel):
+    source_type: str
+    label: str
+    uri: str | None = None
+    as_of: str | None = None
+
+
+class CurrentAssetInformationResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    security_sid: UUID
+    security_key: str
+    symbol: str
+    name: str
+    market_key: str
+    instrument_family: str
+    venue_mic: str
+    currency: str
+    calendar_key: str
+    available_from: date | None
+    available_to: date | None
+    currently_available: bool
+    information_version: Literal["0.24.0"]
+    information_quality: Literal["curated", "identity_only"]
+    summary_zh: str
+    summary_en: str
+    research_notes_zh: str
+    research_notes_en: str
+    classification: dict[str, str | bool | int | float | None]
+    sources: list[AssetInformationSource]
+    information_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    updated_at: datetime
 
 
 class CurrentResearchModelMethod(ApiModel):
@@ -113,6 +179,7 @@ class CurrentResearchStrategyMethod(ApiModel):
     family_key: str
     variant_key: str
     name: str
+    applicable_instrument_families: list[str] = Field(min_length=1)
     decision_schedule_keys: list[Literal["weekly", "monthly"]] = Field(min_length=1)
 
 
@@ -121,12 +188,25 @@ class CurrentResearchStrategyPreset(ApiModel):
     preset_key: str
     name: str
     description: str
+    target_k: int = Field(ge=1)
 
 
 class CurrentResearchDefenseMethod(ApiModel):
     variant_key: Literal["rsp_spy63_relative_strength_defense"]
     name: str
     research_status: Literal["exploratory", "formal"]
+
+
+class CurrentResearchMethodScope(ApiModel):
+    asset_pool_revision_id: UUID
+    activation_channel: str
+    release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    universe_key: str
+    market_key: str
+    instrument_family: str
+    currency: str
+    calendar_keys: list[str] = Field(min_length=1)
+    market_execution_environment_key: str
 
 
 class CurrentResearchMethods(ApiModel):
@@ -143,6 +223,7 @@ class CurrentResearchMethodCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
     contract_version: Literal["0.24.0"] = "0.24.0"
+    scope: CurrentResearchMethodScope
     methods: CurrentResearchMethods
 
 
@@ -172,11 +253,28 @@ class CurrentExperimentStrategyDraft(ApiModel):
     defense_variant_key: Literal["none", "rsp_spy63_relative_strength_defense"] = "none"
 
 
+class CurrentExperimentAssetSelection(ApiModel):
+    mode: Literal["all_pool", "subset"]
+    security_sids: list[UUID] = Field(default_factory=list, max_length=5000)
+
+    @model_validator(mode="after")
+    def validate_selection(self) -> CurrentExperimentAssetSelection:
+        canonical = sorted(set(self.security_sids), key=str)
+        if canonical != self.security_sids:
+            raise ValueError("experiment asset Security IDs must be unique and canonical")
+        if self.mode == "all_pool" and self.security_sids:
+            raise ValueError("all-pool selection must not repeat Security IDs")
+        if self.mode == "subset" and not self.security_sids:
+            raise ValueError("subset selection requires at least one Security ID")
+        return self
+
+
 class CurrentExperimentDraft(ApiModel):
     """Browser-session choices only; every durable identity is server-owned."""
 
     profile: Literal["research_backtest"] = "research_backtest"
     activation_channel: str = Field(min_length=1, max_length=200)
+    asset_selection: CurrentExperimentAssetSelection
     signals: list[CurrentExperimentSignalDraft] = Field(min_length=1)
     models: list[CurrentExperimentModelDraft] = Field(min_length=1)
     strategies: list[CurrentExperimentStrategyDraft] = Field(min_length=1)
@@ -201,11 +299,31 @@ class CurrentExperimentResolvedWindow(ApiModel):
 
 class CurrentExperimentWindowChoice(ApiModel):
     choice_id: str = Field(pattern=r"^[0-9a-f]{64}$")
-    policy_choice_key: Literal["full_cycle_2007"]
+    policy_choice_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     label: str
     is_default: bool
     asset_pool_revision_id: UUID
     asset_pool_release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    asset_selection_mode: Literal["all_pool", "subset"]
+    eligibility_algorithm_key: Literal[
+        "dynamic_time_local_pool_v1",
+        "strict_fixed_subset_v1",
+    ]
+    selected_security_count: int = Field(ge=1)
+    required_factor_history_sessions: int = Field(ge=0)
+    required_model_readiness_sessions: int = Field(ge=0)
+    minimum_strategy_population: int = Field(ge=1)
+    required_start_population: int = Field(ge=1)
+    active_start_population: int = Field(ge=1)
+    factor_ready_start_population: int = Field(ge=1)
+    expected_member_start_population: int | None = Field(default=None, ge=1)
+    minimum_member_coverage_ratio: float = Field(ge=0, le=1)
+    minimum_factor_coverage_ratio: float = Field(gt=0, le=1)
+    history_dataset_roles: list[str] = Field(min_length=2)
+    result_dataset_roles: list[str] = Field(min_length=3)
+    history_coverage_start: date
+    result_coverage_start: date
+    configuration_coverage_end: date
     window: CurrentExperimentResolvedWindow
 
 
@@ -230,6 +348,7 @@ class CurrentExperimentCompilationResponse(ApiModel):
     compiled_at: datetime
     window_choice_id: str = Field(pattern=r"^[0-9a-f]{64}$")
     asset_pool_revision_id: UUID
+    market_execution_environment_key: str = Field(min_length=1)
     signal_count: int = Field(ge=1)
     model_count: int = Field(ge=1)
     branch_count: int = Field(ge=1)
@@ -253,6 +372,211 @@ ExperimentStageKey = Literal[
 class CurrentExperimentTaskSubmitRequest(ApiModel):
     compiled_experiment_id: UUID
     idempotency_key: UUID
+
+
+class CurrentProductPromotionRequest(ApiModel):
+    source_experiment_run_id: UUID
+    product_key: str = Field(pattern=r"^[a-z][a-z0-9_-]{2,95}$")
+    display_name: str = Field(min_length=1, max_length=240)
+    description: str | None = Field(default=None, max_length=4000)
+    user_confirmation: Literal[True]
+
+
+class CurrentProductPromotionResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    product_definition_id: UUID
+    product_version_id: UUID
+    product_research_evidence_id: UUID
+    product_key: str
+    version_number: int = Field(ge=1)
+    product_version_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    evidence_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    warning_codes: list[str] = Field(default_factory=list)
+    reused: bool
+
+
+class CurrentProductSummary(ApiModel):
+    product_definition_id: UUID
+    product_key: str
+    display_name: str
+    description: str | None
+    lifecycle_state: Literal["not_activated", "active", "suspended"]
+    deployment_generation: int = Field(ge=0)
+    active_product_version_id: UUID | None
+    latest_version_number: int = Field(ge=1)
+    decision_schedule_key: Literal["weekly", "monthly"]
+    production_activation_channel: str
+    recommendation_state: Literal["current", "degraded", "unavailable"]
+    recommendation_decision_session: date | None
+    recommendation_effective_session: date | None
+    warning_codes: list[str] = Field(default_factory=list)
+    created_at: datetime
+    updated_at: datetime
+
+
+class CurrentProductCatalogResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    items: list[CurrentProductSummary] = Field(default_factory=list)
+
+
+class CurrentProductVersion(ApiModel):
+    product_version_id: UUID
+    version_number: int = Field(ge=1)
+    semantic_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    decision_schedule_key: Literal["weekly", "monthly"]
+    production_activation_channel: str
+    market_execution_environment_key: str
+    model_keys: list[str]
+    strategy_keys: list[str]
+    warning_codes: list[str]
+    created_at: datetime
+
+
+class CurrentProductEvidence(ApiModel):
+    product_research_evidence_id: UUID
+    source_experiment_identity: str
+    source_plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    benchmark_subject_security_key: str
+    benchmark_dataset_revision_id: UUID
+    coverage_start: date
+    coverage_end: date
+    manifest_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    warning_codes: list[str]
+
+
+class CurrentProductRecommendationMember(ApiModel):
+    member_role: Literal["risk", "defense", "reserve"]
+    member_key: str
+    security_sid: UUID | None
+    security_key: str | None
+    symbol: str | None
+    name: str | None
+    rank: int | None = Field(default=None, ge=1)
+    score: float | None
+    selected: bool
+    retained_by_buffer: bool
+    target_weight: float = Field(ge=0, le=1)
+    missing_reason: str | None
+
+
+class CurrentProductRecommendation(ApiModel):
+    product_recommendation_id: UUID
+    product_version_id: UUID
+    decision_session: date
+    decision_cutoff_at: datetime
+    effective_session: date
+    data_known_at: datetime
+    published_at: datetime
+    asset_pool_revision_id: UUID
+    quality_gate_id: UUID
+    schedule_id: UUID
+    signal_transformation_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    product_model_state_id: UUID | None
+    strategy_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
+    warning_codes: list[str]
+    members: list[CurrentProductRecommendationMember] = Field(min_length=1)
+
+
+class CurrentProductRun(ApiModel):
+    product_run_id: UUID
+    product_version_id: UUID
+    decision_session: date
+    status: Literal["planned", "running", "completed", "failed", "cancelled"]
+    requested_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    asset_pool_revision_id: UUID | None
+    product_recommendation_id: UUID | None
+    attempt_count: int = Field(ge=0)
+    failure_code: str | None
+    warning_codes: list[str]
+
+
+class CurrentProductBacktestPoint(ApiModel):
+    session_date: date
+    gross_nav: float = Field(gt=0)
+    net_nav: float = Field(gt=0)
+    benchmark_nav: float = Field(gt=0)
+    drawdown: float = Field(le=0)
+
+
+class CurrentProductBacktest(ApiModel):
+    cost_profile_key: Literal[
+        "standard_10bps_per_side", "stress_20bps_per_side"
+    ]
+    coverage_start: date
+    coverage_end: date
+    total_point_count: int = Field(ge=1)
+    metrics: list[dict[str, object]]
+    windows: list[dict[str, object]]
+    series: list[CurrentProductBacktestPoint] = Field(min_length=1)
+
+
+class CurrentProductMethod(ApiModel):
+    factors: list[dict[str, object]]
+    signals: list[dict[str, object]]
+    model: dict[str, object]
+    strategy: dict[str, object]
+    defense: dict[str, object] | None
+
+
+class CurrentProductDetailResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    summary: CurrentProductSummary
+    versions: list[CurrentProductVersion] = Field(min_length=1)
+    selected_version_id: UUID
+    evidence: CurrentProductEvidence
+    method: CurrentProductMethod
+    backtests: list[CurrentProductBacktest] = Field(min_length=2)
+    current_recommendation: CurrentProductRecommendation | None
+    recommendation_history: list[CurrentProductRecommendation]
+    runs: list[CurrentProductRun]
+
+
+class CurrentProductMetadataUpdateRequest(ApiModel):
+    display_name: str = Field(min_length=1, max_length=240)
+    description: str | None = Field(default=None, max_length=4000)
+
+
+class CurrentProductLifecycleRequest(ApiModel):
+    product_version_id: UUID | None = None
+    expected_generation: int = Field(ge=0)
+
+
+class CurrentProductLifecycleResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    product_key: str
+    product_version_id: UUID
+    lifecycle_state: Literal["active", "suspended"]
+    generation: int = Field(ge=1)
+    warning_codes: list[str]
+
+
+class CurrentProductRunResponse(ApiModel):
+    context: ApiContext
+    quality: QualitySummary
+    contract_version: Literal["0.24.0"] = "0.24.0"
+    product_key: str
+    product_version_id: UUID
+    product_run_id: UUID
+    decision_session: date
+    status: Literal["completed", "failed"]
+    product_recommendation_id: UUID | None
+    reused: bool
+    warning_codes: list[str]
+    failure_code: str | None
+
+
+class CurrentProductRetirementRequest(ApiModel):
+    confirmation: str = Field(min_length=1, max_length=96)
 
 
 class CurrentExperimentProgressEvent(ApiModel):

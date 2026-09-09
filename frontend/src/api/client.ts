@@ -2,15 +2,25 @@ import type { components } from "./schema.generated";
 
 export type RuntimeStatus = components["schemas"]["CurrentRuntimeStatusResponse"];
 export type CurrentAssetPoolCatalog = components["schemas"]["CurrentAssetPoolCatalogResponse"];
+export type CurrentAssetPoolSelectableCatalog = components["schemas"]["CurrentAssetPoolSelectableCatalogResponse"];
+export type CurrentAssetInformation = components["schemas"]["CurrentAssetInformationResponse"];
 export type CurrentExperimentDraft = components["schemas"]["CurrentExperimentDraft"];
 export type CurrentExperimentWindowChoices = components["schemas"]["CurrentExperimentWindowChoicesResponse"];
 export type CurrentExperimentCompilation = components["schemas"]["CurrentExperimentCompilationResponse"];
 export type CurrentExperimentTask = components["schemas"]["CurrentExperimentTaskSummaryResponse"];
 export type CurrentExperimentTaskDetail = components["schemas"]["CurrentExperimentTaskResponse"];
 export type CurrentExperimentResult = components["schemas"]["CurrentExperimentResultResponse"];
+export type CurrentProductPromotionRequest = components["schemas"]["CurrentProductPromotionRequest"];
+export type CurrentProductPromotion = components["schemas"]["CurrentProductPromotionResponse"];
+export type CurrentProductCatalog = components["schemas"]["CurrentProductCatalogResponse"];
+export type CurrentProductDetail = components["schemas"]["CurrentProductDetailResponse"];
+export type CurrentProductLifecycle = components["schemas"]["CurrentProductLifecycleResponse"];
+export type CurrentProductRun = components["schemas"]["CurrentProductRunResponse"];
 export type FactorLibraryPage = components["schemas"]["FactorLibraryPage"];
 export type FactorLibraryFacets = components["schemas"]["FactorLibraryFacets"];
 export type FactorDefinitionSummary = components["schemas"]["FactorDefinitionSummary"];
+export type FactorDefinitionDetail = components["schemas"]["FactorDefinitionDetail"];
+export type FactorConstructionGraph = components["schemas"]["FactorConstructionGraph"];
 export type FactorSelectionResolution = components["schemas"]["FactorSelectionResolution"];
 export type CurrentResearchMethodCatalog = components["schemas"]["CurrentResearchMethodCatalogResponse"];
 export type ResearchMethods = components["schemas"]["CurrentResearchMethods"];
@@ -89,8 +99,24 @@ export const api = {
     requestJson<CurrentAssetPoolCatalog>(
       `/api/v2/current/asset-pools?${new URLSearchParams({ profile })}`,
     ),
-  researchMethods: () => requestJson<CurrentResearchMethodCatalog>(
-    "/api/v2/current/research-methods",
+  assetPoolAssets: (
+    activationChannel: string,
+    profile: "research_backtest" | "production_current" = "research_backtest",
+  ) => requestJson<CurrentAssetPoolSelectableCatalog>(
+    `/api/v2/current/asset-pools/${encodeURIComponent(activationChannel)}/assets?${new URLSearchParams({ profile })}`,
+  ),
+  assetInformation: (
+    activationChannel: string,
+    securitySid: string,
+    profile: "research_backtest" | "production_current" = "research_backtest",
+  ) => requestJson<CurrentAssetInformation>(
+    `/api/v2/current/asset-pools/${encodeURIComponent(activationChannel)}/assets/`
+    + `${encodeURIComponent(securitySid)}/information?${new URLSearchParams({ profile })}`,
+  ),
+  researchMethods: (activationChannel: string) => requestJson<CurrentResearchMethodCatalog>(
+    `/api/v2/current/research-methods?${new URLSearchParams({
+      activation_channel: activationChannel,
+    })}`,
   ),
   factorPage: (input: {
     assetType: "stock" | "etf";
@@ -114,6 +140,12 @@ export const api = {
     `/api/v2/current/factor-library/facets?${new URLSearchParams({
       asset_type: assetType,
     })}`,
+  ),
+  factorDetail: (definitionId: string) => requestJson<FactorDefinitionDetail>(
+    `/api/v2/current/factor-library/${encodeURIComponent(definitionId)}`,
+  ),
+  factorConstruction: (definitionId: string) => requestJson<FactorConstructionGraph>(
+    `/api/v2/current/factor-library/${encodeURIComponent(definitionId)}/construction`,
   ),
   resolveFactorSelection: (
     assetType: "stock" | "etf",
@@ -165,6 +197,61 @@ export const api = {
         max_points: String(maxPoints),
       })}`,
     ),
+  promoteExperimentToProduct: (
+    taskId: string,
+    request: CurrentProductPromotionRequest,
+  ) => requestJson<CurrentProductPromotion>(
+    `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}/promote-product`,
+    {
+      method: "POST",
+      body: JSON.stringify(request),
+    },
+  ),
+  products: () => requestJson<CurrentProductCatalog>("/api/v2/current/products"),
+  product: (productKey: string, productVersionId?: string, maxPoints = 600) => {
+    const query = new URLSearchParams({ max_points: String(maxPoints) });
+    if (productVersionId) query.set("product_version_id", productVersionId);
+    return requestJson<CurrentProductDetail>(
+      `/api/v2/current/products/${encodeURIComponent(productKey)}?${query}`,
+    );
+  },
+  updateProduct: (
+    productKey: string,
+    input: { display_name: string; description: string | null },
+  ) => requestJson<CurrentProductDetail>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  ),
+  activateProduct: (
+    productKey: string,
+    productVersionId: string,
+    expectedGeneration: number,
+  ) => requestJson<CurrentProductLifecycle>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}/activate`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        product_version_id: productVersionId,
+        expected_generation: expectedGeneration,
+      }),
+    },
+  ),
+  suspendProduct: (productKey: string, expectedGeneration: number) =>
+    requestJson<CurrentProductLifecycle>(
+      `/api/v2/current/products/${encodeURIComponent(productKey)}/suspend`,
+      {
+        method: "POST",
+        body: JSON.stringify({ expected_generation: expectedGeneration }),
+      },
+    ),
+  runProduct: (productKey: string) => requestJson<CurrentProductRun>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}/run`,
+    { method: "POST" },
+  ),
+  retireProduct: (productKey: string, confirmation: string) => requestJson<void>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}`,
+    { method: "DELETE", body: JSON.stringify({ confirmation }) },
+  ),
   cancelCurrentExperimentTask: (taskId: string) => requestJson<CurrentExperimentTask>(
     `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}/cancel`,
     { method: "POST" },

@@ -40,7 +40,7 @@ _MEMBERSHIP = V024_METADATA.tables["data.universe_membership_interval"]
 _BINDING = V024_METADATA.tables["data.asset_pool_data_binding"]
 _RELEASE = V024_METADATA.tables["data.asset_pool_release"]
 _GATE = V024_METADATA.tables["data.quality_gate_assessment"]
-_RESEARCH_ELIGIBILITY = V024_METADATA.tables["data.research_eligibility_interval"]
+_RESEARCH_ASSET_STATE = V024_METADATA.tables["data.research_asset_state_interval"]
 _PRODUCTION_ELIGIBILITY = V024_METADATA.tables["data.production_eligibility_snapshot"]
 _HEAD = V024_METADATA.tables["data.asset_pool_head"]
 
@@ -143,15 +143,14 @@ class ResearchAssetBinding:
 
 
 @dataclass(frozen=True, slots=True)
-class ResearchEligibilityRow:
+class ResearchAssetStateRow:
     security_sid: uuid.UUID
     listing_sid: uuid.UUID
     effective_from: date
     effective_to: date
     reason_codes: tuple[str, ...] = ()
     is_member: bool = True
-    is_warmup_ready: bool = True
-    is_selectable: bool = True
+    has_usable_market_data: bool = True
     is_tradable: bool = True
     valuation_state: str = "system_total_return_close_available"
 
@@ -179,7 +178,7 @@ class ResearchAssetPoolPublication:
     quality_gate_id: uuid.UUID
     data_binding_set_id: uuid.UUID
     release_fingerprint: str
-    eligibility_count: int
+    asset_state_count: int
     reused: bool
 
 
@@ -312,6 +311,38 @@ class V024BaselineRepository:
         )
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
+            natural_existing = (
+                connection.execute(
+                    select(_IMPORT).where(
+                        and_(
+                            _IMPORT.c.source_system_key == manifest.source_system_key,
+                            _IMPORT.c.source_release_key == manifest.source_release_key,
+                            _IMPORT.c.content_hash == manifest.content_hash,
+                        )
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if natural_existing is not None:
+                stable_fields = {
+                    "source_schema_fingerprint",
+                    "media_type",
+                    "byte_count",
+                    "row_count",
+                    "object_uri",
+                    "reconciliation_document",
+                    "approval_document",
+                }
+                candidate = manifest.model_dump(mode="python")
+                if any(
+                    natural_existing[field] != candidate[field]
+                    for field in stable_fields
+                ):
+                    raise ValueError(
+                        "v0.24 qualified-import natural identity has semantic drift"
+                    )
+                return uuid.UUID(str(natural_existing["import_snapshot_id"]))
             existing = connection.scalar(
                 select(_IMPORT.c.import_snapshot_id).where(
                     _IMPORT.c.import_snapshot_id == import_snapshot_id
@@ -501,10 +532,11 @@ class V024BaselineRepository:
     ) -> MembershipPublication:
         """Publish a reviewed fixed research universe with time-local starts.
 
-        A fixed universe describes the strategy's chosen instruments; it does
-        not pretend that every instrument existed for the full Dataset range.
-        Each Security therefore enters on its own first supported session and
-        remains unavailable before that date.
+        This fixed source universe describes candidates available to an
+        experiment, not the experiment's chosen holdings. The experiment may
+        resolve the full pool dynamically or select a strict subset. Each
+        Security enters the source universe on its own first supported session
+        and remains unavailable before that date.
         """
 
         if knowledge_cutoff_at.tzinfo is None:
@@ -658,35 +690,34 @@ class V024BaselineRepository:
         universe_definition_id: uuid.UUID,
         membership_revision_id: uuid.UUID,
         bindings: tuple[ResearchAssetBinding, ...],
-        eligibility: tuple[ResearchEligibilityRow, ...],
+        asset_states: tuple[ResearchAssetStateRow, ...],
         knowledge_cutoff_at: datetime,
         coverage_start: date,
         coverage_end: date,
         disclosure_document: dict[str, Any],
         activation_channel: str = "research_default",
-        quality_policy_key: str = "reconstructed_2007_research_v1",
+        quality_policy_key: str = "research_asset_state_quality_v0.24",
     ) -> ResearchAssetPoolPublication:
         """Publish one passed research release from exact qualified inputs.
 
-        Membership and execution state remain distinct. Selectable intervals
-        admit new positions; evidence-backed nontradable intervals may remain
-        solely so an already-held position has an explicit frozen valuation
-        policy. A delisted Security is never required to have observations
-        after its valid or declared settlement interval.
+        Asset state is objective input evidence, not experiment readiness.
+        Intervals describe time-local membership, usable market data, trading,
+        and valuation state. Factor/model warm-up and experiment selection are
+        resolved only after the exact research configuration is known.
         """
 
         if knowledge_cutoff_at.tzinfo is None:
             raise ValueError("Asset Pool knowledge cutoff must be timezone-aware")
         if coverage_end < coverage_start:
             raise ValueError("Asset Pool coverage is reversed")
-        if not bindings or not eligibility:
-            raise ValueError("Research Asset Pool requires bindings and eligible intervals")
+        if not bindings or not asset_states:
+            raise ValueError("Research Asset Pool requires bindings and asset-state intervals")
         ordered_bindings = tuple(sorted(bindings, key=lambda item: item.dataset_role))
         if len({item.dataset_role for item in ordered_bindings}) != len(ordered_bindings):
             raise ValueError("Research Asset Pool binding roles must be unique")
-        ordered_eligibility = tuple(
+        ordered_asset_states = tuple(
             sorted(
-                eligibility,
+                asset_states,
                 key=lambda item: (
                     str(item.security_sid),
                     item.effective_from,
@@ -694,15 +725,17 @@ class V024BaselineRepository:
                 ),
             )
         )
-        if any(item.effective_to <= item.effective_from for item in ordered_eligibility):
-            raise ValueError("Research eligibility interval is empty or reversed")
+        if any(item.effective_to <= item.effective_from for item in ordered_asset_states):
+            raise ValueError("Research asset-state interval is empty or reversed")
+        if any(item.has_usable_market_data and not item.is_member for item in ordered_asset_states):
+            raise ValueError("Usable research market data requires time-local membership")
         release_document = {
             "usage_profile": "research_backtest",
             "activation_channel": activation_channel,
             "universe_definition_id": universe_definition_id,
             "membership_revision_id": membership_revision_id,
             "bindings": [asdict(item) for item in ordered_bindings],
-            "eligibility": [asdict(item) for item in ordered_eligibility],
+            "asset_states": [asdict(item) for item in ordered_asset_states],
             "knowledge_cutoff_at": knowledge_cutoff_at,
             "coverage_start": coverage_start,
             "coverage_end": coverage_end,
@@ -744,7 +777,7 @@ class V024BaselineRepository:
                     quality_gate_id=quality_gate_id,
                     data_binding_set_id=data_binding_set_id,
                     release_fingerprint=release_fingerprint,
-                    eligibility_count=len(ordered_eligibility),
+                    asset_state_count=len(ordered_asset_states),
                     reused=True,
                 )
             connection.execute(
@@ -767,7 +800,7 @@ class V024BaselineRepository:
                     universe_definition_id=universe_definition_id,
                     membership_revision_id=membership_revision_id,
                     data_binding_set_id=data_binding_set_id,
-                    eligibility_revision_id=asset_pool_revision_id,
+                    profile_state_revision_id=asset_pool_revision_id,
                     quality_gate_id=quality_gate_id,
                     knowledge_cutoff_at=knowledge_cutoff_at,
                     coverage_start=coverage_start,
@@ -789,7 +822,7 @@ class V024BaselineRepository:
                 )
             )
             connection.execute(
-                insert(_RESEARCH_ELIGIBILITY),
+                insert(_RESEARCH_ASSET_STATE),
                 [
                     {
                         "asset_pool_revision_id": asset_pool_revision_id,
@@ -799,14 +832,13 @@ class V024BaselineRepository:
                         "effective_from": item.effective_from,
                         "effective_to": item.effective_to,
                         "is_member": item.is_member,
-                        "is_warmup_ready": item.is_warmup_ready,
-                        "is_selectable": item.is_selectable,
+                        "has_usable_market_data": item.has_usable_market_data,
                         "is_tradable": item.is_tradable,
                         "valuation_state": item.valuation_state,
                         "reason_codes": list(item.reason_codes),
                         "source_data_binding_set_id": data_binding_set_id,
                     }
-                    for item in ordered_eligibility
+                    for item in ordered_asset_states
                 ],
             )
         return ResearchAssetPoolPublication(
@@ -814,7 +846,7 @@ class V024BaselineRepository:
             quality_gate_id=quality_gate_id,
             data_binding_set_id=data_binding_set_id,
             release_fingerprint=release_fingerprint,
-            eligibility_count=len(ordered_eligibility),
+            asset_state_count=len(ordered_asset_states),
             reused=False,
         )
 
@@ -1014,7 +1046,7 @@ class V024BaselineRepository:
                     universe_definition_id=universe_definition_id,
                     membership_revision_id=membership_revision_id,
                     data_binding_set_id=data_binding_set_id,
-                    eligibility_revision_id=asset_pool_revision_id,
+                    profile_state_revision_id=asset_pool_revision_id,
                     quality_gate_id=quality_gate_id,
                     knowledge_cutoff_at=knowledge_cutoff_at,
                     coverage_start=coverage_start,

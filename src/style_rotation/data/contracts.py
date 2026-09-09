@@ -283,7 +283,7 @@ class DatasetContract(StrictModel):
 
 
 class DataContractsCatalog(StrictModel):
-    schema_version: Literal["v0.24.data_contracts.v3"]
+    schema_version: Literal["v0.24.data_contracts.v4"]
     contract_kind: Literal["data_contracts"]
     contract_version: Literal["0.24.0"]
     contract_scope_policy: ContractScopePolicy

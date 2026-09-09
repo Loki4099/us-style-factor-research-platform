@@ -14,12 +14,6 @@ import pandas as pd
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.schedule import DecisionSchedule
 
-DEFENSE_VARIANT_KEY: Literal["rsp_spy63_relative_strength_defense"] = (
-    "rsp_spy63_relative_strength_defense"
-)
-SOURCE_FACTOR_DEFINITION_ID: Literal["context.RSP_SPY_REL_LOGRET_63"] = (
-    "context.RSP_SPY_REL_LOGRET_63"
-)
 DefenseState = Literal["NORMAL", "DEFENSE"]
 
 
@@ -60,8 +54,8 @@ class RelativeStrengthDefenseDecision:
 
 @dataclass(frozen=True, slots=True)
 class RelativeStrengthDefenseResult:
-    defense_variant_key: Literal["rsp_spy63_relative_strength_defense"]
-    source_factor_definition_id: Literal["context.RSP_SPY_REL_LOGRET_63"]
+    defense_variant_key: str
+    source_factor_definition_id: str
     source_factor_materialization_id: str
     weekly_schedule_id: str
     result_fingerprint: str
@@ -144,17 +138,21 @@ def build_relative_strength_defense(
     factor_context: pd.DataFrame,
     weekly_schedule: DecisionSchedule,
     *,
+    defense_variant_key: str,
+    source_factor_definition_id: str,
     source_factor_materialization_id: str,
 ) -> RelativeStrengthDefenseResult:
     """Sample the existing context Factor; never recompute RSP/SPY prices here."""
 
     if weekly_schedule.schedule_key != "weekly":
         raise RelativeStrengthDefenseError("defense_requires_weekly_schedule")
+    if not defense_variant_key.strip() or not source_factor_definition_id.strip():
+        raise RelativeStrengthDefenseError("defense_contract_identity_is_blank")
     required = {"factor_definition_id", "session_date", "value", "missing_reason", "known_at"}
     if not required.issubset(factor_context.columns):
         raise RelativeStrengthDefenseError("defense_factor_schema_is_incomplete")
     frame = factor_context.loc[
-        factor_context["factor_definition_id"].astype(str).eq(SOURCE_FACTOR_DEFINITION_ID)
+        factor_context["factor_definition_id"].astype(str).eq(source_factor_definition_id)
     ].copy()
     frame["session_date"] = pd.to_datetime(frame["session_date"], errors="raise").dt.date
     frame["known_at"] = pd.to_datetime(frame["known_at"], errors="raise", utc=True)
@@ -185,16 +183,16 @@ def build_relative_strength_defense(
     fingerprint = sha256_hexdigest(
         {
             "schema": "migratory_bird.relative_strength_defense.v0.24",
-            "defense_variant_key": DEFENSE_VARIANT_KEY,
-            "source_factor_definition_id": SOURCE_FACTOR_DEFINITION_ID,
+            "defense_variant_key": defense_variant_key,
+            "source_factor_definition_id": source_factor_definition_id,
             "source_factor_materialization_id": source_factor_materialization_id,
             "weekly_schedule_id": weekly_schedule.schedule_id,
             "decisions": decisions,
         }
     )
     return RelativeStrengthDefenseResult(
-        defense_variant_key=DEFENSE_VARIANT_KEY,
-        source_factor_definition_id=SOURCE_FACTOR_DEFINITION_ID,
+        defense_variant_key=defense_variant_key,
+        source_factor_definition_id=source_factor_definition_id,
         source_factor_materialization_id=source_factor_materialization_id,
         weekly_schedule_id=str(weekly_schedule.schedule_id),
         result_fingerprint=fingerprint,
@@ -228,8 +226,6 @@ def _linear_quantile(values: tuple[Decimal, ...], quantile: Decimal) -> Decimal:
 
 
 __all__ = [
-    "DEFENSE_VARIANT_KEY",
-    "SOURCE_FACTOR_DEFINITION_ID",
     "RelativeStrengthDefenseDecision",
     "RelativeStrengthDefenseError",
     "RelativeStrengthDefenseResult",

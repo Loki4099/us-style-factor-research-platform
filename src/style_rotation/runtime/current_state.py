@@ -29,14 +29,13 @@ class CurrentRuntimeStatus:
 
     @property
     def product_operations_allowed(self) -> bool:
-        # Product is intentionally rebuilt after the WP3 research runtime.
-        return False
+        return self.mode == "active"
 
     @property
     def reason_codes(self) -> tuple[str, ...]:
         if self.maintenance_read_only:
             return ("current_runtime_maintenance_read_only",)
-        return ("v0.24_product_runtime_unavailable",)
+        return ()
 
 
 class CurrentRuntimeState(Protocol):
@@ -46,8 +45,8 @@ class CurrentRuntimeState(Protocol):
 class ConfiguredCurrentRuntimeState:
     """Operational state for the one current application runtime.
 
-    WP3 activates the research runtime. Product operations remain independently
-    fail-closed until their own rebuilt runtime is admitted.
+    The active v0.24 process admits research and Product mutations; maintenance
+    mode closes both boundaries together.
     """
 
     def __init__(

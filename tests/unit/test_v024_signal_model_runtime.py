@@ -14,8 +14,8 @@ import style_rotation.signal.materialization as signal_materialization
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     AssetPoolLifecycleEvent,
     ResolvedAssetPool,
 )
@@ -33,6 +33,8 @@ from style_rotation.factor.materialization import (
 from style_rotation.model.runtime import (
     ModelRunRequest,
     ModelRuntime,
+    _calendar_close_times,
+    _calendar_sessions,
     _complete_lifecycle_target_return,
 )
 from style_rotation.runtime.linear_trainable_aggregation import (
@@ -75,6 +77,45 @@ class _Publisher:
     ) -> uuid.UUID:
         del knowledge_cutoff_at, inputs
         return uuid.uuid5(uuid.NAMESPACE_URL, f"factor:{manifest.revision_fingerprint}")
+
+
+def test_model_calendar_uses_common_cn_venue_sessions_and_latest_close() -> None:
+    context = _inputs().context
+    object.__setattr__(context, "calendar_keys", ("XSHE", "XSHG"))
+    first = context.window.first_factor_ready_session
+    second = first + timedelta(days=1)
+    first_close = pd.Timestamp(first).tz_localize("UTC") + pd.Timedelta(hours=7)
+    second_early = pd.Timestamp(second).tz_localize("UTC") + pd.Timedelta(
+        hours=6, minutes=59
+    )
+    second_close = pd.Timestamp(second).tz_localize("UTC") + pd.Timedelta(hours=7)
+    calendar = pd.DataFrame(
+        {
+            "calendar_key": ["XSHG", "XSHE", "XSHG", "XSHE"],
+            "session_date": [first, first, second, second],
+            "close_at_utc": [
+                first_close,
+                first_close,
+                second_early,
+                second_close,
+            ],
+        }
+    )
+
+    sessions = _calendar_sessions(calendar, context=context)
+    closes = _calendar_close_times(calendar, sessions=sessions, context=context)
+
+    assert sessions == (first, second)
+    assert np.array_equal(
+        closes,
+        np.asarray(
+            [
+                first_close.tz_localize(None).to_datetime64(),
+                second_close.tz_localize(None).to_datetime64(),
+            ],
+            dtype="datetime64[ns]",
+        ),
+    )
 
 
 def test_signal_cache_is_exact_frequency_neutral_and_broadcasts_context_only_in_model(
@@ -375,7 +416,7 @@ def test_target_cohort_is_frozen_but_outcome_can_cross_membership_exit(
     assert context.target_missing_reasons is not None
     exiting_item = next(
         item
-        for item in inputs.context.security_eligibility
+        for item in inputs.context.security_asset_states
         if item.effective_to is not None
     )
     exiting = str(exiting_item.security_sid)
@@ -469,7 +510,7 @@ def test_incomplete_post_exit_outcome_is_excluded_without_horizon_shift(
         ),
     ).training_context
     exiting_item = next(
-        item for item in inputs.context.security_eligibility if item.effective_to is not None
+        item for item in inputs.context.security_asset_states if item.effective_to is not None
     )
     assert exiting_item.effective_to is not None
     membership_exit_ordinal = context.sessions.index(exiting_item.effective_to)
@@ -699,7 +740,7 @@ def _inputs(
     ordinal = np.arange(len(sessions), dtype=np.float64)
     source_as_of = datetime(2026, 9, 3, tzinfo=UTC)
     valuation: list[pd.DataFrame] = []
-    for security_offset, security_sid in enumerate(context.eligible_security_sids):
+    for security_offset, security_sid in enumerate(context.available_security_sids):
         trend = 60.0 + security_offset * 4.0 + ordinal * (0.015 + security_offset * 0.001)
         cycle = np.sin(ordinal / (8.0 + security_offset)) * (1.0 + security_offset / 20)
         close = trend + cycle
@@ -723,7 +764,7 @@ def _inputs(
             pool.lifecycle_events[0].security_sid
             if cash_lifecycle
             else next(
-                item.security_sid for item in pool.eligibility if item.effective_to is not None
+                item.security_sid for item in pool.asset_states if item.effective_to is not None
             )
         )
         if member_exit is None:
@@ -737,12 +778,14 @@ def _inputs(
                 )
             )
         ].copy()
-    benchmark = market.loc[market["security_sid"] == str(context.eligible_security_sids[0])].copy()
+    benchmark = market.loc[
+        market["security_sid"] == str(context.available_security_sids[0])
+    ].copy()
     selection = market
     if member_exit is not None:
         exiting = next(
             str(item.security_sid)
-            for item in context.security_eligibility
+            for item in context.security_asset_states
             if item.effective_to is not None
         )
         selection = market.loc[
@@ -794,21 +837,21 @@ def _pool(
         )
         for role in ("benchmark_market", "calendar", "valuation_market")
     )
-    eligibility = tuple(
-        AssetPoolEligibility(
+    asset_states = tuple(
+        AssetPoolAssetState(
             security_sid=security_sid,
             listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"model-listing:{security_sid}"),
             security_key=f"model-security-{index}",
             name=f"Model Security {index}",
-            asset_class="equity",
-            instrument_type="common_stock",
+            market_key="US",
+            instrument_family="stock",
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
             effective_from=coverage_start,
             effective_to=member_exit if index == 0 else None,
             observed_at=None,
-            eligible=True,
+            data_admitted=True,
             reason_codes=(),
         )
         for index, security_sid in enumerate(securities)
@@ -853,7 +896,7 @@ def _pool(
         activation_channel="research_model_fixture",
         head_generation=1,
         universe_definition_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-universe"),
-        universe_key="model_fixture",
+        universe_key="sp500_historical_free_research",
         membership_mode="reconstructed",
         membership_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-membership"),
         data_binding_set_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-bindings"),
@@ -863,6 +906,6 @@ def _pool(
         coverage_end=coverage_end,
         release_fingerprint=sha256_hexdigest({"asset_pool": "model"}),
         bindings=bindings,
-        eligibility=eligibility,
+        asset_states=asset_states,
         lifecycle_events=lifecycle_events,
     )

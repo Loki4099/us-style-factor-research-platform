@@ -9,18 +9,22 @@ from typing import cast
 import pandas as pd
 import pytest
 
+from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.experiment.backtest_runtime import (
     BacktestRuntimeError,
     _apply_lifecycle_settlements,
+    _benchmark_panel,
     _is_tradable,
     _market_panel,
+    _price_on_or_before,
     _require_frozen_evidence,
+    _simulate,
     _strategy_execution_target,
 )
 from style_rotation.experiment.execution_constraints import (
     build_execution_constraint_index,
 )
-from style_rotation.experiment.run_context import RunLifecycleEvent, RunSecurityEligibility
+from style_rotation.experiment.run_context import RunLifecycleEvent, RunSecurityAssetState
 from style_rotation.strategy.defense import (
     RelativeStrengthWeeklyScore,
     evaluate_relative_strength_path,
@@ -62,15 +66,35 @@ def test_relative_strength_defense_uses_pre_year_history_and_half_risk_budget() 
     assert decisions[2].target_risk_budget == Decimal("1")
 
 
-def test_execution_keeps_frozen_slot_and_walks_frozen_candidate_order() -> None:
+def test_frozen_gap_uses_last_legal_close_without_publishing_a_synthetic_bar() -> None:
+    security_sid = uuid.uuid4()
+    market = _market_panel(
+        pd.DataFrame(
+            {
+                "security_sid": [str(security_sid), str(security_sid)],
+                "session_date": [date(2024, 1, 2), date(2024, 1, 4)],
+                "open_adj": [1.0, 1.2],
+                "close_adj": [1.1, 1.3],
+            }
+        )
+    )
+
+    assert _price_on_or_before(
+        market,
+        str(security_sid),
+        date(2024, 1, 3),
+        "close_adj",
+    ) == pytest.approx(1.1)
+
+
+def test_execution_keeps_frozen_slot_without_substituting_a_blocked_candidate() -> None:
     frozen_sid, unavailable_sid, fallback_sid = (uuid.uuid4() for _ in range(3))
     session = date(2024, 2, 1)
     context = SimpleNamespace(
-        security_eligibility=(
+        security_asset_states=(
             _eligibility(
                 frozen_sid,
                 is_member=False,
-                is_selectable=False,
                 is_tradable=False,
                 reason_codes=("membership_exit_while_held",),
                 valuation_state="frozen_last_legal_close",
@@ -120,22 +144,204 @@ def test_execution_keeps_frozen_slot_and_walks_frozen_candidate_order() -> None:
         target_risk_weight=1.0,
     )
 
-    assert target == {str(frozen_sid): 0.4, str(fallback_sid): 0.6}
+    assert target == {str(frozen_sid): 0.4}
     assert str(unavailable_sid) not in target
-    assert shortfall == 0
+    assert str(fallback_sid) not in target
+    assert shortfall == 1
     assert set(reasons) == {
+        "candidate_exhaustion_left_cash",
         "frozen_holding_occupies_strategy_slot",
-        "untradeable_new_candidate_skipped",
+        "pending_buy_order",
     }
+
+
+def test_cn_limit_up_buy_remains_pending_then_fills_without_rank_substitution() -> None:
+    selected_sid, fallback_sid = uuid.uuid4(), uuid.uuid4()
+    blocked_session = date(2024, 2, 1)
+    retry_session = date(2024, 2, 2)
+    selected_blocked = RunSecurityAssetState(
+        security_sid=selected_sid,
+        listing_sid=uuid.uuid4(),
+        security_key="cn:xshg:510300",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_key="XSHG",
+        effective_from=date(2024, 1, 1),
+        effective_to=None,
+        reason_codes=("cn_price_limit_up_at_open",),
+    )
+    fallback = RunSecurityAssetState(
+        security_sid=fallback_sid,
+        listing_sid=uuid.uuid4(),
+        security_key="cn:xshg:510500",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_key="XSHG",
+        effective_from=date(2024, 1, 1),
+        effective_to=None,
+    )
+    blocked_context = SimpleNamespace(
+        market_execution_environment_key="cn_domestic_equity_etf_v1",
+        security_asset_states=(selected_blocked, fallback),
+        lifecycle_events=(),
+    )
+    normal_context = SimpleNamespace(
+        market_execution_environment_key="cn_domestic_equity_etf_v1",
+        security_asset_states=(
+            RunSecurityAssetState(
+                security_sid=selected_sid,
+                listing_sid=selected_blocked.listing_sid,
+                security_key=selected_blocked.security_key,
+                market_key="CN",
+                instrument_family="etf",
+                currency="CNY",
+                calendar_key="XSHG",
+                effective_from=date(2024, 1, 1),
+                effective_to=None,
+            ),
+            fallback,
+        ),
+        lifecycle_events=(),
+    )
+    decision = StrategyTargetDecision(
+        decision_session=date(2024, 1, 31),
+        execution_session=blocked_session,
+        eligible_count=2,
+        rankable_count=2,
+        coverage_ratio=1.0,
+        target_k=1,
+        candidates=(
+            StrategyRankedCandidate(selected_sid, 2.0, 1, 1, False),
+            StrategyRankedCandidate(fallback_sid, 1.0, 2, 2, False),
+        ),
+        positions=(StrategyTargetPosition(selected_sid, 2.0, 1, 1.0, 1.0, False),),
+        reserve_target_weight=0.0,
+    )
+    market = _market_panel(
+        pd.DataFrame(
+            {
+                "security_sid": [str(selected_sid), str(fallback_sid)] * 2,
+                "session_date": [blocked_session, blocked_session, retry_session, retry_session],
+                "open_adj": [1.0, 1.0, 1.0, 1.0],
+                "close_adj": [1.0, 1.0, 1.0, 1.0],
+            }
+        )
+    )
+
+    blocked_target, blocked_shortfall, blocked_reasons = _strategy_execution_target(
+        context=cast(object, blocked_context),  # type: ignore[arg-type]
+        market=market,
+        session=blocked_session,
+        decision=decision,
+        pretrade_weights={},
+        target_risk_weight=1.0,
+    )
+    retry_target, retry_shortfall, retry_reasons = _strategy_execution_target(
+        context=cast(object, normal_context),  # type: ignore[arg-type]
+        market=market,
+        session=retry_session,
+        decision=decision,
+        pretrade_weights={},
+        target_risk_weight=1.0,
+    )
+
+    assert blocked_target == {}
+    assert blocked_shortfall == 1
+    assert "pending_buy_order" in blocked_reasons
+    assert str(fallback_sid) not in blocked_target
+    assert retry_target == {str(selected_sid): 1.0}
+    assert retry_shortfall == 0
+    assert retry_reasons == ()
+
+
+def test_cn_pending_target_is_retried_on_the_next_completed_session() -> None:
+    selected_sid = uuid.uuid4()
+    blocked_session = date(2024, 2, 1)
+    retry_session = date(2024, 2, 2)
+    final_session = date(2024, 2, 5)
+    context = SimpleNamespace(
+        market_execution_environment_key="cn_domestic_equity_etf_v1",
+        security_asset_states=(
+            RunSecurityAssetState(
+                security_sid=selected_sid,
+                listing_sid=uuid.uuid4(),
+                security_key="cn:xshg:510300",
+                market_key="CN",
+                instrument_family="etf",
+                currency="CNY",
+                calendar_key="XSHG",
+                effective_from=blocked_session,
+                effective_to=retry_session,
+                reason_codes=("cn_price_limit_up_at_open",),
+            ),
+            RunSecurityAssetState(
+                security_sid=selected_sid,
+                listing_sid=uuid.uuid4(),
+                security_key="cn:xshg:510300",
+                market_key="CN",
+                instrument_family="etf",
+                currency="CNY",
+                calendar_key="XSHG",
+                effective_from=retry_session,
+                effective_to=None,
+            ),
+        ),
+        lifecycle_events=(),
+    )
+    decision = StrategyTargetDecision(
+        decision_session=date(2024, 1, 31),
+        execution_session=blocked_session,
+        eligible_count=1,
+        rankable_count=1,
+        coverage_ratio=1.0,
+        target_k=1,
+        candidates=(StrategyRankedCandidate(selected_sid, 1.0, 1, 1, False),),
+        positions=(StrategyTargetPosition(selected_sid, 1.0, 1, 1.0, 1.0, False),),
+        reserve_target_weight=0.0,
+    )
+    strategy = SimpleNamespace(
+        decisions=(decision,),
+        target_dataset_id=uuid.uuid4(),
+    )
+    market_frame = pd.DataFrame(
+        {
+            "security_sid": [str(selected_sid)] * 3,
+            "session_date": [blocked_session, retry_session, final_session],
+            "open_adj": [1.0, 1.0, 1.0],
+            "close_adj": [1.0, 1.0, 1.0],
+        }
+    )
+    market = _market_panel(market_frame)
+    benchmark = _benchmark_panel(market_frame)
+
+    path, trades = _simulate(
+        context=cast(object, context),  # type: ignore[arg-type]
+        strategy=cast(object, strategy),  # type: ignore[arg-type]
+        sessions=(blocked_session, retry_session, final_session),
+        market=market,
+        benchmark=benchmark,
+        cost_bps=10.0,
+        experiment_run_id=uuid.uuid4(),
+        defense=None,
+        reserve_rates=None,
+        settlement_currency="CNY",
+    )
+
+    assert trades["execution_session"].tolist() == [retry_session]
+    assert trades["security_sid"].tolist() == [str(selected_sid)]
+    assert "pending_buy_order" in path.iloc[0]["execution_constraint_reason"]
+    assert path.iloc[0]["reserve_weight"] == pytest.approx(1.0)
+    assert path.iloc[1]["reserve_weight"] == pytest.approx(0.0)
 
 
 def test_execution_preserves_declared_fractional_boundary_tie_slots() -> None:
     first, tied_a, tied_b, fallback = (uuid.uuid4() for _ in range(4))
     session = date(2024, 2, 1)
     context = SimpleNamespace(
-        security_eligibility=tuple(
-            _eligibility(security_sid)
-            for security_sid in (first, tied_a, tied_b, fallback)
+        security_asset_states=tuple(
+            _eligibility(security_sid) for security_sid in (first, tied_a, tied_b, fallback)
         ),
         lifecycle_events=(),
     )
@@ -194,7 +400,7 @@ def test_half_k_buffer_uses_executed_holdings_not_an_unfilled_prior_target() -> 
     unavailable, leader, challenger, fallback = (uuid.uuid4() for _ in range(4))
     execution_session = date(2024, 2, 1)
     context = SimpleNamespace(
-        security_eligibility=(
+        security_asset_states=(
             _eligibility(
                 unavailable,
                 is_tradable=False,
@@ -239,7 +445,11 @@ def test_half_k_buffer_uses_executed_holdings_not_an_unfilled_prior_target() -> 
         ),
         eligible=frozenset(securities),
         previous=frozenset(uuid.UUID(value) for value in actual),
-        variant_key="cross_section_rank_top_k_etf",
+        definition=next(
+            item
+            for item in current_research_method_registry().strategies
+            if item.variant_key == "cross_section_rank_top_k_etf"
+        ),
         target_k=2,
         research_mode="formal",
         selection_buffer="half_k",
@@ -293,12 +503,13 @@ def test_lifecycle_terms_replace_source_on_actual_settlement_session() -> None:
         },
         evidence_fingerprint="a" * 64,
     )
-    context = SimpleNamespace(security_eligibility=(), lifecycle_events=(event,))
+    context = SimpleNamespace(security_asset_states=(), lifecycle_events=(event,))
     projected_holdings = _apply_holding_identity_settlements(
         {str(source_sid)},
         index=build_execution_constraint_index(cast(object, context)),  # type: ignore[arg-type]
         after=last_trading,
         through=settlement,
+        settlement_currency="USD",
     )
     assert projected_holdings == {str(successor_sid)}
     market = _market_panel(
@@ -319,6 +530,7 @@ def test_lifecycle_terms_replace_source_on_actual_settlement_session() -> None:
         session=settlement,
         close_notionals={str(source_sid): 0.5},
         reserve_notional=0.1,
+        settlement_currency="USD",
     )
 
     assert settled == 1
@@ -340,23 +552,22 @@ def _eligibility(
     security_sid: uuid.UUID,
     *,
     is_member: bool = True,
-    is_selectable: bool = True,
     is_tradable: bool = True,
     reason_codes: tuple[str, ...] = (),
     valuation_state: str = "system_total_return_close_available",
-) -> RunSecurityEligibility:
-    return RunSecurityEligibility(
+) -> RunSecurityAssetState:
+    return RunSecurityAssetState(
         security_sid=security_sid,
         listing_sid=uuid.uuid4(),
         security_key=f"test:{security_sid}",
-        asset_class="equity",
-        instrument_type="common_stock",
+        market_key="US",
+        instrument_family="stock",
+        currency="USD",
         calendar_key="XNYS",
         effective_from=date(2024, 1, 1),
         effective_to=None,
         is_member=is_member,
-        is_warmup_ready=True,
-        is_selectable=is_selectable,
+        has_usable_market_data=True,
         is_tradable=is_tradable,
         valuation_state=valuation_state,
         reason_codes=reason_codes,

@@ -13,10 +13,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     ResolvedAssetPool,
 )
 from style_rotation.experiment.backtest_runtime import (
@@ -69,6 +70,9 @@ from style_rotation.strategy.runtime import (
     StrategyRuntime,
     StrategyRuntimeError,
     StrategyRuntimeResult,
+    _build_decision,
+    _ranking_population,
+    _require_defense_scope,
 )
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +84,67 @@ class _Boundary:
 
     def resolve(self, **_: object) -> ResolvedAssetPool:
         return self.pool
+
+
+def test_exploratory_top_k_accepts_an_exact_k_custom_asset_subset() -> None:
+    security_sids = tuple(uuid.uuid4() for _ in range(10))
+    scores = pd.DataFrame(
+        {
+            "security_sid": [str(item) for item in security_sids],
+            "score": np.arange(10, dtype=float),
+            "missing_reason": None,
+        }
+    )
+
+    decision = _build_decision(
+        scores,
+        eligible=frozenset(security_sids),
+        previous=frozenset(),
+        definition=next(
+            item
+            for item in current_research_method_registry().strategies
+            if item.variant_key == "cross_section_rank_top_k_large_cap"
+        ),
+        target_k=10,
+        research_mode="exploratory",
+        selection_buffer="half_k",
+        decision_session=date(2026, 1, 2),
+        execution_session=date(2026, 1, 5),
+        security_by_text={str(item): item for item in security_sids},
+    )
+
+    assert decision.eligible_count == 10
+    assert decision.rankable_count == 10
+    assert len(decision.positions) == 10
+
+
+def test_dynamic_ranking_population_waits_for_new_member_factor_history() -> None:
+    ready, pending = uuid.uuid4(), uuid.uuid4()
+    scores = pd.DataFrame(
+        {
+            "security_sid": [str(ready), str(pending)],
+            "score": [0.5, np.nan],
+            "missing_reason": [None, "insufficient_history"],
+        }
+    )
+
+    dynamic_scores, dynamic_eligible = _ranking_population(
+        scores,
+        eligible=frozenset({ready, pending}),
+        asset_selection_mode="all_pool",
+        security_text={ready: str(ready), pending: str(pending)},
+    )
+    strict_scores, strict_eligible = _ranking_population(
+        scores,
+        eligible=frozenset({ready, pending}),
+        asset_selection_mode="subset",
+        security_text={ready: str(ready), pending: str(pending)},
+    )
+
+    assert list(dynamic_scores["security_sid"]) == [str(ready)]
+    assert dynamic_eligible == frozenset({ready})
+    assert len(strict_scores) == 2
+    assert strict_eligible == frozenset({ready, pending})
 
 
 def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests() -> None:
@@ -135,7 +200,7 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
     )
     evaluations = EvaluationRuntime()
     evaluation = evaluations.evaluate(inputs, monthly_result)
-    assert evaluation.quality_status == "warning_risk_free_not_bound"
+    assert evaluation.quality_status == "passed"
     full_metrics = evaluation.metrics.loc[evaluation.metrics["window_key"].eq("full_history")]
     assert set(full_metrics["metric_key"]) == {
         "cagr",
@@ -144,7 +209,8 @@ def test_weekly_and_monthly_share_one_daily_model_result_and_complete_backtests(
         "maximum_drawdown",
     }
     sharpe = full_metrics.loc[full_metrics["metric_key"].eq("sharpe_ratio")].iloc[0]
-    assert sharpe["reason_code"] == "risk_free_dataset_not_bound"
+    assert sharpe["reason_code"] is None
+    assert np.isfinite(sharpe["value"])
     assert evaluations.evaluate(inputs, monthly_result).reused is True
     assert evaluations.evict_run_context(inputs.context.run_context_id)
     assert evaluations.evaluate(inputs, monthly_result).reused is False
@@ -177,7 +243,7 @@ def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
     assert standard.stats.gross_path_reused is False
     assert stress.stats.gross_path_reused is True
     baseline = standard.daily_path.iloc[0]
-    assert baseline["session_date"] == target.decisions[0].decision_session
+    assert baseline["session_date"] == inputs.context.window.requested_start
     assert baseline[["gross_nav", "net_nav", "benchmark_nav"]].tolist() == [
         1.0,
         1.0,
@@ -191,9 +257,16 @@ def test_cost_sensitivity_reuses_gross_path_semantics() -> None:
             "transaction_cost_fraction",
         ]
     ].tolist() == [0.0, 0.0, 0.0, 0.0]
-    assert set(standard.daily_path["strategy_target_id"]) == {
-        str(target.target_dataset_id)
-    }
+    before_first_execution = standard.daily_path.loc[
+        standard.daily_path["session_date"].lt(target.decisions[0].execution_session)
+    ]
+    assert len(before_first_execution) > 1
+    assert before_first_execution[["gross_nav", "net_nav"]].eq(1.0).all().all()
+    assert before_first_execution["reserve_weight"].eq(1.0).all()
+    assert before_first_execution["gross_traded_fraction"].eq(0.0).all()
+    assert before_first_execution["benchmark_nav"].iloc[0] == 1.0
+    assert before_first_execution["benchmark_nav"].iloc[-1] != 1.0
+    assert set(standard.daily_path["strategy_target_id"]) == {str(target.target_dataset_id)}
     assert standard.trades["execution_session"].min() == target.decisions[0].execution_session
 
     assert runtime.evict_run_context(inputs.context.run_context_id)
@@ -220,7 +293,7 @@ def test_sharpe_rate_axis_uses_interval_start_and_act_365_simple_accrual() -> No
 
     returns, reason = _risk_free_returns(
         sessions,
-        _rate_curve(frame),
+        _rate_curve(frame, series_key="dgs3mo_daily"),
         baseline_date=date(2024, 1, 2),
     )
 
@@ -239,13 +312,9 @@ def test_backtest_requires_bars_only_for_held_or_traded_securities() -> None:
         _strategy_request("monthly"),
     )
     execution_market = inputs.execution_market()
-    held = {
-        item.security_sid for decision in target.decisions for item in decision.positions
-    }
+    held = {item.security_sid for decision in target.decisions for item in decision.positions}
     never_held = next(
-        str(value)
-        for value in inputs.context.eligible_security_sids
-        if value not in held
+        str(value) for value in inputs.context.available_security_sids if value not in held
     )
     first_session = target.decisions[0].execution_session
     execution_market = execution_market.loc[
@@ -312,16 +381,28 @@ def test_backtest_fails_closed_when_a_held_security_loses_valuation() -> None:
 def test_removed_member_is_not_selectable_but_can_be_valued_and_sold() -> None:
     inputs, model = _fixture()
     removed = next(
-        item for item in inputs.context.security_eligibility if item.effective_to is not None
+        item for item in inputs.context.security_asset_states if item.effective_to is not None
     )
-    assert not inputs.frame("valuation_market").loc[
-        lambda frame: frame["security_sid"].astype(str).eq(str(removed.security_sid))
-        & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
-    ].shape[0]
-    assert inputs.execution_market().loc[
-        lambda frame: frame["security_sid"].astype(str).eq(str(removed.security_sid))
-        & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
-    ].shape[0]
+    assert (
+        not inputs.frame("valuation_market")
+        .loc[
+            lambda frame: (
+                frame["security_sid"].astype(str).eq(str(removed.security_sid))
+                & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
+            )
+        ]
+        .shape[0]
+    )
+    assert (
+        inputs.execution_market()
+        .loc[
+            lambda frame: (
+                frame["security_sid"].astype(str).eq(str(removed.security_sid))
+                & pd.to_datetime(frame["session_date"]).dt.date.ge(removed.effective_to)
+            )
+        ]
+        .shape[0]
+    )
 
     schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
     target = StrategyRuntime().build_targets(
@@ -341,6 +422,67 @@ def test_removed_member_is_not_selectable_but_can_be_valued_and_sold() -> None:
     ]
     assert not exits.empty
     assert exits["execution_session"].min() >= removed.effective_to
+
+
+def test_removed_member_with_temporary_price_gap_is_frozen_then_sold() -> None:
+    inputs, model = _fixture()
+    removed = next(
+        item for item in inputs.context.security_asset_states if item.effective_to is not None
+    )
+    schedule = DecisionScheduleService().build(inputs, schedule_key="monthly")
+    target = StrategyRuntime().build_targets(
+        inputs.context,
+        model,
+        schedule,
+        _strategy_request("monthly"),
+    )
+    baseline = BacktestRuntime().run(
+        inputs,
+        target,
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
+    )
+    baseline_exits = baseline.trades.loc[
+        baseline.trades["security_sid"].eq(str(removed.security_sid))
+        & baseline.trades["side"].eq("sell")
+    ]
+    original_exit = baseline_exits["execution_session"].min()
+
+    execution_market = inputs.execution_market()
+    execution_market = execution_market.loc[
+        ~(
+            execution_market["security_sid"].astype(str).eq(str(removed.security_sid))
+            & pd.to_datetime(execution_market["session_date"]).dt.date.eq(original_exit)
+        )
+    ]
+    gapped = ResolvedRunInputs(
+        context=inputs.context,
+        frames={
+            "benchmark_market": inputs.frame("benchmark_market"),
+            "calendar": inputs.frame("calendar"),
+            "valuation_market": inputs.frame("valuation_market"),
+        },
+        execution_market=execution_market,
+    )
+    result = BacktestRuntime().run(
+        gapped,
+        target,
+        BacktestRunRequest(target.request.cell_request_id, "standard_10bps_per_side"),
+    )
+
+    exits = result.trades.loc[
+        result.trades["security_sid"].eq(str(removed.security_sid))
+        & result.trades["side"].eq("sell")
+    ]
+    assert exits["execution_session"].min() > original_exit
+    gap_row = result.daily_path.loc[
+        pd.to_datetime(result.daily_path["session_date"]).dt.date.eq(original_exit)
+    ].iloc[0]
+    assert gap_row["frozen_position_count"] >= 1
+    assert "pending_sell_order" in gap_row["execution_constraint_reason"]
+    assert (
+        "removed_member_temporary_missing_market_bar"
+        in gap_row["execution_constraint_reason"]
+    )
 
 
 def test_strategy_accepts_the_only_v024_defense_and_has_no_stop_axes() -> None:
@@ -366,6 +508,44 @@ def test_strategy_accepts_the_only_v024_defense_and_has_no_stop_axes() -> None:
             research_mode="formal",
             defense_variant_key="p00",  # type: ignore[arg-type]
         )
+
+
+def test_strategy_runtime_rejects_rsp_spy63_defense_for_the_us_etf_environment() -> None:
+    inputs, model = _fixture()
+    schedule = DecisionScheduleService().build(inputs, schedule_key="weekly")
+
+    with pytest.raises(
+        StrategyRuntimeError,
+        match="strategy_defense_does_not_support_run_context",
+    ):
+        StrategyRuntime().build_targets(
+            inputs.context,
+            model,
+            schedule,
+            replace(
+                _strategy_request("weekly"),
+                defense_variant_key="rsp_spy63_relative_strength_defense",
+            ),
+        )
+
+
+@pytest.mark.parametrize(
+    "universe_key",
+    ["sp500_historical_free_research", "sp500_current_production"],
+)
+def test_rsp_spy63_scope_accepts_both_sp500_publication_lanes(
+    universe_key: str,
+) -> None:
+    context = SimpleNamespace(
+        market_keys=("US",),
+        instrument_families=("stock",),
+        universe_key=universe_key,
+    )
+
+    _require_defense_scope(  # type: ignore[arg-type]
+        context,
+        "rsp_spy63_relative_strength_defense",
+    )
 
 
 def test_unified_runtime_runs_shared_upstream_once_before_schedule_branches(
@@ -396,8 +576,7 @@ def test_unified_runtime_runs_shared_upstream_once_before_schedule_branches(
         assert len({item.target_fingerprint for item in siblings}) == 1
         assert all("experiment_run_id" not in item.targets for item in siblings)
         assert all(
-            set(item.targets["strategy_target_id"].astype(str))
-            == {str(item.target_dataset_id)}
+            set(item.targets["strategy_target_id"].astype(str)) == {str(item.target_dataset_id)}
             for item in siblings
         )
         assert all(
@@ -648,9 +827,7 @@ def test_runtime_cancels_only_at_a_stage_boundary(tmp_path: Path) -> None:
 def test_experiment_plan_requires_primary_and_stress_costs(tmp_path: Path) -> None:
     _, plan, *_ = _pipeline_fixture(tmp_path)
     primary_only = tuple(
-        branch
-        for branch in plan.branches
-        if branch.cost_profile_key == "standard_10bps_per_side"
+        branch for branch in plan.branches if branch.cost_profile_key == "standard_10bps_per_side"
     )
     with pytest.raises(ExperimentRuntimeError, match="cost_sensitivity"):
         replace(plan, branches=primary_only)
@@ -694,6 +871,7 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
             factor_dataset_ids=(),
         )
     )
+    assert initial.market_execution_environment_key == "us_etf_v1"
     context = initial.bind_factor_dataset_ids((uuid.uuid5(uuid.NAMESPACE_URL, "factor"),))
     calendar = pd.DataFrame(
         {
@@ -701,17 +879,16 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
             "session_date": sessions,
             "open_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
             + pd.Timedelta(hours=14, minutes=30),
-            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC")
-            + pd.Timedelta(hours=21),
+            "close_at_utc": pd.to_datetime(sessions).tz_localize("UTC") + pd.Timedelta(hours=21),
         }
     )
     ordinal = np.arange(len(sessions), dtype=np.float64)
     market_parts: list[pd.DataFrame] = []
     score_rows: list[dict[str, object]] = []
     score_dataset_id = uuid.uuid5(uuid.NAMESPACE_URL, "shared-score")
-    eligibility = {item.security_sid: item for item in context.security_eligibility}
-    for offset, security_sid in enumerate(context.eligible_security_sids):
-        item = eligibility[security_sid]
+    asset_states = {item.security_sid: item for item in context.security_asset_states}
+    for offset, security_sid in enumerate(context.available_security_sids):
+        item = asset_states[security_sid]
         active = sessions >= pd.Timestamp(item.effective_from or sessions[0].date())
         active_sessions = sessions[active]
         close = 80.0 + offset * 3.0 + ordinal[active] * (0.03 + 0.002 * offset)
@@ -739,7 +916,7 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
             )
     market = pd.concat(market_parts, ignore_index=True)
     selection_parts: list[pd.DataFrame] = []
-    for item in context.security_eligibility:
+    for item in context.security_asset_states:
         sessions_for_row = pd.to_datetime(market["session_date"]).dt.date
         mask = market["security_sid"].astype(str).eq(str(item.security_sid))
         if item.effective_from is not None:
@@ -748,10 +925,18 @@ def _fixture() -> tuple[ResolvedRunInputs, ModelRuntimeResult]:
             mask &= sessions_for_row < item.effective_to
         selection_parts.append(market.loc[mask])
     selection_market = pd.concat(selection_parts, ignore_index=True)
+    benchmark_sid = next(
+        str(item.security_sid)
+        for item in context.security_asset_states
+        if item.security_key == "v024:spy"
+    )
+    benchmark_market = market.loc[market["security_sid"].astype(str).eq(benchmark_sid)].reset_index(
+        drop=True
+    )
     inputs = ResolvedRunInputs(
         context=context,
         frames={
-            "benchmark_market": market,
+            "benchmark_market": benchmark_market,
             "calendar": calendar,
             "valuation_market": selection_market,
         },
@@ -812,21 +997,21 @@ def _pool(start: date, end: date) -> ResolvedAssetPool:
         )
         for role in ("benchmark_market", "calendar", "valuation_market")
     )
-    eligibility = tuple(
-        AssetPoolEligibility(
+    asset_states = tuple(
+        AssetPoolAssetState(
             security_sid=sid,
             listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"listing:{sid}"),
             security_key="v024:spy" if index == 0 else f"v024:etf-{index}",
             name=f"ETF {index}",
-            asset_class="equity",
-            instrument_type="etf",
+            market_key="US",
+            instrument_family="etf",
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
             effective_from=(start if index < 3 else pd.bdate_range(start, periods=21)[-1].date()),
             effective_to=(start + timedelta(days=65) if index == 3 else None),
             observed_at=None,
-            eligible=True,
+            data_admitted=True,
             reason_codes=(),
         )
         for index, sid in enumerate(sids)
@@ -847,7 +1032,7 @@ def _pool(start: date, end: date) -> ResolvedAssetPool:
         coverage_end=end,
         release_fingerprint=sha256_hexdigest({"pool": "strategy"}),
         bindings=bindings,
-        eligibility=eligibility,
+        asset_states=asset_states,
     )
 
 
@@ -893,9 +1078,7 @@ def _pipeline_fixture(
             factor_dataset_ids=inputs.context.factor_dataset_ids,
             asset_pool_revision_id=inputs.context.asset_pool_revision_id,
         ),
-        factor_request=FactorMaterializationRequest(
-            definition_ids=("core.total_return.w5",)
-        ),
+        factor_request=FactorMaterializationRequest(definition_ids=("core.total_return.w5",)),
         signal_views=(
             cast(
                 CompiledSignalView,

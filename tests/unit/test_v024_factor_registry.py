@@ -29,7 +29,7 @@ def test_registry_is_the_single_active_factor_and_pack_contract() -> None:
     registry = load_factor_registry()
     counts = Counter(item.namespace for item in registry.definitions)
 
-    assert registry.schema_version == "v0.24.factor_registry.v3"
+    assert registry.schema_version == "v0.24.factor_registry.v4"
     assert registry.contract_kind == "factors"
     assert registry.contract_version == "0.24.0"
     assert len(registry.definitions) == 216
@@ -95,6 +95,24 @@ def test_tradable_definitions_use_security_identity_and_only_canonical_fields() 
         "dgs3mo.annual_rate_percent",
         "dgs2.annual_rate_percent",
     } <= canonical
+
+
+def test_reference_inputs_declare_roles_and_subjects_without_restricting_factor_use() -> None:
+    registry = load_factor_registry()
+    bindings = {item.input_key: item for item in registry.input_contract.input_bindings}
+
+    assert bindings["SPY.close_adj"].dataset_role == "benchmark_market"
+    assert bindings["SPY.close_adj"].subject_security_key == "v024:spy"
+    assert bindings["RSP.close_adj"].dataset_role == "equal_weight_benchmark"
+    assert bindings["RSP.close_adj"].subject_security_key == "v024:rsp"
+    assert bindings["dgs3mo.annual_rate_percent"].dataset_role == "treasury_3mo"
+    assert bindings["dgs3mo.annual_rate_percent"].dataset_subject_key == "dgs3mo_daily"
+    source_factor = next(
+        item
+        for item in registry.definitions
+        if item.definition_id == "context.RSP_SPY_REL_LOGRET_63"
+    )
+    assert source_factor.applicable_asset_types == ("global_context",)
 
 
 def test_qlib_adjusted_volume_is_one_fingerprinted_inline_derivation() -> None:

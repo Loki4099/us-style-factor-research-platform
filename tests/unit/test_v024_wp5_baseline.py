@@ -60,10 +60,10 @@ def test_wp5_correctness_case_inventory_and_contract_semantics_are_frozen() -> N
         "consume_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection"
     )
     assert registry.backtest_policy.result_path_initialization == (
-        "emit_decision_close_baseline_row_at_wealth_one_before_first_execution"
+        "emit_requested_start_cash_baseline_at_wealth_one_before_first_execution"
     )
     assert registry.result_evaluation.risk_free_interval_rule == (
-        "latest_dgs3mo_available_at_interval_start_with_act_365_simple_accrual"
+        "resolved_environment_cash_return_for_the_same_interval"
     )
     assert registry.run_pipeline.stage_failure_policy == (
         "continue_independent_siblings_block_descendants_and_mark_task_incomplete"

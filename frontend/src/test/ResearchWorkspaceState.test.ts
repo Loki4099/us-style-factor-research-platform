@@ -38,12 +38,14 @@ const methods: ResearchMethods = {
       family_key: "cross_section_rank_top_k",
       variant_key: "cross_section_rank_top_k_large_cap",
       name: "Stock top-k",
+      applicable_instrument_families: ["stock"],
       decision_schedule_keys: ["weekly", "monthly"],
     },
     {
       family_key: "cross_section_rank_top_k",
       variant_key: "cross_section_rank_top_k_etf",
       name: "ETF top-k",
+      applicable_instrument_families: ["etf"],
       decision_schedule_keys: ["weekly", "monthly"],
     },
   ],
@@ -53,12 +55,14 @@ const methods: ResearchMethods = {
       preset_key: "k10",
       name: "K10",
       description: "stock",
+      target_k: 10,
     },
     {
       strategy_variant_key: "cross_section_rank_top_k_etf",
       preset_key: "k2",
       name: "K2",
       description: "etf",
+      target_k: 2,
     },
   ],
   defenses: [{
@@ -75,6 +79,7 @@ const stockCatalog: ResearchWorkspaceCatalog = {
     { activationChannel: "research_us_etf_exact20", assetType: "etf" },
   ],
   availableFactorIds: ["core.total_return.w20", "shared.factor"],
+  availableSecuritySids: ["security-a", "security-b"],
 };
 
 test("a compatible Model change preserves upstream Factors and Strategy while clearing invalid axes", () => {
@@ -104,6 +109,7 @@ test("an Asset Pool change preserves shared factors and clears incompatible down
   const etfCatalog: ResearchWorkspaceCatalog = {
     ...stockCatalog,
     availableFactorIds: ["shared.factor", "etf.only"],
+    availableSecuritySids: ["security-etf"],
   };
   const changed = transitionResearchWorkspace(
     state,
@@ -117,6 +123,8 @@ test("an Asset Pool change preserves shared factors and clears incompatible down
   expect(changed.state.strategyPresetKey).toBe("");
   expect(changed.state.schedules).toEqual([]);
   expect(changed.state.defenseVariantKey).toBe("none");
+  expect(changed.state.assetSelectionMode).toBe("all_pool");
+  expect(changed.state.selectedSecuritySids).toEqual([]);
   expect(changed.changes.map((item) => item.code)).toEqual([
     "factors_removed_for_asset_pool",
     "strategy_cleared_for_asset_pool",
@@ -126,6 +134,17 @@ test("an Asset Pool change preserves shared factors and clears incompatible down
   ]);
   expect(validateResearchWorkspace(changed.state, etfCatalog).map((item) => item.code))
     .toEqual(["strategy_is_unknown_or_incompatible"]);
+});
+
+test("a custom subset smaller than Top-K is an explicit blocker", () => {
+  const state: ResearchWorkspaceState = {
+    ...DEFAULT_RESEARCH_WORKSPACE_STATE,
+    assetSelectionMode: "subset",
+    selectedSecuritySids: ["security-a", "security-b"],
+  };
+
+  expect(validateResearchWorkspace(state, stockCatalog).map((item) => item.code))
+    .toContain("asset_subset_is_smaller_than_strategy");
 });
 
 test("an incompatible input count remains explicit and cannot produce a runnable state", () => {

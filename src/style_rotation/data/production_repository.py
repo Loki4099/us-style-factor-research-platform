@@ -312,6 +312,7 @@ class V024ProductionRefreshRepository:
         *,
         security_sid: uuid.UUID,
         listing_sid: uuid.UUID,
+        provider_key: str,
         provider_symbol: str,
         first_evidenced_session: date,
         through_session: date,
@@ -324,7 +325,7 @@ class V024ProductionRefreshRepository:
         mutating old identity evidence.
         """
 
-        if through_session < first_evidenced_session:
+        if through_session < first_evidenced_session or not provider_key.strip():
             raise ValueError("provider identifier evidence interval is reversed")
         normalized_symbol = provider_symbol.strip().upper()
         with self._engine.begin() as connection:
@@ -335,7 +336,7 @@ class V024ProductionRefreshRepository:
                     and_(
                         _IDENTIFIER.c.security_sid == security_sid,
                         _IDENTIFIER.c.listing_sid == listing_sid,
-                        _IDENTIFIER.c.provider_key == "yahoo_yfinance",
+                        _IDENTIFIER.c.provider_key == provider_key,
                         _IDENTIFIER.c.identifier_type == "provider_symbol",
                         _IDENTIFIER.c.identifier_value == normalized_symbol,
                     )
@@ -350,7 +351,7 @@ class V024ProductionRefreshRepository:
             semantic = {
                 "security_sid": security_sid,
                 "listing_sid": listing_sid,
-                "provider_key": "yahoo_yfinance",
+                "provider_key": provider_key,
                 "identifier_type": "provider_symbol",
                 "identifier_value": normalized_symbol,
                 "valid_from": start,
@@ -367,7 +368,7 @@ class V024ProductionRefreshRepository:
                     identifier_interval_id=identifier_id,
                     security_sid=security_sid,
                     listing_sid=listing_sid,
-                    provider_key="yahoo_yfinance",
+                    provider_key=provider_key,
                     identifier_type="provider_symbol",
                     identifier_value=normalized_symbol,
                     valid_from=start,

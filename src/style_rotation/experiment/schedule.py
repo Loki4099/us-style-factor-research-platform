@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 import pandas as pd
@@ -14,6 +14,7 @@ from style_rotation.catalog.research_methods import (
     current_research_method_registry,
 )
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.experiment.run_context import ResolvedRunContext, ResolvedRunInputs
 
 ScheduleKey = Literal["weekly", "monthly"]
@@ -80,9 +81,7 @@ class DecisionScheduleService:
 
     def __init__(self) -> None:
         self._cache: dict[str, DecisionSchedule] = {}
-        self._calendar_axes: dict[
-            str, tuple[tuple[date, ...], dict[date, datetime]]
-        ] = {}
+        self._calendar_axes: dict[str, tuple[tuple[date, ...], dict[date, datetime]]] = {}
         self._schedule_run_contexts: dict[str, str] = {}
         self._calendar_run_contexts: dict[str, str] = {}
 
@@ -103,9 +102,7 @@ class DecisionScheduleService:
         )
         calendar_axis = self._calendar_axes.get(calendar_key)
         if calendar_axis is None:
-            calendar_axis = _common_sessions(
-                inputs._frame_view("calendar"), context=context
-            )
+            calendar_axis = _common_sessions(inputs._frame_view("calendar"), context=context)
             self._calendar_axes[calendar_key] = calendar_axis
             self._calendar_run_contexts[calendar_key] = context.run_context_id
         sessions, close_by_session = calendar_axis
@@ -162,18 +159,92 @@ class DecisionScheduleService:
         self._schedule_run_contexts[fingerprint] = context.run_context_id
         return result
 
+    def build_product_target(
+        self,
+        inputs: ResolvedRunInputs,
+        *,
+        schedule_key: ScheduleKey,
+    ) -> DecisionSchedule:
+        """Append a due close-to-next-session target without inventing a future Bar.
+
+        Backtests may only schedule a decision when both its decision and
+        execution sessions have completed market data.  A Product is different:
+        after the latest completed period close it must publish a target for the
+        next known exchange session, whose price is necessarily still unknown.
+        """
+
+        base = self.build(inputs, schedule_key=schedule_key)
+        context = inputs.context
+        calendar_key = sha256_hexdigest(
+            {
+                "run_context_id": context.run_context_id,
+                "calendar_revision_id": context.calendar_revision_id,
+                "calendar_keys": context.calendar_keys,
+            }
+        )
+        sessions, close_by_session = self._calendar_axes[calendar_key]
+        completed_session = sessions[-1]
+        execution_session = next_market_session(
+            market_key=_one_market_key(context.market_keys),
+            after=completed_session,
+        )
+        if not schedule_period_is_complete(
+            completed_session,
+            next_session=execution_session,
+            schedule_key=schedule_key,
+        ):
+            return base
+        if completed_session <= base.decisions[-1].decision_session:
+            return base
+        frozen = (
+            *base.decisions,
+            DecisionPoint(
+                decision_session=completed_session,
+                cutoff_at=close_by_session[completed_session],
+                execution_session=execution_session,
+            ),
+        )
+        identity = {
+            "calendar_revision_id": context.calendar_revision_id,
+            "frequency": schedule_key,
+            "decision_session_range": (
+                frozen[0].decision_session,
+                frozen[-1].decision_session,
+            ),
+            "execution_rule": base.execution_rule,
+            "product_target_projection": {
+                "completed_decision_session": completed_session,
+                "next_exchange_session": execution_session,
+            },
+        }
+        fingerprint = sha256_hexdigest(identity)
+        cached = self._cache.get(fingerprint)
+        if cached is not None:
+            return replace(cached, reused=True)
+        result = DecisionSchedule(
+            schedule_id=uuid.uuid5(
+                uuid.NAMESPACE_URL,
+                f"migratorybird:v0.24:decision-schedule:{fingerprint}",
+            ),
+            schedule_fingerprint=fingerprint,
+            schedule_key=schedule_key,
+            frequency=schedule_key,
+            calendar_revision_id=context.calendar_revision_id,
+            execution_rule=base.execution_rule,
+            decisions=frozen,
+        )
+        self._cache[fingerprint] = result
+        self._schedule_run_contexts[fingerprint] = context.run_context_id
+        return result
+
     def evict_run_context(self, run_context_id: str) -> bool:
         """Release schedules and parsed calendar axes owned by one experiment."""
 
         schedule_keys = tuple(
-            key
-            for key, owner in self._schedule_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._schedule_run_contexts.items() if owner == run_context_id
         )
         calendar_keys = tuple(
-            key
-            for key, owner in self._calendar_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._calendar_run_contexts.items() if owner == run_context_id
         )
         for key in schedule_keys:
             self._cache.pop(key, None)
@@ -245,10 +316,39 @@ def _sample_decisions(
     return tuple(grouped[key] for key in sorted(grouped))
 
 
+def next_market_session(*, market_key: str, after: date) -> date:
+    generator = XSHGCalendarGenerator() if market_key == "CN" else XNYSCalendarGenerator()
+    generated = generator.generate(after + timedelta(days=1), after + timedelta(days=14))
+    return generated.sessions[0].session_date
+
+
+def schedule_period_is_complete(
+    session: date,
+    *,
+    next_session: date,
+    schedule_key: ScheduleKey,
+) -> bool:
+    if next_session <= session:
+        raise DecisionScheduleError("decision_schedule_next_session_is_not_later")
+    if schedule_key == "weekly":
+        current = session.isocalendar()
+        following = next_session.isocalendar()
+        return (current.year, current.week) != (following.year, following.week)
+    return (session.year, session.month) != (next_session.year, next_session.month)
+
+
+def _one_market_key(values: tuple[str, ...]) -> str:
+    if len(values) != 1 or values[0] not in {"US", "CN"}:
+        raise DecisionScheduleError("product_target_market_is_not_supported")
+    return values[0]
+
+
 __all__ = [
     "DecisionPoint",
     "DecisionSchedule",
     "DecisionScheduleError",
     "DecisionScheduleService",
     "ScheduleKey",
+    "next_market_session",
+    "schedule_period_is_complete",
 ]

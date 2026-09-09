@@ -1,0 +1,279 @@
+{
+  "accepted_at": "2026-09-09T03:47:47.108525+00:00",
+  "cases": [
+    {
+      "activation_channel": "research_cn_etf_style9_plus_star1",
+      "asset_selection_mode": "all_pool",
+      "branch_count": 4,
+      "case_key": "style_dynamic_10",
+      "eligibility_algorithm_key": "dynamic_time_local_pool_v1",
+      "input_history_start": "2011-12-09",
+      "legal_window_end": "2026-08-27",
+      "legal_window_start": "2012-10-23",
+      "market_execution_environment_key": "cn_domestic_equity_etf_v1",
+      "progress": [
+        {
+          "completed_stage_count": 0,
+          "revision": 2,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 3,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 5,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 3,
+          "revision": 12,
+          "stage": "materialize_signals",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 5,
+          "revision": 17,
+          "stage": "train_and_score_daily_model",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 6,
+          "revision": 20,
+          "stage": "sample_decision_schedule",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 7,
+          "revision": 24,
+          "stage": "build_strategy_targets",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 8,
+          "revision": 30,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 9,
+          "revision": 34,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 10,
+          "revision": 50,
+          "stage": "evaluate_results",
+          "status": "completed",
+          "total_stage_count": 10
+        }
+      ],
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "selected_asset_count": 10
+    },
+    {
+      "activation_channel": "research_cn_etf_style9_plus_star1",
+      "asset_selection_mode": "subset",
+      "branch_count": 4,
+      "case_key": "style_strict_base_9",
+      "eligibility_algorithm_key": "strict_fixed_subset_v1",
+      "input_history_start": "2021-02-26",
+      "legal_window_end": "2026-08-27",
+      "legal_window_start": "2022-01-04",
+      "market_execution_environment_key": "cn_domestic_equity_etf_v1",
+      "progress": [
+        {
+          "completed_stage_count": 0,
+          "revision": 2,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 4,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 5,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 5,
+          "revision": 17,
+          "stage": "train_and_score_daily_model",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 6,
+          "revision": 20,
+          "stage": "sample_decision_schedule",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 7,
+          "revision": 24,
+          "stage": "build_strategy_targets",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 9,
+          "revision": 34,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 10,
+          "revision": 50,
+          "stage": "evaluate_results",
+          "status": "completed",
+          "total_stage_count": 10
+        }
+      ],
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "selected_asset_count": 9
+    },
+    {
+      "activation_channel": "research_cn_etf_industry6",
+      "asset_selection_mode": "all_pool",
+      "branch_count": 4,
+      "case_key": "industry_dynamic_6",
+      "eligibility_algorithm_key": "dynamic_time_local_pool_v1",
+      "input_history_start": "2011-07-14",
+      "legal_window_end": "2026-08-27",
+      "legal_window_start": "2012-05-28",
+      "market_execution_environment_key": "cn_domestic_equity_etf_v1",
+      "progress": [
+        {
+          "completed_stage_count": 0,
+          "revision": 2,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 3,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 4,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 0,
+          "revision": 5,
+          "stage": "resolve_inputs",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 4,
+          "revision": 14,
+          "stage": "assemble_training_context",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 5,
+          "revision": 17,
+          "stage": "train_and_score_daily_model",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 6,
+          "revision": 20,
+          "stage": "sample_decision_schedule",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 7,
+          "revision": 24,
+          "stage": "build_strategy_targets",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 7,
+          "revision": 26,
+          "stage": "build_strategy_targets",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 8,
+          "revision": 30,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 9,
+          "revision": 34,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 9,
+          "revision": 36,
+          "stage": "simulate_backtest",
+          "status": "running",
+          "total_stage_count": 10
+        },
+        {
+          "completed_stage_count": 10,
+          "revision": 50,
+          "stage": "evaluate_results",
+          "status": "completed",
+          "total_stage_count": 10
+        }
+      ],
+      "schedules": [
+        "monthly",
+        "weekly"
+      ],
+      "selected_asset_count": 6
+    }
+  ],
+  "elapsed_seconds": 18.934,
+  "schema": "migratory_bird.cn_etf_research_acceptance.v0.24",
+  "status": "passed"
+}

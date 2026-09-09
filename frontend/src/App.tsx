@@ -6,6 +6,7 @@ import { AppShell } from "./components/AppShell";
 import { ApiPage } from "./pages/ApiPage";
 import { ExperimentsPage } from "./pages/ExperimentsPage";
 import { PlannedPage } from "./pages/PlannedPage";
+import { ProductsPage } from "./pages/ProductsPage";
 import { ResearchWorkspacePage } from "./pages/ResearchWorkspacePage";
 import ResearchWorkspaceRoute from "./research/ResearchWorkspaceRoute";
 import { RESEARCH_WORKSPACE_ROUTES } from "./research/routes";
@@ -33,7 +34,8 @@ export function AppRoutes() {
         />)}
       </Route>
       <Route path="experiments" element={<ExperimentsPage />} />
-      <Route path="products" element={<PlannedPage titleKey="nav.products" statusLabel="Unavailable in v0.24" />} />
+      <Route path="products" element={<ProductsPage />} />
+      <Route path="products/:productKey" element={<ProductsPage />} />
       <Route path="api" element={<ApiPage />} />
       <Route path="*" element={<PlannedPage titleKey="nav.unavailableRoute" statusLabel="v0.24" />} />
     </Route>

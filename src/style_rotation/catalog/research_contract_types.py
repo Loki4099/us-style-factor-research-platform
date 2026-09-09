@@ -67,9 +67,9 @@ class DefenseSeed(StrictModel):
     version_number: int = Field(ge=1)
     implementation_key: str = Field(min_length=1, max_length=240)
     allocation_policy: dict[str, object]
-    supported_membership_modes: list[Literal["fixed", "historical_membership"]] = Field(
-        min_length=1
-    )
+    applicable_market_keys: tuple[Literal["CN", "US"], ...] = Field(min_length=1)
+    applicable_instrument_families: tuple[Key, ...] = Field(min_length=1)
+    required_universe_keys: tuple[Key, ...] = Field(min_length=1)
     timing_policy_ref: DefensePolicyRef | None = None
     defensive_allocation_policy_ref: DefensePolicyRef | None = None
     research_status: Literal["exploratory", "parity", "formal"] | None = None
@@ -175,6 +175,7 @@ class DefenseTimingInputPolicySeed(StrictModel):
 class ReserveAccrualPolicySeed(StrictModel):
     rate_field_ref: DatasetFieldRefSeed
     availability_field_ref: DatasetFieldRefSeed
+    dataset_role: Key
     series_key: Literal["dgs3mo_daily"]
     day_count: Literal["act_365"]
     missing_input_policy: Literal["fail"]

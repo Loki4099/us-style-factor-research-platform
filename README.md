@@ -1,14 +1,15 @@
 # MigratoryBird — Reproducible Quantitative Research Platform
 
-MigratoryBird is a local-first, versioned research platform for cross-sectional US equity
-signals. It is designed to make the path from market data to a ranked portfolio inspectable and
+MigratoryBird is a local-first, versioned research platform for cross-sectional US and mainland
+China equity signals. It is designed to make the path from market data to a ranked portfolio inspectable and
 reproducible—not merely to produce another backtest chart.
 
 Every experiment pins its dataset, historical universe, calendar, feature graph, model state,
 strategy, execution assumptions, benchmark, and result evidence. MigratoryBird v0.24 replaces the
 accumulated historical contract authorities with one byte-bound contract release. The current
 implementation exposes the single v0.24 Asset Pool, factor/signal/model/strategy/experiment runtime
-and browser-session API; product runtime remains deliberately fail closed until its later work package.
+and browser-session API. The Product-owned PostgreSQL boundary and explicit experiment-promotion API
+are now active; recommendation execution and the Product frontend remain later work packages.
 
 **Current development release:** MigratoryBird v0.24. Pre-v0.24 contracts are retired and are not
 supported as compatibility surfaces.
@@ -58,9 +59,11 @@ in the browser.
 
 ## MigratoryBird v0.24 capability inventory
 
-The following sections describe the accepted v0.24 implementation. Product persistence and live
-recommendations remain outside this release and fail closed rather than falling back to retired
-implementations.
+The following sections describe the accepted v0.24 implementation. Product definitions, immutable
+versions, research-evidence manifests, deployments, model states, recommendations, heads, and run
+records now have one dedicated persistence baseline. A completed experiment can promote one exact
+schedule with both cost profiles into Product ownership; live recommendation execution remains
+unavailable rather than falling back to retired implementations.
 
 ### Governed research data
 
@@ -70,37 +73,60 @@ implementations.
   versioned and validated before a research cohort is published.
 - Unresolved or unusable Securities are explicitly excluded rather than silently dropped during a
   backtest.
-- The current WP2.1 member-stock release freezes source warm-up from **2004-12-31** and research
-  eligibility from **2007-01-03 to 2026-06-30**. WP2.2 adds a separately activated US ETF exact20
-  pool whose members enter only after their own listing history and 252-session warm-up.
+- Research Asset Pools preserve objective history from each bound revision and publish time-local
+  membership plus usable market-data state without a fixed warm-up. The experiment runtime—not the
+  Asset layer—derives warm-up and the legal start from the exact assets, factors, models, and strategy.
 - Asset Pools are identified by market and instrument scope rather than one ambiguous default:
   `research_us_stock_sp500_historical` and `research_us_etf_exact20`. Both pin an exact, passed SPY
   system-total-return binding. WP3.4 implements the shared execution-delay, tradability, terminal
   settlement, and per-side transaction-cost runtime used by weekly and monthly experiments.
+- Each research pool publishes a selectable Security catalog. A browser draft may use the dynamic
+  full pool (`dynamic_time_local_pool_v1`) or an explicit Security subset
+  (`strict_fixed_subset_v1`). Selecting every catalog row still creates a fixed whitelist; it is not
+  an alias for the dynamic pool. The subset is part of the immutable run identity and only its rows
+  enter Factor, Model, Strategy, and Experiment execution. The backend generates legal start choices
+  from the exact asset/factor/model/strategy readiness and keeps pre-start warm-up separate from the
+  requested evaluation window. Factor-history Dataset roles must cover the warm-up interval, while
+  benchmark/cash-only roles begin at the requested evaluation start; every required role shares one
+  common result end. Backtest paths start on that requested date with cash, strategy NAV, and SPY
+  benchmark normalized to one, before the first next-session execution.
+- The public Research Method catalog is requested for one exact Asset Pool. The API resolves its
+  market, instrument family, currency, calendars, universe and execution environment from the
+  active database release, then returns only compatible Strategies, presets and Defenses. The
+  browser never infers compatibility from activation-channel or method-name substrings; the
+  experiment compiler repeats the same checks and rejects cross-pool Security IDs.
 - Selected asset histories can be exported as year-partitioned Parquet plus a manifest to the user's
   Downloads directory.
 
-The validated local WP2.1 baseline contains 974 historical Security identities, 687 Listings with
-3,186,375 canonical equity daily observations, and 640 time-local selectable intervals. Its current
-daily selectable-member coverage averages about 79.0% and falls to about 57.9% at its weakest point;
-the release is therefore explicitly `research_grade_reconstructed`, not strict provider-native PIT.
-Coverage and exclusion details remain published rather than being hidden from the researcher.
+The accepted historical S&P 500 evidence is explicitly `research_grade_reconstructed`, not strict
+provider-native PIT. Observed coverage, unavailable member intervals, and reconstruction limitations
+remain published rather than being hidden from the researcher; counts and dates are revision facts,
+not admission constants.
 
-The WP2.2 ETF baseline contains 20 independently dated ETF Listings and 134,365 canonical daily
-observations through 2026-08-27. All 20 become eligible after their own warm-up; the first is eligible
-on 1994-01-26 and the last joins the usable cross-section on 2004-04-29. Provider adjusted returns are
+The WP2.2 ETF baseline contains independently dated ETF Listings. Each listing becomes objectively
+available only after it exists and has usable market data; configuration-specific warm-up is resolved
+by the experiment or Product runtime. Provider adjusted returns are
 comparison evidence only: all seven observations beyond the 5 bps reference tolerance coincide with
 recorded distributions, and no non-distribution disagreement exceeds the tolerance.
 
 WP2.3 adds two explicit production lanes instead of a shared default: `production_us_etf_exact20`
-and `production_us_stock_sp500_current`. The scheduler derives its current computation window from
-the frozen factor registry (currently 1,262 XNYS sessions), uses the calendar revision's real close
+and `production_us_stock_sp500_current`. The refresh scheduler preserves the available valid history,
+while each exact Product Version derives its own computation window. Refresh uses the calendar revision's real close
 timestamps plus the safe-delay policy, stores exact Yahoo Chart response bytes, and computes the same
 transparent total-return coordinate used by research. Ten earlier sessions form a coordinate-anchor
 candidate buffer so an ex-distribution boundary is never silently ignored. A completed target is
 idempotent and performs no network request; a failed cleaning retry reuses only an exact request whose
 stored bytes still pass their content hash, while later targets use a ten-session overlap and fall
 back to a full affected-Listing window when overlap evidence changes.
+
+The mainland ETF extension adds separate style (`style9 + optional STAR1`) and industry (`6`)
+research pools plus matching production heads. Historical research uses the user's curated baseline;
+its limited Wind comparison is disclosed only for four representative close series. Production uses
+AkShare's reviewed decoder over exact captured Sina history and corporate-action responses, then
+recomputes MigratoryBird's own total-return coordinate. The ordered daily entry point refreshes the
+style lane first so its 510300 observation can be bound as the industry benchmark. A failed quality
+gate never advances either production head, and an already-current target performs zero network
+requests.
 
 WP2.4 obtains the 2026-09-02 current stock-membership proxy from State Street's daily SPY holdings
 and independently resolves every security against Nasdaq Trader's current Nasdaq-listed and
@@ -183,8 +209,9 @@ as a directory-scanned runtime entry point.
 
 ### Research-to-Product boundary
 
-- A later Product implementation may atomically promote one accepted experiment branch; it must copy
-  the required immutable evidence into Product ownership rather than point at ephemeral session state.
+- The Product promotion service atomically promotes one accepted schedule cohort with both required
+  cost profiles and copies the immutable evidence into Product ownership rather than pointing at
+  ephemeral session state.
 - Product identity pins the originating result evidence and preserves free-data quality warnings.
 - Production recommendations and sample-out monitoring remain separate from frozen historical tests
   and fail closed when a required production input has not been published.
@@ -202,7 +229,7 @@ licensed institutional point-in-time database**.
 - Some unavailable or irreparable former constituents are excluded, so residual survivorship and
   data-availability bias remain possible.
 - Extreme adjusted daily returns above 50% are retained for review when they cannot be proven wrong.
-- Any future Product implementation must inherit these warnings; this software is not intended for
+- Every promoted Product inherits these warnings; this software is not intended for
   capital deployment.
 
 A fresh clone can run the code and tests, but reproducing the full local research database requires
@@ -216,7 +243,7 @@ publishing an independently obtained data baseline under the same contracts.
 | Persistence | PostgreSQL 16, Alembic, append-only immutable identities |
 | Analytics | NumPy, pandas, PyArrow/Parquet, scikit-learn, LightGBM, XGBoost |
 | Frontend | React 19, TypeScript, Vite, TanStack Query, bilingual UI |
-| Runtime | One API process with session-scoped serial research tasks; Product execution is unavailable and fail closed |
+| Runtime | One API process with session-scoped serial research tasks plus an idempotent scheduler for active Product recommendations |
 | Local infrastructure | Docker Compose and controlled PowerShell service scripts |
 | Evidence | Content fingerprints, manifests, configuration snapshots, and lineage DAGs |
 
@@ -257,8 +284,15 @@ the PostgreSQL-backed v0.24 research API. Its only research path is `AssetPoolSe
 Signal -> Model -> Schedule -> Strategy -> Backtest -> Evaluation`; experiment drafts, progress, and
 results remain session-scoped. WP2.1 and WP2.2 activate separate canonical US member-stock and ETF
 research Asset Pools, while WP2.3-WP2.4 activate the independently gated ETF and current-stock
-production heads described above. Product execution remains fail-closed until its later dedicated
-work package. Do not run the retired Alembic chain against a v0.24 database.
+production heads described above. Product promotion, lifecycle management, Product-owned research
+evidence, scheduled production recommendations, recommendation history, and the Product management
+page are active. The process-local Product scheduler scans active Products every five minutes by
+default; weekly/monthly schedule identity makes repeated scans idempotent, so a Product publishes at
+most one complete recommendation for each due decision session. Before compiling a target, Product
+execution asks the canonical production refresh boundary to advance its bound Asset Pool to the latest
+safe completed market session; a failed refresh never replaces the last complete recommendation. A
+completed weekly close may publish a target for the next known exchange session without inventing that
+future session's Bar. Do not run the retired Alembic chain against a v0.24 database.
 
 Preview or run one production lane directly:
 
@@ -266,6 +300,14 @@ Preview or run one production lane directly:
 .\.venv\Scripts\python.exe scripts\refresh_v024_production_asset_pool.py `
   --database-url postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation_v024 `
   --lane us_etf_exact20 --dry-run
+```
+
+Run the complete ordered mainland ETF production refresh (the command is idempotent and is suitable
+for one post-close daily scheduler invocation):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh_v024_cn_etf_production.py `
+  --database-url postgresql+psycopg://style_rotation:style_rotation@localhost:5432/style_rotation_v024
 ```
 
 To stop the recorded API process:
@@ -277,6 +319,14 @@ powershell -ExecutionPolicy Bypass -File scripts/stop-services.ps1
 Open <http://127.0.0.1:8000>. The runtime-status and capabilities endpoints describe the current
 contract and research runtime; the launcher uses the existing v0.24 PostgreSQL baseline and starts no
 legacy worker.
+
+The Product catalog at <http://127.0.0.1:8000/products> opens one complete detail page per Product.
+Each detail exposes metadata and lifecycle controls, the exact promoted 10/20 bps research evidence,
+all four evaluation windows including drawdown, factor/model/strategy documentation, current target
+weights, the complete scored candidate population, and recommendation/run/version history. “Generate
+now” runs the same production compiler and current-data refresh used by the scheduler. This remains an
+advisory target-allocation system: it does not connect to a broker, persist actual account positions, or
+emit trade quantities.
 
 The reviewed identity, membership, lifecycle, price, and corporate-action evidence imported during
 WP2 is now represented by the content-addressed v0.24 baseline. Migration-only readers and legacy
@@ -311,6 +361,7 @@ Current authority:
 - [v0.24 total data contract](v0.24/CONTRACTS.md)
 - [v0.24 contract release manifest](v0.24/contract_release.v0.24.0.json)
 - [v0.24 final acceptance](v0.24/FINAL_ACCEPTANCE.md)
+- [v0.24 Product management](v0.24/PRODUCT_MANAGEMENT.md)
 
 ## Disclaimer
 

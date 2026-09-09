@@ -17,6 +17,7 @@ def _draft() -> dict[str, Any]:
     return {
         "profile": "research_backtest",
         "activation_channel": "research_us_stock_sp500_historical",
+        "asset_selection": {"mode": "all_pool", "security_sids": []},
         "signals": [
             {
                 "selection_key": "signal_1",
@@ -107,9 +108,13 @@ def run_acceptance(*, timeout_seconds: float) -> dict[str, Any]:
                 raise TimeoutError(f"v0.24 acceptance timed out for task {task_id}")
             time.sleep(0.25)
         if snapshot["status"] != "completed":
+            detail_response = client.get(
+                f"/api/v2/current/experiment-tasks/{task_id}/detail"
+            )
+            detail_response.raise_for_status()
             raise RuntimeError(
                 f"v0.24 acceptance task ended as {snapshot['status']}: "
-                f"{snapshot.get('error_summary')}"
+                + json.dumps(detail_response.json(), sort_keys=True)
             )
         result_response = client.get(
             f"/api/v2/current/experiment-tasks/{task_id}/result?max_points=32"

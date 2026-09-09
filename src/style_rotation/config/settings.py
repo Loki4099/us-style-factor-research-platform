@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     experiment_maximum_concurrent_tasks: int = Field(default=1, ge=1, le=8)
     experiment_maximum_attempts: int = Field(default=2, ge=1, le=3)
     experiment_input_cache_maximum_bundles: int = Field(default=1, ge=1, le=4)
+    product_scheduler_poll_seconds: float = Field(default=300.0, ge=1.0, le=86400.0)
+    product_data_refresh_timeout_seconds: float = Field(
+        default=1800.0,
+        ge=30.0,
+        le=7200.0,
+    )
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     yahoo_timeout_seconds: float = 30.0

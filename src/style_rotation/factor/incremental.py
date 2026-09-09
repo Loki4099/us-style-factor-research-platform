@@ -33,7 +33,7 @@ DependencyChangeKind = Literal["append", "historical_revision", "metadata_only"]
 _DATASET_REVISION = V024_METADATA.tables["data.dataset_revision"]
 _DATASET_PARTITION = V024_METADATA.tables["data.dataset_revision_partition"]
 _ASSET_POOL = V024_METADATA.tables["data.asset_pool_release"]
-_RESEARCH_ELIGIBILITY = V024_METADATA.tables["data.research_eligibility_interval"]
+_RESEARCH_ASSET_STATE = V024_METADATA.tables["data.research_asset_state_interval"]
 _PRODUCTION_ELIGIBILITY = V024_METADATA.tables["data.production_eligibility_snapshot"]
 
 
@@ -412,18 +412,17 @@ class PostgresFactorImpactSource:
     ) -> str:
         if usage_profile == "research_backtest":
             columns: tuple[Any, ...] = (
-                _RESEARCH_ELIGIBILITY.c.security_sid,
-                _RESEARCH_ELIGIBILITY.c.listing_sid,
-                _RESEARCH_ELIGIBILITY.c.effective_from,
-                _RESEARCH_ELIGIBILITY.c.effective_to,
-                _RESEARCH_ELIGIBILITY.c.is_member,
-                _RESEARCH_ELIGIBILITY.c.is_warmup_ready,
-                _RESEARCH_ELIGIBILITY.c.is_selectable,
-                _RESEARCH_ELIGIBILITY.c.is_tradable,
-                _RESEARCH_ELIGIBILITY.c.valuation_state,
-                _RESEARCH_ELIGIBILITY.c.reason_codes,
+                _RESEARCH_ASSET_STATE.c.security_sid,
+                _RESEARCH_ASSET_STATE.c.listing_sid,
+                _RESEARCH_ASSET_STATE.c.effective_from,
+                _RESEARCH_ASSET_STATE.c.effective_to,
+                _RESEARCH_ASSET_STATE.c.is_member,
+                _RESEARCH_ASSET_STATE.c.has_usable_market_data,
+                _RESEARCH_ASSET_STATE.c.is_tradable,
+                _RESEARCH_ASSET_STATE.c.valuation_state,
+                _RESEARCH_ASSET_STATE.c.reason_codes,
             )
-            table = _RESEARCH_ELIGIBILITY
+            table = _RESEARCH_ASSET_STATE
         elif usage_profile == "production_current":
             columns = (
                 _PRODUCTION_ELIGIBILITY.c.security_sid,

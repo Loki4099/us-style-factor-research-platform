@@ -238,12 +238,15 @@ def _api_snapshot(runtime_openapi: dict[str, Any]) -> dict[str, object]:
         for method in path_item
         if method in HTTP_METHODS
     )
-    app = create_app(_Reader())
+    app = create_app()
     expected = {
         "/api/v2/health": 200,
         "/api/v2/runtime-status": 200,
         "/api/v2/capabilities": 200,
-        "/api/v2/current/research-methods": 200,
+        (
+            "/api/v2/current/research-methods?activation_channel="
+            "research_us_stock_sp500_historical"
+        ): 200,
         "/favicon.ico": 404,
         "/": 200,
     }
@@ -266,11 +269,11 @@ def _api_snapshot(runtime_openapi: dict[str, Any]) -> dict[str, object]:
         capabilities = client.get("/api/v2/capabilities").json()
     product = next(item for item in capabilities["domains"] if item["key"] == "product")
     if (
-        runtime["product_operations_allowed"] is not False
-        or product["availability"] != "planned"
-        or product["delivery_milestone"] != "not_scheduled"
+        runtime["product_operations_allowed"] is not True
+        or product["availability"] != "available"
+        or product["delivery_milestone"] != "P4"
     ):
-        raise RuntimeError("Product is not explicit and fail-closed")
+        raise RuntimeError("Product promotion is not explicit and available")
     return {
         "path_count": len(paths),
         "operation_count": len(operations),
@@ -278,9 +281,9 @@ def _api_snapshot(runtime_openapi: dict[str, Any]) -> dict[str, object]:
         "operations": operations,
         "smoke_responses": responses,
         "product_boundary": {
-            "operations_allowed": False,
-            "availability": "planned",
-            "delivery_milestone": "not_scheduled",
+            "operations_allowed": True,
+            "availability": "available",
+            "delivery_milestone": "P4",
         },
     }
 

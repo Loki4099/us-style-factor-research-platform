@@ -8,16 +8,16 @@
     "public_errors_are_sanitized_and_correlated": true,
     "server_identity_is_not_client_asserted": true
   },
-  "accepted_at": "2026-09-06T07:27:39.438965+00:00",
+  "accepted_at": "2026-09-08T01:52:19.922740+00:00",
   "contract": {
     "client_actor_assertion_fields_absent": true,
     "manual_research_interfaces_absent": true,
     "openapi": "frontend/src/api/openapi.generated.json",
-    "openapi_sha256": "8138d9574aa9e183445f98bb25bdeeac7088a5814829f2ff22a7e102b4290458",
+    "openapi_sha256": "174a17b6c2e90b46c89f04cba1d46c654c3a571ab05dbe3acc72101e28dfd092",
     "research_methods_typed_reference": "#/components/schemas/CurrentResearchMethods",
     "runtime_matches_generated_openapi": true,
     "typescript": "frontend/src/api/schema.generated.ts",
-    "typescript_sha256": "532bc1b4109135f7799a57f840f307f408791106de608b8c037e0f5d3bcbe2d2"
+    "typescript_sha256": "ca812c48fab8eca1c4dca5163017c9534381fea22b9ededcc9c896c3bca739b5"
   },
   "errors_and_static": {
     "api_error_required_fields": [
@@ -31,9 +31,9 @@
     "response_header": "X-Request-ID"
   },
   "frontend_bundle": {
-    "accepted_gzip_byte_count": 140356,
+    "accepted_gzip_byte_count": 127429,
     "baseline_gzip_byte_count": 140518,
-    "change_percent": -0.115,
+    "change_percent": -9.315,
     "within_frozen_regression_limit": true
   },
   "frozen_cases": {
@@ -49,13 +49,13 @@
     },
     "fixture": "tests/fixtures/v024/wp6_api_frontend_acceptance_cases.v0.24.json",
     "fixture_sha256": "6d1e833d97ff2507ca57d2394052aed6ca1118aa428f44d94b40bdbde84fb7c6",
-    "pytest": "......                                                                   [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n6 passed, 1 warning in 1.84s"
+    "pytest": "......                                                                   [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n6 passed, 1 warning in 1.93s"
   },
   "payload": {
-    "accepted_byte_count": 4068,
+    "accepted_byte_count": 3964,
     "baseline_byte_count": 42630,
-    "endpoint": "/api/v2/current/research-methods",
-    "reduction_percent": 90.457
+    "endpoint": "/api/v2/current/research-methods?activation_channel=research_us_stock_sp500_historical",
+    "reduction_percent": 90.701
   },
   "product_boundary": {
     "capability_availability": "planned",

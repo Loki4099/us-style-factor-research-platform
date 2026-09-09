@@ -16,6 +16,7 @@ from style_rotation.catalog.research_contract_types import StrategyParameterPres
 from style_rotation.catalog.research_methods import (
     ResearchStrategySeed,
     current_research_method_registry,
+    required_strategy_population,
 )
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.execution_constraints import (
@@ -25,7 +26,7 @@ from style_rotation.experiment.execution_constraints import (
     has_frozen_evidence,
     is_tradable,
 )
-from style_rotation.experiment.run_context import ResolvedRunContext, RunSecurityEligibility
+from style_rotation.experiment.run_context import ResolvedRunContext
 from style_rotation.experiment.schedule import DecisionSchedule
 from style_rotation.model.runtime import ModelRunRequest, ModelRuntimeResult
 
@@ -128,9 +129,7 @@ class StrategyRuntime:
         self._score_session_axes: dict[str, pd.Series] = {}
         self._scheduled_scores: dict[str, pd.DataFrame] = {}
         self._scores_by_decision_session: dict[str, dict[date, pd.DataFrame]] = {}
-        self._eligible_by_decision_session: dict[
-            str, dict[date, frozenset[uuid.UUID]]
-        ] = {}
+        self._eligible_by_decision_session: dict[str, dict[date, frozenset[uuid.UUID]]] = {}
         self._target_run_contexts: dict[str, str] = {}
         self._score_run_contexts: dict[str, str] = {}
         self._slice_run_contexts: dict[str, str] = {}
@@ -145,6 +144,13 @@ class StrategyRuntime:
     ) -> StrategyRuntimeResult:
         validation_started = perf_counter()
         definition, preset = _resolve_strategy(request, schedule=schedule)
+        _require_defense_scope(context, request.defense_variant_key)
+        if not set(context.instrument_families).intersection(
+            definition.applicable_instrument_families
+        ):
+            raise StrategyRuntimeError(
+                f"strategy_does_not_support_instrument_families:{context.instrument_families}"
+            )
         if request.model_member_id != model.training_context.model_member_id:
             raise StrategyRuntimeError("strategy_model_member_differs_from_score_dataset")
         if model.score_dataset_id != _single_score_dataset_id(model.scores):
@@ -194,8 +200,7 @@ class StrategyRuntime:
         scores_by_session = self._scores_by_decision_session.get(score_slice_key)
         if scores_by_session is None:
             scores_by_session = {
-                session: frame
-                for session, frame in scores.groupby("session_date", sort=False)
+                session: frame for session, frame in scores.groupby("session_date", sort=False)
             }
             self._scores_by_decision_session[score_slice_key] = scores_by_session
         eligibility_key = sha256_hexdigest(
@@ -210,7 +215,7 @@ class StrategyRuntime:
             eligible_by_session = _eligible_for_schedule(
                 context,
                 schedule,
-                variant_key=request.variant_key,
+                applicable_instrument_families=frozenset(definition.applicable_instrument_families),
             )
             self._eligible_by_decision_session[eligibility_key] = eligible_by_session
             self._eligibility_run_contexts[eligibility_key] = context.run_context_id
@@ -250,7 +255,7 @@ class StrategyRuntime:
         score_id_text = str(model.score_dataset_id)
         schedule_id_text = str(schedule.schedule_id)
         security_by_text = {
-            str(item.security_sid): item.security_sid for item in context.security_eligibility
+            str(item.security_sid): item.security_sid for item in context.security_asset_states
         }
         security_text = {value: key for key, value in security_by_text.items()}
         decision_build_started = perf_counter()
@@ -260,6 +265,7 @@ class StrategyRuntime:
                 index=execution_index,
                 after=last_execution_session,
                 through=point.decision_session,
+                settlement_currency=context.currencies[0],
             )
             actual_previous = frozenset(
                 security_by_text[value]
@@ -270,9 +276,7 @@ class StrategyRuntime:
             try:
                 session_scores = scores_by_session[point.decision_session]
             except KeyError as error:
-                raise StrategyRuntimeError(
-                    "strategy_score_lacks_a_decision_session"
-                ) from error
+                raise StrategyRuntimeError("strategy_score_lacks_a_decision_session") from error
             eligible_text = {security_text[value] for value in eligible}
             score_security = session_scores["security_sid"].to_numpy(dtype=str)
             eligible_mask = np.fromiter(
@@ -283,13 +287,19 @@ class StrategyRuntime:
             decision_scores = session_scores.iloc[np.flatnonzero(eligible_mask)]
             if len(decision_scores) != len(eligible):
                 raise StrategyRuntimeError("strategy_score_rows_do_not_cover_eligible_population")
+            decision_scores, eligible = _ranking_population(
+                decision_scores,
+                eligible=eligible,
+                asset_selection_mode=context.asset_selection_mode,
+                security_text=security_text,
+            )
             if bool((decision_scores["known_at"] > point.cutoff_at).any()):
                 raise StrategyRuntimeError("strategy_score_is_known_after_decision_cutoff")
             decision = _build_decision(
                 decision_scores,
                 eligible=eligible,
                 previous=actual_previous,
-                variant_key=request.variant_key,
+                definition=definition,
                 target_k=target_k,
                 research_mode=request.research_mode,
                 selection_buffer=selection_buffer,
@@ -309,6 +319,7 @@ class StrategyRuntime:
                 index=execution_index,
                 after=point.decision_session,
                 through=point.execution_session,
+                settlement_currency=context.currencies[0],
             )
             last_execution_session = point.execution_session
             selected = {item.security_sid: item for item in decision.positions}
@@ -324,9 +335,7 @@ class StrategyRuntime:
             columns["source_score_dataset_id"].extend([score_id_text] * candidate_count)
             columns["score"].extend(item.score for item in decision.candidates)
             columns["rank"].extend(item.rank for item in decision.candidates)
-            columns["candidate_priority"].extend(
-                item.priority for item in decision.candidates
-            )
+            columns["candidate_priority"].extend(item.priority for item in decision.candidates)
             columns["selected_at_decision"].extend(item is not None for item in positions)
             columns["slot_share"].extend(
                 0.0 if item is None else item.slot_share for item in positions
@@ -392,24 +401,16 @@ class StrategyRuntime:
         """Release target, score-axis, and schedule-slice state for one experiment."""
 
         target_keys = tuple(
-            key
-            for key, owner in self._target_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._target_run_contexts.items() if owner == run_context_id
         )
         score_keys = tuple(
-            key
-            for key, owner in self._score_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._score_run_contexts.items() if owner == run_context_id
         )
         slice_keys = tuple(
-            key
-            for key, owner in self._slice_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._slice_run_contexts.items() if owner == run_context_id
         )
         eligibility_keys = tuple(
-            key
-            for key, owner in self._eligibility_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._eligibility_run_contexts.items() if owner == run_context_id
         )
         for key in target_keys:
             self._cache.pop(key, None)
@@ -448,12 +449,30 @@ def _resolve_strategy(
     if schedule.schedule_key not in definition.decision_schedule_keys:
         raise StrategyRuntimeError("strategy_does_not_support_decision_schedule")
     if request.defense_variant_key != "none":
-        defenses = {
-            item.variant_key for item in registry.defenses
-        }
+        defenses = {item.variant_key for item in registry.defenses}
         if request.defense_variant_key not in defenses:
             raise StrategyRuntimeError("strategy_defense_variant_is_unknown")
     return definition, preset
+
+
+def _require_defense_scope(
+    context: ResolvedRunContext,
+    defense_variant_key: DefenseVariantKey,
+) -> None:
+    if defense_variant_key == "none":
+        return
+    registry = current_research_method_registry()
+    defense = registry.defense(defense_variant_key)
+    supported = (
+        set(context.market_keys).issubset(defense.applicable_market_keys)
+        and set(context.instrument_families).issubset(defense.applicable_instrument_families)
+        and context.universe_key in defense.required_universe_keys
+    )
+    if not supported:
+        raise StrategyRuntimeError(
+            "strategy_defense_does_not_support_run_context:"
+            f"{defense_variant_key}:{context.market_execution_environment_key}"
+        )
 
 
 def _target_identity(
@@ -468,6 +487,7 @@ def _target_identity(
 ) -> dict[str, object]:
     identity = {
         "contract_release_sha256": context.contract_release_sha256,
+        "market_execution_environment_key": context.market_execution_environment_key,
         "asset_pool_revision_id": context.asset_pool_revision_id,
         "source_score_dataset_id": source_score_dataset_id,
         "strategy_definition_and_preset": {
@@ -484,9 +504,7 @@ def _target_identity(
         },
         "decision_schedule_id": schedule.schedule_id,
         "resolved_window": context.window.identity_document(),
-        "execution_market_data_binding_id": context.binding(
-            "valuation_market"
-        ).dataset_revision_id,
+        "execution_market_data_binding_id": context.binding("valuation_market").dataset_revision_id,
         "lifecycle_evidence_fingerprints": tuple(
             item.evidence_fingerprint for item in context.lifecycle_events
         ),
@@ -535,7 +553,7 @@ def _validated_scores(
         raise StrategyRuntimeError("strategy_score_primary_key_is_duplicated")
     if not requested_sessions.issubset(set(frame["session_date"])):
         raise StrategyRuntimeError("strategy_score_lacks_a_decision_session")
-    known_sids = {str(value) for value in context.eligible_security_sids}
+    known_sids = {str(value) for value in context.available_security_sids}
     if not set(frame["security_sid"]).issubset(known_sids):
         raise StrategyRuntimeError("strategy_score_escaped_run_population")
     return frame
@@ -545,32 +563,32 @@ def _eligible_for_schedule(
     context: ResolvedRunContext,
     schedule: DecisionSchedule,
     *,
-    variant_key: str,
+    applicable_instrument_families: frozenset[str],
 ) -> dict[date, frozenset[uuid.UUID]]:
     """Project interval eligibility once over an immutable Decision Schedule."""
 
     decision_dates = tuple(item.decision_session for item in schedule.decisions)
     decision_axis = np.asarray(decision_dates, dtype="datetime64[D]")
     projected = [set[uuid.UUID]() for _ in decision_dates]
-    for item in context.security_eligibility:
-        if not item.selection_eligible or not _instrument_matches(item, variant_key):
+    for item in context.security_asset_states:
+        if (
+            not item.population_available
+            or not item.is_tradable
+            or item.instrument_family not in applicable_instrument_families
+        ):
             continue
         start = (
             0
             if item.effective_from is None
             else int(
-                np.searchsorted(
-                    decision_axis, np.datetime64(item.effective_from, "D"), side="left"
-                )
+                np.searchsorted(decision_axis, np.datetime64(item.effective_from, "D"), side="left")
             )
         )
         stop = (
             len(decision_dates)
             if item.effective_to is None
             else int(
-                np.searchsorted(
-                    decision_axis, np.datetime64(item.effective_to, "D"), side="left"
-                )
+                np.searchsorted(decision_axis, np.datetime64(item.effective_to, "D"), side="left")
             )
         )
         for ordinal in range(start, stop):
@@ -581,15 +599,6 @@ def _eligible_for_schedule(
             raise StrategyRuntimeError("strategy_has_no_eligible_security_on_decision")
         result[session] = frozenset(eligible)
     return result
-
-
-def _instrument_matches(item: RunSecurityEligibility, variant_key: str) -> bool:
-    normalized = item.instrument_type.lower()
-    if variant_key == "cross_section_rank_top_k_etf":
-        return normalized in {"etf", "equity_etf", "exchange_traded_fund"}
-    if variant_key == "cross_section_rank_top_k_large_cap":
-        return normalized in {"stock", "common_stock", "adr", "common_stock_or_adr"}
-    raise StrategyRuntimeError(f"strategy_variant_is_unknown:{variant_key}")
 
 
 def _project_executed_holding_identities(
@@ -616,9 +625,11 @@ def _project_executed_holding_identities(
     shares, _skipped, _shortfall = _candidate_execution_slot_shares(
         decision,
         frozen_sids=frozen,
-        available=available,
+        # Availability decides whether an intended order filled; it must not
+        # promote a lower-ranked Security into the frozen Strategy target.
+        available=lambda _security_sid: True,
     )
-    return frozen | set(shares)
+    return frozen | {security_sid for security_sid in shares if available(security_sid)}
 
 
 def _candidate_execution_slot_shares(
@@ -691,6 +702,7 @@ def _apply_holding_identity_settlements(
     index: ExecutionConstraintIndex,
     after: date | None,
     through: date,
+    settlement_currency: str,
 ) -> set[str]:
     result = set(holdings)
     for session in sorted(index.settlements_by_session):
@@ -712,9 +724,7 @@ def _apply_holding_identity_settlements(
                 raise StrategyRuntimeError("strategy_lifecycle_settlement_legs_are_incomplete")
             declared_count = document.get("settlement_leg_count")
             if declared_count is not None and declared_count != len(legs):
-                raise StrategyRuntimeError(
-                    "strategy_lifecycle_settlement_leg_count_differs"
-                )
+                raise StrategyRuntimeError("strategy_lifecycle_settlement_leg_count_differs")
             successors: set[str] = set()
             for leg in legs:
                 if not isinstance(leg, dict):
@@ -729,7 +739,7 @@ def _apply_holding_identity_settlements(
                         ) from error
                     if (
                         leg.get("valuation_policy") != "fixed_cash"
-                        or leg.get("currency") != "USD"
+                        or leg.get("currency") != settlement_currency
                         or leg.get("target_security_id") is not None
                         or leg.get("quantity_per_source_share") is not None
                         or not np.isfinite(amount)
@@ -738,9 +748,7 @@ def _apply_holding_identity_settlements(
                         raise StrategyRuntimeError("strategy_lifecycle_cash_leg_is_invalid")
                     continue
                 if kind != "successor_security":
-                    raise StrategyRuntimeError(
-                        "strategy_lifecycle_settlement_leg_kind_is_unknown"
-                    )
+                    raise StrategyRuntimeError("strategy_lifecycle_settlement_leg_kind_is_unknown")
                 target = leg.get("target_security_id")
                 try:
                     quantity = float(str(leg.get("quantity_per_source_share")))
@@ -755,9 +763,7 @@ def _apply_holding_identity_settlements(
                     or not np.isfinite(quantity)
                     or quantity <= 0
                 ):
-                    raise StrategyRuntimeError(
-                        "strategy_lifecycle_successor_leg_is_invalid"
-                    )
+                    raise StrategyRuntimeError("strategy_lifecycle_successor_leg_is_invalid")
                 successors.add(str(target))
             result.remove(source_sid)
             result.update(successors)
@@ -769,7 +775,7 @@ def _build_decision(
     *,
     eligible: frozenset[uuid.UUID],
     previous: frozenset[uuid.UUID],
-    variant_key: str,
+    definition: ResearchStrategySeed,
     target_k: int,
     research_mode: ResearchMode,
     selection_buffer: str,
@@ -785,15 +791,24 @@ def _build_decision(
     rankable_sids = scores["security_sid"].to_numpy(dtype=str)[rankable_mask]
     rankable_count = len(rankable_values)
     coverage = rankable_count / eligible_count
-    minimum = 2 if variant_key.endswith("_etf") else (100 if research_mode == "formal" else 50)
+    minimum = required_strategy_population(
+        definition,
+        target_k=target_k,
+        formal=research_mode == "formal",
+    )
     if eligible_count < minimum:
         raise StrategyRuntimeError("strategy_eligible_count_below_minimum")
     if coverage < 0.9:
         raise StrategyRuntimeError("strategy_rankable_coverage_below_90_percent")
     if rankable_count < target_k:
         raise StrategyRuntimeError("strategy_rankable_count_below_k")
-    if variant_key.endswith("_etf") and target_k > rankable_count // 2:
-        raise StrategyRuntimeError("strategy_etf_k_exceeds_half_rankable")
+    if (
+        research_mode == "formal"
+        and target_k
+        > rankable_count
+        * definition.execution_policy.formal_population.maximum_target_fraction_of_rankable
+    ):
+        raise StrategyRuntimeError("strategy_target_exceeds_rankable_population_limit")
 
     # Canonical score-descending / Security-ascending order. NumPy arrays avoid
     # constructing one Pandas Series for every candidate in every decision.
@@ -816,9 +831,7 @@ def _build_decision(
         & (ranks <= buffer_limit)
         & (selection_buffer == "half_k")
     )
-    priority_order = np.concatenate(
-        (np.flatnonzero(retained), np.flatnonzero(~retained))
-    )
+    priority_order = np.concatenate((np.flatnonzero(retained), np.flatnonzero(~retained)))
     priority_sids = ordered_sids[priority_order]
     priority_scores = ordered_scores[priority_order]
     priority_ranks = ranks[priority_order]
@@ -898,6 +911,27 @@ def _build_decision(
         positions=positions,
         reserve_target_weight=0.0,
     )
+
+
+def _ranking_population(
+    scores: pd.DataFrame,
+    *,
+    eligible: frozenset[uuid.UUID],
+    asset_selection_mode: str,
+    security_text: Mapping[uuid.UUID, str],
+) -> tuple[pd.DataFrame, frozenset[uuid.UUID]]:
+    """Keep newly admitted dynamic members pending until Factor warm-up completes."""
+
+    if asset_selection_mode != "all_pool":
+        return scores, eligible
+    pending = scores["missing_reason"].astype("string").eq("insufficient_history").fillna(False)
+    if not bool(pending.any()):
+        return scores, eligible
+    pending_sids = frozenset(scores.loc[pending, "security_sid"].astype(str))
+    ready_eligible = frozenset(
+        security_sid for security_sid in eligible if security_text[security_sid] not in pending_sids
+    )
+    return scores.loc[~pending].copy(), ready_eligible
 
 
 def _validate_target_frame(frame: pd.DataFrame, *, expected_decisions: int) -> None:

@@ -86,7 +86,7 @@ def status_error_code(status_code: int) -> str:
 
 def domain_error_code(error: Exception, *, fallback: str) -> str:
     candidate = str(error).partition(":")[0]
-    if candidate.startswith("experiment_") and _PUBLIC_CODE.fullmatch(candidate):
+    if candidate.startswith(("experiment_", "product_")) and _PUBLIC_CODE.fullmatch(candidate):
         return candidate
     return fallback
 

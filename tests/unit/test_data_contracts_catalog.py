@@ -21,7 +21,7 @@ def _catalog() -> DataContractsCatalog:
 def test_catalog_is_the_only_v024_authority_and_has_two_usage_profiles() -> None:
     catalog = _catalog()
 
-    assert catalog.schema_version == "v0.24.data_contracts.v3"
+    assert catalog.schema_version == "v0.24.data_contracts.v4"
     assert catalog.contract_version == "0.24.0"
     assert catalog.contract_scope_policy.authority == (
         "this_catalog_is_the_only_v0.24_data_contract_authority"
@@ -31,8 +31,10 @@ def test_catalog_is_the_only_v024_authority_and_has_two_usage_profiles() -> None
         "production_current",
     }
     production = next(item for item in catalog.usage_profiles if item.key == "production_current")
-    assert "longest_declared_factor_signal_and_model_lookback" in (production.history_requirement)
-    assert "fresh_but_insufficient_history_revision" in production.forbidden_substitution
+    assert "without_assuming_a_product_lookback" in production.history_requirement
+    assert "asset_data_quality_status_as_product_configuration_readiness" in (
+        production.forbidden_substitution
+    )
 
 
 def test_daily_ohlcv_series_is_listing_grained_not_etf_inventory_grained() -> None:
@@ -86,9 +88,8 @@ def test_daily_ohlcv_quality_has_common_research_and_production_gates() -> None:
         "history",
         "operations",
     }
-    assert any(
-        "longest_declared_factor_signal_and_model_lookback" in check
-        for check in policy.profile_checks["production_current"]["history"]
+    assert "product_configuration_readiness_is_resolved_from_the_exact_product_dependencies" in (
+        policy.profile_checks["production_current"]["history"]
     )
 
 

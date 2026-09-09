@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.persistence.v024_schema import V024_METADATA, V024_SCHEMA_NAMES
+from style_rotation.persistence.v024_schema import V024_METADATA
 
 revision = "20260903_001_v024_baseline"
 down_revision = None
@@ -22,15 +22,28 @@ depends_on = None
 
 # Updated together with v0.24/contract_release.v0.24.0.json.  The migration
 # refuses to create a baseline whose row cannot name the exact frozen release.
-CONTRACT_RELEASE_SHA256 = "fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3"
+CONTRACT_RELEASE_SHA256 = "f991b61b6dd0d07a12cb2b532c92d16bea200f3addf4b25c40e33133ea3efb12"
+
+_BASELINE_SCHEMA_NAMES = ("lineage", "catalog", "data", "ops")
 
 _POST_BASELINE_TABLES = {
+    "catalog.asset_information",
     "data.dataset_contract_attestation",
     "data.dataset_object_locator",
     "data.factor_series",
     "data.factor_series_revision",
     "data.factor_series_revision_input",
     "data.factor_series_head",
+    "product.product_definition",
+    "product.product_version",
+    "product.research_evidence",
+    "product.research_evidence_partition",
+    "product.deployment",
+    "product.model_state",
+    "product.recommendation",
+    "product.recommendation_member",
+    "product.recommendation_head",
+    "ops.product_run",
 }
 
 _IMMUTABLE_TABLES = (
@@ -54,7 +67,7 @@ _IMMUTABLE_TABLES = (
     "data.asset_pool_data_binding",
     "data.asset_pool_release",
     "data.quality_gate_assessment",
-    "data.research_eligibility_interval",
+    "data.research_asset_state_interval",
     "data.production_eligibility_snapshot",
 )
 
@@ -62,7 +75,7 @@ _IMMUTABLE_TABLES = (
 def upgrade() -> None:
     connection = op.get_bind()
     op.execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
-    for schema_name in V024_SCHEMA_NAMES:
+    for schema_name in _BASELINE_SCHEMA_NAMES:
         op.execute(sa.schema.CreateSchema(schema_name, if_not_exists=True))
     V024_METADATA.create_all(
         connection,
@@ -81,7 +94,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     connection = op.get_bind()
     V024_METADATA.drop_all(connection, checkfirst=True)
-    for schema_name in reversed(V024_SCHEMA_NAMES):
+    for schema_name in reversed(_BASELINE_SCHEMA_NAMES):
         op.execute(sa.schema.DropSchema(schema_name, cascade=True, if_exists=True))
 
 
@@ -112,8 +125,8 @@ def _create_temporal_constraints() -> None:
     )
     op.execute(
         """
-        ALTER TABLE data.research_eligibility_interval
-        ADD CONSTRAINT ex_research_eligibility_interval_no_overlap
+        ALTER TABLE data.research_asset_state_interval
+        ADD CONSTRAINT ex_research_asset_state_interval_no_overlap
         EXCLUDE USING gist (
           asset_pool_revision_id WITH =,
           security_sid WITH =,

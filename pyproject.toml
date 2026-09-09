@@ -9,11 +9,13 @@ description = "Targeted cross-sectional research and candidate monitoring platfo
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "akshare>=1.18.94,<2",
   "alembic>=1.16,<2",
   "exchange-calendars>=4.11,<5",
   "fastapi>=0.116,<1",
   "httpx>=0.28,<1",
   "lightgbm>=4.6,<5",
+  "mini-racer>=0.14,<1",
   "numpy>=2.3,<3",
   "pandas>=3.0.3,<4",
   "pyarrow>=23,<24",
@@ -65,5 +67,5 @@ strict = true
 packages = ["style_rotation"]
 
 [[tool.mypy.overrides]]
-module = ["exchange_calendars", "lightgbm", "lightgbm.*", "pandas", "sklearn", "sklearn.*", "xgboost", "xgboost.*", "yfinance"]
+module = ["akshare", "akshare.*", "exchange_calendars", "lightgbm", "lightgbm.*", "pandas", "py_mini_racer", "py_mini_racer.*", "sklearn", "sklearn.*", "xgboost", "xgboost.*", "yfinance"]
 ignore_missing_imports = true

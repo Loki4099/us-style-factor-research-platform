@@ -51,9 +51,13 @@ class AssetInventoryPolicy(StrictModel):
     hard_coded_member_lists: Literal["forbidden"]
     hard_coded_coverage_dates: Literal["forbidden"]
     current_coverage_metrics: Literal["forbidden"]
-    current_asset_readiness: Literal["derived_from_activated_profile_quality_gate"]
+    current_asset_readiness: Literal[
+        "configuration_specific_readiness_is_owned_by_research_or_product_runtime"
+    ]
     unsupported_asset_claims: Literal["forbidden"]
-    instrument_extensibility: Literal["open_string_classification_without_schema_change"]
+    instrument_extensibility: Literal[
+        "open_operational_family_key_without_schema_change"
+    ]
     data_category_extensibility: Literal[
         "new_versioned_category_contract_without_asset_identity_schema_change"
     ]
@@ -67,7 +71,14 @@ class AssetIdentityPolicy(StrictModel):
     ticker_reuse: Literal["separate_security_identity_or_non_overlapping_evidence_backed_intervals"]
     unknown_identity: Literal["retain_source_evidence_but_exclude_from_activated_output"]
     terminal_security: Literal["retained_with_history_and_lifecycle_not_deleted"]
-    instrument_type_policy: Literal["data_value_not_closed_contract_enum"]
+    runtime_coordinate: Literal["listing_market_key_plus_security_instrument_family"]
+    market_key_policy: Literal["open_canonical_operational_key"]
+    instrument_family_policy: Literal[
+        "open_canonical_execution_family_not_descriptive_taxonomy"
+    ]
+    descriptive_metadata_policy: Literal[
+        "separate_optional_information_never_an_execution_gate"
+    ]
     legacy_asset_id: Literal["forbidden"]
 
 
@@ -113,10 +124,10 @@ class AssetQualityGateContract(StrictModel):
     consumer_rule: Literal["only_exact_profile_passed_asset_pool_revision_is_consumable"]
     warning_rule: Literal["warnings_are_non_admission_disclosures_only"]
     subject_coverage_rule: Literal[
-        "expected_rows_are_evaluated_per_listing_validity_and_eligibility_interval"
+        "expected_rows_are_evaluated_per_listing_validity_and_membership_interval"
     ]
-    missing_inside_selectable_interval: Literal[
-        "blocker_unless_the_interval_is_released_as_evidence_backed_nontradable_and_nonselectable"
+    missing_inside_population_interval: Literal[
+        "blocker_unless_the_interval_is_released_as_evidence_backed_unavailable_or_nontradable_state"
     ]
     excluded_rows: Literal["absent_from_profile_output"]
     synthetic_fill: Literal[
@@ -140,8 +151,20 @@ class AssetQualityGateContract(StrictModel):
 
 
 class AssetDownstreamOutputContract(StrictModel):
-    research_boundary: Literal[
-        "profile_passed_data_rows_intersected_with_exact_research_eligibility_intervals"
+    research_computation_history_boundary: Literal[
+        "profile_passed_data_rows_for_securities_reached_by_the_pinned_membership_revision_with_listing_and_lifecycle_validity"
+    ]
+    research_population_boundary: Literal[
+        "time_local_membership_intersected_with_exact_research_asset_state_intervals"
+    ]
+    configuration_readiness_owner: Literal["research_methods_component_and_experiment_runtime"]
+    asset_layer_forbidden_decisions: tuple[
+        Literal["selected_security_subset"],
+        Literal["factor_warmup"],
+        Literal["model_readiness"],
+        Literal["strategy_breadth"],
+        Literal["requested_start"],
+        Literal["legal_experiment_window"],
     ]
     production_boundary: Literal[
         "profile_passed_current_rows_intersected_with_current_eligibility_snapshot"
@@ -164,7 +187,7 @@ class AssetDownstreamOutputContract(StrictModel):
 
 
 class AssetContracts(StrictModel):
-    schema_version: Literal["v0.24.asset_contracts.v3"]
+    schema_version: Literal["v0.24.asset_contracts.v5"]
     contract_kind: Literal["assets"]
     contract_version: Literal["0.24.0"]
     purpose: str = Field(min_length=1)
@@ -195,7 +218,7 @@ class AssetContracts(StrictModel):
             "universe_membership_interval",
             "security_lifecycle_event",
             "asset_pool_data_binding",
-            "research_eligibility_interval",
+            "research_asset_state_interval",
             "production_eligibility_snapshot",
             "quality_gate_assessment",
             "asset_pool_release",

@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from style_rotation.catalog.research_methods import load_research_method_registry
+from style_rotation.catalog.research_methods import (
+    load_research_method_registry,
+    required_strategy_population,
+)
 from style_rotation.config.result_evaluation import current_result_evaluation_policy
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,6 +30,26 @@ def test_v024_research_methods_are_one_versioned_dependency_closed_contract() ->
     assert len(registry.defenses) == 1
 
 
+def test_strategy_population_rules_are_explicit_and_name_independent() -> None:
+    registry = load_research_method_registry(METHODS)
+    by_key = {item.variant_key: item for item in registry.strategies}
+    etf = by_key["cross_section_rank_top_k_etf"]
+    stock = by_key["cross_section_rank_top_k_large_cap"]
+
+    assert required_strategy_population(etf, target_k=3, formal=True) == 6
+    assert required_strategy_population(stock, target_k=20, formal=True) == 100
+    assert required_strategy_population(stock, target_k=20, formal=False) == 20
+    renamed = etf.model_copy(update={"variant_key": "renamed_strategy"})
+    assert required_strategy_population(renamed, target_k=3, formal=True) == 6
+
+    runtime = (ROOT / "src/style_rotation/strategy/runtime.py").read_text(encoding="utf-8")
+    compilation = (ROOT / "src/style_rotation/experiment/compilation.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'endswith("_etf")' not in runtime + compilation
+    assert not (ROOT / "src/style_rotation/strategy/cross_section_topk.py").exists()
+
+
 def test_model_identity_is_daily_and_shared_by_weekly_and_monthly_schedules() -> None:
     registry = load_research_method_registry(METHODS)
     document = json.loads(METHODS.read_text(encoding="utf-8"))
@@ -34,6 +57,9 @@ def test_model_identity_is_daily_and_shared_by_weekly_and_monthly_schedules() ->
     assert {item.schedule_key for item in registry.decision_schedules} == {
         "weekly",
         "monthly",
+    }
+    assert {item.observation_grid for item in registry.decision_schedules} == {
+        "market_environment_completed_session_daily"
     }
     for section in ("targets", "model_parameter_presets", "training_presets", "models"):
         serialized = json.dumps(document[section], sort_keys=True)
@@ -51,6 +77,41 @@ def test_model_identity_is_daily_and_shared_by_weekly_and_monthly_schedules() ->
     )
 
 
+def test_research_methods_publish_three_compact_experiment_environments() -> None:
+    environments = load_research_method_registry(METHODS).market_execution_environments
+
+    assert {item.environment_key for item in environments} == {
+        "us_sp500_stock_v1",
+        "us_etf_v1",
+        "cn_domestic_equity_etf_v1",
+    }
+    by_key = {item.environment_key: item for item in environments}
+    assert not hasattr(by_key["us_sp500_stock_v1"], "required_universe_keys")
+    assert by_key["us_etf_v1"].applicable_instrument_families == ("etf",)
+    assert by_key["us_etf_v1"].benchmark_policy_key == "spy_total_return"
+    assert by_key["cn_domestic_equity_etf_v1"].model_dump(mode="json") == {
+        "environment_key": "cn_domestic_equity_etf_v1",
+        "market_key": "CN",
+        "applicable_instrument_families": ["etf"],
+        "supported_currencies": ["CNY"],
+        "supported_calendar_keys": ["XSHE", "XSHG"],
+        "calendar_dataset_role": "calendar",
+        "valuation_dataset_role": "valuation_market",
+        "benchmark_dataset_role": "benchmark_market",
+        "benchmark_subject_security_key": "cn:xshg:510300",
+        "benchmark_policy_key": "csi300_total_return_510300",
+        "uninvested_cash_policy_key": "constant_nav_one_v1",
+        "backtest_policy_key": "daily_self_financing_total_return_v1",
+        "settlement_policy_key": "cn_etf_security_t_plus_one_v1",
+        "execution_constraint_policy_key": (
+            "cn_etf_daily_suspension_and_directional_price_limit_v1"
+        ),
+        "cost_profile_keys": ["standard_10bps_per_side", "stress_20bps_per_side"],
+        "runtime_status": "active",
+        "implementation_key": "style_rotation.experiment.market.cn_domestic_equity_etf_v1",
+    }
+
+
 def test_window_policy_uses_a_quality_floor_not_a_fixed_member_count() -> None:
     registry = load_research_method_registry(METHODS)
     policy = registry.experiment_window_policy
@@ -58,8 +119,25 @@ def test_window_policy_uses_a_quality_floor_not_a_fixed_member_count() -> None:
 
     assert policy.request_mode == "backend_generated_opaque_choice"
     assert policy.free_form_start_date == "forbidden"
-    assert policy.start_choices[0].requested_start.isoformat() == "2007-01-03"
+    assert policy.asset_selection_modes == ("all_pool", "subset")
+    assert policy.default_choice_rule == "earliest_complete"
     assert policy.invalid_or_stale_choice == "reject_without_silent_date_shift"
+    assert policy.dataset_coverage_rule == (
+        "factor_roles_cover_input_history_result_roles_cover_requested_window"
+    )
+    assert policy.result_comparison_start_rule == (
+        "requested_start_cash_strategy_and_benchmark_normalized_to_one"
+    )
+    assert policy.readiness_owner == (
+        "experiment_runtime_after_exact_asset_factor_model_and_strategy_selection"
+    )
+    assert "market_data_coverage_and_continuity" in policy.asset_fact_inputs
+    assert set(policy.asset_layer_forbidden_inputs) == {
+        "fixed_factor_warmup",
+        "fixed_model_readiness",
+        "fixed_strategy_breadth",
+        "fixed_requested_start",
+    }
     assert floor.required_asset_gate_status == "passed"
     assert floor.maximum_blocker_count == 0
     assert floor.fixed_member_count is False
@@ -68,6 +146,19 @@ def test_window_policy_uses_a_quality_floor_not_a_fixed_member_count() -> None:
     )
     assert floor.result_grade_without_proven_pit == "research_grade_reconstructed"
     assert floor.pit_claim_policy == "never_infer_from_coverage_or_member_count"
+    assert floor.historical_membership_population_floor_ratio == "0.580000000000000000"
+    assert floor.minimum_factor_coverage_ratio == "0.900000000000000000"
+    assert floor.dynamic_pool_algorithm_key == "dynamic_time_local_pool_v1"
+    assert floor.strict_subset_algorithm_key == "strict_fixed_subset_v1"
+    assert floor.dynamic_pool_quality_rule == (
+        "factor_coverage_through_model_readiness_and_each_decision_member_coverage_from_start"
+    )
+    assert floor.subset_start_rule == (
+        "every_selected_security_complete_through_factor_and_model_warmup"
+    )
+    assert floor.subset_post_start_rule == (
+        "fixed_whitelist_intersect_time_local_membership_without_unselected_replacement"
+    )
 
 
 def test_signal_and_fold_policies_close_previously_implicit_references() -> None:
@@ -103,14 +194,50 @@ def test_signal_and_fold_policies_close_previously_implicit_references() -> None
     assert "frequency" in identity.decision_schedule_identity_fields
 
 
-def test_backtest_cost_and_spy_benchmark_semantics_are_unambiguous() -> None:
+def test_sp500_candidate_model_presets_are_explicit_frontend_options() -> None:
+    registry = load_research_method_registry(METHODS)
+    presets = {
+        (item.model_key, item.preset_key): item.semantics
+        for item in registry.training_presets
+    }
+
+    ridge = presets[
+        ("ridge_cross_sectional_regression", "expanding_daily_ridge_alpha10_v1")
+    ]
+    assert ridge["hyperparameters"] == {"alpha": "10"}
+
+    for trees in (50, 100):
+        shallow = presets[
+            (
+                "lightgbm_cross_sectional_regression",
+                f"expanding_daily_lightgbm_shallow_{trees}_v1",
+            )
+        ]
+        assert shallow["hyperparameters"] == {
+            "n_estimators": trees,
+            "learning_rate": "0.05",
+            "num_leaves": 4,
+            "max_depth": 2,
+            "min_child_samples": 100,
+            "subsample": "1.0",
+            "colsample_bytree": "1.0",
+            "reg_alpha": "0",
+            "reg_lambda": "1",
+        }
+        assert shallow["seed"] == 20260827
+
+
+def test_backtest_cost_benchmark_and_pending_order_semantics_are_unambiguous() -> None:
     registry = load_research_method_registry(METHODS)
     policy = registry.backtest_policy
     raw = METHODS.read_text(encoding="utf-8")
 
-    assert policy.benchmark.benchmark_key == "spy_total_return"
-    assert policy.benchmark.security.security_key == "spy"
+    assert policy.benchmark.resolution_rule == "from_resolved_market_execution_environment"
     assert policy.benchmark.primary_series_cost_policy == "frictionless"
+    assert policy.benchmark.initialization == "normalize_to_one_at_requested_start"
+    assert policy.result_path_initialization == (
+        "emit_requested_start_cash_baseline_at_wealth_one_before_first_execution"
+    )
     assert policy.primary_cost_profile_key == "standard_10bps_per_side"
     assert {item.profile_key: item.basis_points_per_side for item in policy.cost_profiles} == {
         "standard_10bps_per_side": 10,
@@ -119,6 +246,15 @@ def test_backtest_cost_and_spy_benchmark_semantics_are_unambiguous() -> None:
     assert all(
         item.round_trip_interpretation == "two_sides_no_additional_multiplier"
         for item in policy.cost_profiles
+    )
+    assert policy.pending_target_expiry_rule == (
+        "next_strategy_target_supersedes_every_unfilled_order_from_the_prior_target"
+    )
+    assert policy.daily_bar_fill_rule == (
+        "all_or_nothing_at_open_adj_when_direction_is_tradable_else_zero_fill"
+    )
+    assert policy.blocked_order_capital_rule == (
+        "blocked_positions_have_priority_leave_unavailable_buy_budget_in_cash_never_add_leverage"
     )
     assert '"pit_required"' not in raw
     assert '"security_sid": "4c9d81c0' not in raw
@@ -219,6 +355,13 @@ def test_security_identity_price_and_reserve_semantics_are_canonical() -> None:
         "field_name": "value",
     }
     assert registry.defenses[0].variant_key == "rsp_spy63_relative_strength_defense"
+    assert registry.defenses[0].applicable_market_keys == ("US",)
+    assert registry.defenses[0].applicable_instrument_families == ("stock",)
+    assert registry.defenses[0].required_universe_keys == (
+        "sp500_current_production",
+        "sp500_historical_free_research",
+    )
+    assert not hasattr(registry.defenses[0], "supported_membership_modes")
     assert "p00" not in raw.lower()
     assert allocation.reserve_balance.balance_key == "usd_cash_reserve"
     assert allocation.reserve_balance.component_role == "reserve_balance"

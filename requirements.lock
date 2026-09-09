@@ -1,5 +1,6 @@
 # Dependency snapshot carried into the v0.2 M1A development environment on Python 3.12.
 # Regenerate and hash this file whenever the engine dependency set changes.
+akshare==1.18.94
 alembic==1.18.5
 annotated-doc==0.0.5
 annotated-types==0.8.0
@@ -12,18 +13,23 @@ click==8.4.2
 colorama==0.4.6
 coverage==7.15.2
 curl_cffi==0.15.0
+decorator==5.3.1
+et-xmlfile==2.0.0
 exchange-calendars==4.13.2
 fastapi==0.141.1
 greenlet==3.5.4
 h11==0.16.0
+html5lib==1.1
 httpcore==1.0.9
 httpx==0.28.1
 idna==3.18
 iniconfig==2.3.0
 joblib==1.5.3
+jsonpath==0.82.2
 korean_lunar_calendar==0.4.0
 librt==0.13.0
 lightgbm==4.7.0
+lxml==6.1.2
 Mako==1.3.12
 markdown-it-py==4.2.0
 MarkupSafe==3.0.3
@@ -31,8 +37,10 @@ mdurl==0.1.2
 multitasking==0.0.13
 mypy==1.20.2
 mypy_extensions==1.1.0
+mini-racer==0.14.1
 narwhals==2.24.0
 numpy==2.5.1
+openpyxl==3.1.5
 packaging==26.2
 pandas==3.0.5
 pathspec==1.1.1
@@ -63,13 +71,17 @@ six==1.17.0
 soupsieve==2.9.1
 SQLAlchemy==2.0.51
 starlette==1.3.1
+tabulate==0.10.0
 toolz==1.1.0
+tqdm==4.70.0
 threadpoolctl==3.6.0
 typing_extensions==4.16.0
 typing-inspection==0.4.2
 tzdata==2026.3
 urllib3==2.7.0
 uvicorn==0.52.0
+webencodings==0.6.1
 websockets==17.0.1
+xlrd==2.0.2
 xgboost==3.4.1
 yfinance==1.5.2

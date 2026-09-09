@@ -1,8 +1,8 @@
 {
-  "schema_version": "v0.24.asset_contracts.v3",
+  "schema_version": "v0.24.asset_contracts.v5",
   "contract_kind": "assets",
   "contract_version": "0.24.0",
-  "purpose": "Define the only legal asset identity, profile-specific admission, generic data binding, and downstream-output rules. It defines schemas and quality; it never freezes current instruments, members, counts, symbols, coverage dates, or provider inventories.",
+  "purpose": "Define the only legal asset identity, profile-specific data admission, objective availability facts, generic data binding, and downstream-output rules. It defines schemas and data quality; it never decides an experiment selection, warm-up length, legal backtest start, current instruments, members, counts, symbols, coverage dates, or provider inventories.",
   "inventory_policy": {
     "contract_role": "schema_quality_and_usage_rules_only",
     "record_authority": "activated_database_revisions",
@@ -10,9 +10,9 @@
     "hard_coded_member_lists": "forbidden",
     "hard_coded_coverage_dates": "forbidden",
     "current_coverage_metrics": "forbidden",
-    "current_asset_readiness": "derived_from_activated_profile_quality_gate",
+    "current_asset_readiness": "configuration_specific_readiness_is_owned_by_research_or_product_runtime",
     "unsupported_asset_claims": "forbidden",
-    "instrument_extensibility": "open_string_classification_without_schema_change",
+    "instrument_extensibility": "open_operational_family_key_without_schema_change",
     "data_category_extensibility": "new_versioned_category_contract_without_asset_identity_schema_change"
   },
   "identity_policy": {
@@ -23,7 +23,10 @@
     "ticker_reuse": "separate_security_identity_or_non_overlapping_evidence_backed_intervals",
     "unknown_identity": "retain_source_evidence_but_exclude_from_activated_output",
     "terminal_security": "retained_with_history_and_lifecycle_not_deleted",
-    "instrument_type_policy": "data_value_not_closed_contract_enum",
+    "runtime_coordinate": "listing_market_key_plus_security_instrument_family",
+    "market_key_policy": "open_canonical_operational_key",
+    "instrument_family_policy": "open_canonical_execution_family_not_descriptive_taxonomy",
+    "descriptive_metadata_policy": "separate_optional_information_never_an_execution_gate",
     "legacy_asset_id": "forbidden"
   },
   "consumption_profiles": [
@@ -38,7 +41,9 @@
       "forbidden_consumers": ["unqualified_live_product_execution"],
       "requirements": [
         "no_current_membership_substitution_for_historical_population",
-        "expected_sessions_are_evaluated_per_listing_validity_and_eligibility_interval",
+        "expected_sessions_are_evaluated_per_listing_validity_and_membership_interval",
+        "continuous_usable_history_is_published_as_an_objective_fact_without_a_fixed_warmup",
+        "experiment_selection_and_legal_start_are_never_decided_by_the_asset_layer",
         "every_input_revision_and_availability_policy_is_frozen",
         "retrospective_or_reconstructed_inputs_are_explicitly_classified_and_disclosed",
         "later_corrections_create_new_revisions_and_never_mutate_pinned_history"
@@ -57,8 +62,8 @@
         "automatic_refresh_health_and_last_success_are_observable",
         "freshness_and_maximum_staleness_are_defined_per_bound_data_category",
         "latest_completed_session_is_present_for_each_currently_eligible_listing",
-        "each_current_listing_has_the_longest_declared_factor_signal_and_model_lookback_plus_warmup",
-        "fresh_tail_rows_never_compensate_for_insufficient_computation_history",
+        "current_history_coverage_and_continuity_are_exposed_without_assuming_a_product_lookback",
+        "product_specific_computation_readiness_is_decided_after_the_exact_product_dependencies_are_known",
         "partial_provider_failure_is_explicit_and_never_silently_filled",
         "historical_point_in_time_claim_is_forbidden_unless_independently_proved",
         "a_rolling_head_never_mutates_an_already_published_revision"
@@ -93,8 +98,7 @@
         {"name": "security_sid", "data_type": "uuid", "nullable": false, "description": "Permanent economic-security identity."},
         {"name": "security_key", "data_type": "string", "nullable": false, "description": "Stable human-readable internal key; never a provider ticker."},
         {"name": "name", "data_type": "string", "nullable": false, "description": "Display name from the activated master-data revision."},
-        {"name": "asset_class", "data_type": "string", "nullable": false, "description": "Extensible classification data, not a closed contract enum."},
-        {"name": "instrument_type", "data_type": "string", "nullable": false, "description": "Extensible instrument classification such as stock, ETF, future, option, or a later supported value."},
+        {"name": "instrument_family", "data_type": "string", "nullable": false, "description": "Open operational execution family such as stock or etf. Detailed economic classifications never belong in this field and never decide runtime legality."},
         {"name": "status", "data_type": "string", "nullable": false, "description": "Lifecycle status supported by evidence."}
       ]
     },
@@ -107,6 +111,7 @@
       "fields": [
         {"name": "listing_sid", "data_type": "uuid", "nullable": false, "description": "Permanent listing-occurrence identity."},
         {"name": "security_sid", "data_type": "uuid", "nullable": false, "description": "Economic Security represented by the Listing."},
+        {"name": "market_key", "data_type": "string", "nullable": false, "description": "Canonical operational market namespace used to select market-specific calendars and execution rules; it is not descriptive research metadata."},
         {"name": "venue_mic", "data_type": "string", "nullable": false, "description": "ISO market identifier code or a versioned declared venue identifier when ISO MIC is unavailable."},
         {"name": "currency", "data_type": "string", "nullable": false, "description": "ISO quote currency."},
         {"name": "calendar_key", "data_type": "string", "nullable": false, "description": "Trading-calendar identity resolved through a bound calendar Dataset revision."},
@@ -200,8 +205,8 @@
       ]
     },
     {
-      "key": "research_eligibility_interval",
-      "database_table": "data.research_eligibility_interval",
+      "key": "research_asset_state_interval",
+      "database_table": "data.research_asset_state_interval",
       "storage": "postgresql_versioned_intervals",
       "primary_key": ["asset_pool_revision_id", "security_sid", "effective_from"],
       "temporal_policy": "half_open_non_overlapping_intervals",
@@ -213,11 +218,10 @@
         {"name": "effective_from", "data_type": "date", "nullable": false, "description": "Inclusive first session for this state."},
         {"name": "effective_to", "data_type": "date", "nullable": true, "description": "Exclusive end for this state."},
         {"name": "is_member", "data_type": "boolean", "nullable": false, "description": "Membership state under the bound historical universe revision."},
-        {"name": "is_warmup_ready", "data_type": "boolean", "nullable": false, "description": "Required consecutive usable history is satisfied."},
-        {"name": "is_selectable", "data_type": "boolean", "nullable": false, "description": "Security may enter a research decision."},
+        {"name": "has_usable_market_data", "data_type": "boolean", "nullable": false, "description": "The bound market-data category is objectively usable in this interval; this does not assert readiness for any factor, model, strategy, or experiment."},
         {"name": "is_tradable", "data_type": "boolean", "nullable": false, "description": "Security may be traded on the session."},
         {"name": "valuation_state", "data_type": "string", "nullable": false, "description": "How an existing position is valued through this interval."},
-        {"name": "reason_codes", "data_type": "json", "nullable": false, "description": "Evidence-backed reasons for non-eligibility or state transitions."},
+        {"name": "reason_codes", "data_type": "json", "nullable": false, "description": "Evidence-backed reasons for unavailability or state transitions."},
         {"name": "source_data_binding_set_id", "data_type": "uuid", "nullable": false, "description": "Exact generic data bindings used to derive the interval."}
       ]
     },
@@ -272,7 +276,7 @@
         {"name": "universe_definition_id", "data_type": "uuid", "nullable": false, "description": "Exact universe definition."},
         {"name": "membership_revision_id", "data_type": "uuid", "nullable": false, "description": "Exact membership revision appropriate to the usage profile."},
         {"name": "data_binding_set_id", "data_type": "uuid", "nullable": false, "description": "Exact set of category-typed Dataset revisions."},
-        {"name": "eligibility_revision_id", "data_type": "uuid", "nullable": false, "description": "Research intervals or production current snapshot revision."},
+        {"name": "profile_state_revision_id", "data_type": "uuid", "nullable": false, "description": "Research asset-state intervals or production current eligibility snapshot revision."},
         {"name": "quality_gate_id", "data_type": "uuid", "nullable": false, "description": "Exact passing profile quality assessment."},
         {"name": "knowledge_cutoff_at", "data_type": "timestamp_utc", "nullable": false, "description": "Maximum permitted information time represented by the release."},
         {"name": "coverage_start", "data_type": "date", "nullable": false, "description": "Derived first covered date; revision data, never a contract constant."},
@@ -285,8 +289,8 @@
     "admission_statuses": ["passed", "blocked"],
     "consumer_rule": "only_exact_profile_passed_asset_pool_revision_is_consumable",
     "warning_rule": "warnings_are_non_admission_disclosures_only",
-    "subject_coverage_rule": "expected_rows_are_evaluated_per_listing_validity_and_eligibility_interval",
-    "missing_inside_selectable_interval": "blocker_unless_the_interval_is_released_as_evidence_backed_nontradable_and_nonselectable",
+    "subject_coverage_rule": "expected_rows_are_evaluated_per_listing_validity_and_membership_interval",
+    "missing_inside_population_interval": "blocker_unless_the_interval_is_released_as_evidence_backed_unavailable_or_nontradable_state",
     "excluded_rows": "absent_from_profile_output",
     "synthetic_fill": "forbidden_unless_a_separately_versioned_data_category_method_permits_it",
     "common_checks": {
@@ -316,11 +320,12 @@
         ],
         "history": [
           "expected_sessions_are_listing_specific_and_within_validity_intervals",
-          "declared_required_history_is_consecutive_on_the_bound_calendar",
-          "missing_or_invalid_session_resets_warmup",
-          "no_missing_session_inside_a_selectable_path",
+          "usable_history_continuity_is_measured_on_the_bound_calendar_without_a_fixed_warmup",
+          "missing_or_invalid_session_resets_the_reported_continuous_history",
+          "no_missing_session_inside_a_published_usable_market_data_interval",
           "a_potentially_held_missing_session_requires_explicit_nontradable_state_and_last_legal_close_valuation",
-          "an_unrepairable_gap_excludes_the_affected_membership_eligibility_interval_and_discloses_representation_loss"
+          "an_unrepairable_gap_is_published_as_an_unavailable_asset_state_and_discloses_representation_loss",
+          "factor_model_strategy_and_experiment_lookbacks_are_forbidden_in_asset_admission"
         ],
         "lifecycle": [
           "listing_validity_contains_every_tradable_session",
@@ -345,9 +350,9 @@
           "stale_beyond_policy_or_unknown_freshness_blocks_affected_output"
         ],
         "history": [
-          "current_output_history_is_resolved_from_the_longest_declared_downstream_lookback_and_warmup",
-          "every_currently_eligible_listing_has_consecutive_usable_history_for_that_requirement",
-          "fresh_but_history_incomplete_listings_are_blocked_or_explicitly_excluded"
+          "current_output_reports_observed_history_coverage_and_continuity_without_a_downstream_lookback",
+          "fresh_but_short_history_is_disclosed_as_an_objective_fact_not_misclassified_as_bad_market_data",
+          "product_runtime_resolves_its_own_factor_signal_and_model_history_requirement"
         ],
         "operations": [
           "automatic_refresh_is_incremental_idempotent_and_lease_safe",
@@ -362,7 +367,10 @@
     }
   },
   "downstream_output": {
-    "research_boundary": "profile_passed_data_rows_intersected_with_exact_research_eligibility_intervals",
+    "research_computation_history_boundary": "profile_passed_data_rows_for_securities_reached_by_the_pinned_membership_revision_with_listing_and_lifecycle_validity",
+    "research_population_boundary": "time_local_membership_intersected_with_exact_research_asset_state_intervals",
+    "configuration_readiness_owner": "research_methods_component_and_experiment_runtime",
+    "asset_layer_forbidden_decisions": ["selected_security_subset", "factor_warmup", "model_readiness", "strategy_breadth", "requested_start", "legal_experiment_window"],
     "production_boundary": "profile_passed_current_rows_intersected_with_current_eligibility_snapshot",
     "research_subject_identity": "security_sid",
     "production_subject_identity": "security_sid",

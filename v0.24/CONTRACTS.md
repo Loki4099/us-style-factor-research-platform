@@ -22,17 +22,21 @@ WP0.6 已完成跨模块审计，该发布现已冻结为后续数据库和模�
 
 资产契约只规定什么样的资产数据可以存储和交给因子层，不描述“当前有多少只股票”或“当前有哪些 ETF”。具体成员、证券数量、起止日期和覆盖率属于数据库中的不可变数据修订；它们只能从已激活的资产池发布派生，不能写回契约常量。
 
-资产处理链固定为：`Security -> Listing -> Provider Identifier Interval -> Universe Membership Interval -> Lifecycle Event -> Data Revision Qualification -> Asset Pool Data Binding -> Profile Eligibility -> Quality Gate -> Asset Pool Release`。股票与 ETF 使用同一套 Listing 日线 OHLCV 类别和质量规则，不再存在 ETF 专用的法定行情入口。
+资产处理链固定为：`Security -> Listing -> Provider Identifier Interval -> Universe Membership Interval -> Lifecycle Event -> Data Revision Qualification -> Asset Pool Data Binding -> Profile Asset State -> Quality Gate -> Asset Pool Release`。股票与 ETF 使用同一套 Listing 日线 OHLCV 类别和质量规则，不再存在 ETF 专用的法定行情入口。
+
+下游运行坐标只包含开放的 `market_key`、宽粒度的 `instrument_family`、`venue_mic`、`currency` 与 `calendar_key`。`instrument_family` 只回答当前执行框架所需的证券家族，例如 `stock` 或 `etf`；行业、主题、指数跟踪对象、期限、投资说明等研究资料不参与数据准入和运行合法性。它们可以作为独立可选资料用外键关联 Security 或 Factor，并由前端展示，但不得反向成为资产质量门。实验层在运行前根据 `market_key` 选择已经显式注册并验证的市场执行环境；资产数据通过通用质量门不等于该市场已经具备可运行的回测规则。
+
+当前唯一研究方法注册表声明三套紧凑实验配置：`us_sp500_stock_v1`、`us_etf_v1` 与 `cn_domestic_equity_etf_v1`，三套均已有可执行市场适配器。实验环境只由运行所需的 `market_key + instrument_family + currency + calendar_key` 唯一解析，不把某个具体 Universe 写进市场规则；Universe 身份只在确实依赖资产系列的方法上单独校验。例如 RSP/SPY63 防御只接受 S&P 500 的研究与生产 Universe，但任意合法美股股票 Universe 仍可复用相同美股股票成交环境。A 股境内股票 ETF 使用 CNY、XSHG/XSHE 共同交易日、510300 系统复权收益基准、现金净值 1、证券 T+1 与按日停牌/涨跌停方向性成交约束。受限委托保留原策略目标并在后续完成交易日开盘重试，直到成交或下一个策略目标取代；禁止用低排名资产替换未成交目标，也禁止把美股基准、现金利率或交易规则静默套用到其他市场。真实 A 股实验仍只能从通过质量门且提供逐日方向性交易状态证据的资产池启动。
 
 v0.24 只声明当前实际治理的日线 OHLCV 及其日历、参考序列和下游研究结构，不提前虚构 Level 2、新闻等尚未实现的数据字段。将来增加新的数据类别时发布新的契约修订，但不因此改变 Security / Listing 身份结构。
 
-质量门只有 `passed` 与 `blocked` 两种准入结果。警告只能披露覆盖范围、来源与回溯数据限制；它本身既不赋予准入，也不构成第三种状态，只有 `passed` 的精确 profile 评估可以激活数据。身份冲突、有效期重叠、交易日内缺失、非法价格或成交量、币种冲突、公司行动重复应用、历史预热不足、生命周期或结算证据缺失以及 lineage 不闭合，都会阻断受影响资产进入下游。
+质量门只有 `passed` 与 `blocked` 两种数据准入结果。警告只能披露覆盖范围、来源与回溯数据限制；它本身既不赋予准入，也不构成第三种状态，只有 `passed` 的精确 profile 评估可以激活数据。身份冲突、有效期重叠、应有交易日内缺失、非法价格或成交量、币种冲突、公司行动重复应用、生命周期或结算证据缺失以及 lineage 不闭合，都会阻断受影响数据进入下游。历史长度短但真实、连续且符合上市时间的数据不是坏数据；资产层记录其客观覆盖，不能用任意下游 warmup 将其裁掉。
 
-因子层收到的唯一合法研究边界是：规范市场行与精确研究资格区间的交集，并携带 `asset_pool_revision_id`、`data_binding_set_id` 和 `quality_gate_id`。超出人群的行应当不存在，而不是伪装成缺失值；因子层不重新清洗资产数据，只固定已通过的研究资产池发布。
+资产层向研究运行同时提供两类边界：计算历史是已通过质量门、且属于冻结成员修订所能触达证券的合法上市行情；研究人群是逐日历史成员与 `research_asset_state_interval` 的交集。前者允许实验层按具体因子读取成员期之前已经真实存在的暖机行情，后者决定某日能否成为研究观察对象；暖机行情绝不能把证券提前放进历史成员人群。两类边界都携带 `asset_pool_revision_id`、`data_binding_set_id` 和 `quality_gate_id`。因子层不重新清洗资产数据，也不自行扩大研究人群。
 
-同一个不可变数据 revision 本身不带研究或生产身份。它必须分别接受 `research_backtest` 与 `production_current` 质量评估，一个 profile 通过不代表另一个也通过。研究资产池进入不可变的 pinned release；生产资产池通过 compare-and-swap 更新 current head，刷新失败或部分完成时继续使用上一份通过版本。
+同一个不可变数据 revision 本身不带研究或生产身份。它必须分别接受 `research_backtest` 与 `production_current` 质量评估，一个 profile 通过不代表另一个也通过。两条流可以共享完全相同的不可变行情或参考利率 revision，并各自绑定独立的质量评估，不复制数据载荷；生产刷新得到的新 revision 也可以在随后通过研究门后用于推进新的研究 release。研究资产池进入不可变的 pinned release；生产资产池通过 compare-and-swap 更新 current head，刷新失败或部分完成时继续使用上一份通过版本。
 
-研究门要求 PIT 或有证据的历史成分、逐 Listing 的有效期与覆盖区间、最长研究 warmup、完整生命周期以及精确可重放 lineage。生产门不仅要求最新已完成交易日，还要求每个当前可用 Listing 拥有最长因子、信号与模型回看期加 warmup；“尾部很新但历史不足”必须阻止该 Listing 或整个发布进入生产。生产数据不得代替冻结的研究数据执行历史回测。
+研究门要求 PIT 或有证据的历史成分、逐 Listing 的有效期与客观覆盖区间、完整生命周期以及精确可重放 lineage。生产门要求最新已完成交易日、客观历史覆盖与连续性以及可观测的刷新状态。资产层不得引用“最长因子、信号或模型”来决定准入：实验运行根据本次选择计算研究 readiness，产品运行根据具体 Product Version 计算生产 readiness。生产 head 不得在运行时冒充冻结的研究 release；最新生产数据若要延长回测尾部，必须先取得 `research_backtest` 评估并发布新的、可重放的研究 release。
 
 ## 两条合法消费流
 
@@ -56,11 +60,13 @@ v0.24 只声明当前实际治理的日线 OHLCV 及其日历、参考序列和�
 
 ## 产品持久化边界
 
-v0.24 Product 只提供建议目标资产配置，不连接券商，不产生订单、成交、买卖数量或真实账户仓位。Product Definition 是稳定产品身份；Product Version 冻结契约发布、精确的研究资产池 revision、因子、信号、模型、策略、防守、日程、成本和刷新策略。名称与说明可修改但不进入方法身份；任一计算语义变化都必须生成新的不可变 Product Version，同一产品最多一个活跃版本。
+v0.24 Product 只提供建议目标资产配置，不连接券商，不产生订单、成交、买卖数量或真实账户仓位。Product Definition 是由 `stable_product_key` 确定的稳定产品身份；Product Version 的语义指纹也包含该稳定键，并冻结契约发布、精确的研究资产池 revision 与全池/子集选择、因子、信号、模型、策略、防守、单一日程、市场执行环境、环境基准、生产 activation channel、生产全池/子集选择和刷新策略。因此，不同用途的 Product 可以采用相同研究配置而不会共享或冲突版本身份，同一 Product 的相同版本仍保持幂等。研究全池映射到所绑定生产通道的当前成员，研究人工子集映射到相同 `security_sid` 子集。名称与说明可修改但不进入方法身份；任一计算语义变化都必须生成新的不可变 Product Version，同一产品最多一个活跃版本。
 
-实验晋升必须由用户确认，并在一次原子操作中创建 Product Version 与 Product-owned Research Evidence。产品证据复制已校验的双成本回测路径、SPY 基准、评价窗口、方法身份、精确研究数据 lineage 和全部警告。来源实验身份只是无外键的审计值；实验会话删除后，产品回测必须仍能从产品自有证据独立读取，禁止临时重算替代。
+实验晋升必须由用户确认，并在一次原子操作中创建 Product Version 与 Product-owned Research Evidence。一次晋升只选择一个 weekly 或 monthly 日程，并复制该日程下标准与压力两套成本路径、由源市场执行环境解析的基准、评价窗口、方法身份、精确研究数据 lineage 和全部警告。来源实验身份只是无外键的审计值；实验会话删除后，产品回测必须仍能从产品自有证据独立读取，禁止临时重算替代。
 
-经研究质量门判定为 `passed` 的证据型历史成分重建允许晋升，但必须无损携带上游警告。至少 `historical_membership_retrospective` 与 `retrospective_price_snapshot` 在适用时必须永久出现在产品证据和页面披露中，不得将其宣称为供应商原生 PIT。
+只要实验完整结束、至少产生所选方法分支的两套成本结果且没有失败分支，就允许用户晋升 Product。质量警告只负责披露，不能阻止 Product 创建、启用或尝试运行；Product 也不得在资产层已经激活的生产 head 之上另建一套隐含准入门。证据型历史成分重建及其 `historical_membership_retrospective`、`retrospective_price_snapshot` 等警告必须无损进入产品证据和页面，不得将其宣称为供应商原生 PIT。
+
+Product 的启用与暂停由用户控制。每个到期决策都尝试读取所绑定通道的最新 active `production_current` head；如果客观缺少本次计算必需的输入，则本次不发布新推荐，而不是禁止 Product 存在或启用。若已有成功推荐，继续展示上一份并标记 `degraded`；从未成功时显示 unavailable，禁止用研究结果伪造当前推荐。
 
 监督模型仅在所绑定的 weekly 或 monthly 决策日到来时重新训练。训练矩阵只在当次尝试中存在；发布的模型状态必须保存特征顺序、预处理状态、系数或估计器状态、超参数、训练窗口、截止时间和精确输入修订。训练或后续计算失败时不发布新模型或推荐，不静默复用旧模型；上一份成功推荐继续可见但标记 `carried_forward_degraded`。没有任何成功推荐时显示 unavailable，禁止用回测终点持仓伪造当前建议。
 
@@ -119,13 +125,15 @@ weekly/monthly 不是因子、训练矩阵或模型的身份。同一模型、�
 
 ## 研究运行与合法窗口
 
-研究开始时间不是自由文本，也不是资产或因子契约中的永久常量。后端根据冻结的资产池、所选因子历史、信号变换、目标成熟期、训练折叠、模型预测、决策日程、SPY 基准和执行价格的公共可用区间生成不可伪造的选择；前端只提交该选择身份。过期或不合法的选择直接拒绝，禁止悄悄把开始时间向后移动。
+研究开始时间不是自由文本，也不是资产或因子契约中的永久常量。资产层只提交成员、上市、行情覆盖与连续性、可交易、估值和生命周期事实；后端实验层根据本次精确资产选择、所选因子历史、信号变换、目标成熟期、训练折叠、模型预测、策略最低宽度、决策日程、当前市场环境解析的基准、防守输入和执行价格的公共可用区间生成不可伪造的选择。前端只提交该选择身份；过期或不合法的选择直接拒绝，禁止悄悄把开始时间向后移动。
 
-v0.24 暂时发布 `full_cycle_2007` 选择，requested start 为 2007-01-03。它只是当前数据条件下用于覆盖完整市场周期的研究基线，不把“2007”写成上游数据的固有起点。某组因子或模型在该日尚未准备好时，该选择对该实验不可用；以后获得更早且更好的历史证据时，可以由新契约替代此临时基线。
+实验资产选择只有两种语义。`all_pool` 使用唯一的 `dynamic_time_local_pool_v1` 算法：不复制当前成分名单，而是在每个历史时点使用通过质量门的动态成员，成员按证据进入和退出；`subset` 使用唯一的 `strict_fixed_subset_v1` 算法：保存用户选择的固定 Security 白名单，再与每个时点的合法成员状态相交。即使在前端把目录全部加入人工子集，结果仍是固定白名单，不等价于动态整池。自选子集只有在每个入选资产都拥有完整的因子暖机和模型就绪历史后才可开始；开始后成员退出仍按统一的卖出、冻结和结算规则处理，系统不会用未选择资产补位。探索性 Top-K 的最低横截面等于 K，正式模式继续执行更严格的股票与 ETF 横截面门槛。
 
-`reconstructed_2007_research_v1` 不规定成分证券数量。它要求绑定的 `research_backtest` 资产门为 `passed`、blocker 为零、成分变化是 confirmed 或明确披露且有证据的历史重建、成员能唯一解析到 Security、可选及可能持有区间的复权 OHLCV 完整且无合成填充；静默未知的成分变化必须阻断。警告只有在来源与偏差完整披露时才允许随 passed 结果存在。覆盖日期或成分数量永远不能推导 PIT 声明；未独立证明 PIT 的当前结果统一标记为 `research_grade_reconstructed`。
+窗口选择由 `earliest_complete` 和其后每个日历年的首个完整交易日动态生成。任何具体年份都没有默认特权；系统仅把本次配置的最早完整窗口标为建议项，而且前端仍要求研究者从后端返回的合法日期中明确选择。每个选择都绑定精确资产白名单、因子暖机、目标成熟与训练折叠、模型就绪、策略宽度和调仓频率，任何上游选择变化都会令旧 choice ID 失效。
 
-窗口解析必须显式返回 requested/input-history/factor-ready/model-prediction/first-decision/first-execution/last-decision/last-execution/result-end 等边界。这样可以区分“用户希望从何时评价”“上游从何时读取暖机数据”“何时首次实际持仓”，避免同一个 `start` 字段承担相互矛盾的含义。
+`configuration_complete_research_v2` 不规定固定成分数量。它要求绑定的 `research_backtest` 资产门为 `passed`、blocker 为零、成分变化是 confirmed 或明确披露且有证据的历史重建、成员能唯一解析到 Security、可选及可能持有区间的复权 OHLCV 完整且无合成填充；静默未知的成分变化必须阻断。当前免费历史成分重建以 2007 样本的数据完整程度折算为 58% 的动态历史成员质量门，而不是把日期写死；动态整池的模型就绪历史持续要求至少 90% 的时点成员因子覆盖率，58% 历史成员门从评价起点开始并在之后每个调仓点继续检查。这样较早且质量较弱的历史可以只承担被明确披露的暖机，而不能进入评价期。人工子集的起点则要求 100% 入选白名单完成暖机与模型就绪，开始后仍维持至少 90% 的可用子集因子覆盖率和策略最低宽度。警告只有在来源与偏差完整披露时才允许随 passed 结果存在。覆盖日期或成分数量永远不能推导 PIT 声明；未独立证明 PIT 的当前结果统一标记为 `research_grade_reconstructed`。
+
+窗口解析必须显式返回 requested/input-history/factor-ready/model-prediction/first-decision/first-execution/last-decision/last-execution/result-end 等边界。这样可以区分“用户希望从何时评价”“上游从何时读取暖机数据”“何时首次实际持仓”，避免同一个 `start` 字段承担相互矛盾的含义。本次配置实际用于因子历史的 Dataset roles 必须覆盖 `input_history_start -> result_end`；仅用于基准、现金或评价的 roles 只需覆盖 `requested_start -> result_end`。解析器只加载精确依赖闭包，并以所有依赖的公共结束日裁剪窗口；某项依赖既用于因子又用于评价时按更严格的暖机边界处理。
 
 ## 信号、训练折叠与运行主线
 
@@ -137,15 +145,15 @@ v0.24 暂时发布 `full_cycle_2007` 选择，requested start 为 2007-01-03。�
 
 ## 回测与成本
 
-回测是日频、自融资、以 1 为初始财富的连续路径。第一行固定在首次决策收盘，策略 gross/net 与基准 NAV 都精确为 1；首次成交成本和开盘到收盘收益从随后的首次执行日开始。决策在已完成交易日收盘后形成，下一公共交易日按 `open_adj` 执行，持仓按系统 `close_adj` 估值。策略层声明的 positions、边界并列 fractional slot share 和候选顺序是回测的输入，回测不得从 candidates 重新执行一次 Top-K。half-K buffer 只能根据实际执行后仍持有的 pre-trade 仓位判断，不能根据上一期意图权重判断。复权坐标已经包含公司行动，回测不得再次添加分红或拆股。缺少持仓估值或终止结算证据时 fail closed。
+回测是日频、自融资、以 1 为初始财富的连续路径。第一行固定在 `requested_start`，策略 gross/net、现金净值与当前市场环境解析的基准 NAV 都精确为 1；首次实际执行前不交易，风险仓位为零，未投资部分遵循本次环境绑定的现金 reserve 规则，基准则从同一 requested start 按日变化。首次成交成本和开盘到收盘收益从首次执行日开始。这样 weekly 与 monthly 虽可拥有不同首次决策日，却始终使用同一评价起点与基准坐标。决策在已完成交易日收盘后形成，下一公共交易日按 `open_adj` 执行，持仓按系统 `close_adj` 估值。策略层声明的 positions、边界并列 fractional slot share 和候选顺序是回测的输入，回测不得从 candidates 重新执行一次 Top-K。half-K buffer 只能根据实际执行后仍持有的 pre-trade 仓位判断，不能根据上一期意图权重判断。复权坐标已经包含公司行动，回测不得再次添加分红或拆股。缺少持仓估值或终止结算证据时 fail closed。
 
-主基准为冻结输入中唯一解析的 SPY，以系统总回报复权收盘价构建无摩擦 buy-and-hold NAV。策略同时输出 gross 与 net NAV；每个正式比较必须包含 `standard_10bps_per_side` 主成本结果和 `stress_20bps_per_side` 敏感性结果。
+主基准由市场实验环境从冻结输入中唯一解析：美股使用 SPY，当前 A 股 ETF 环境使用 510300；均以系统总回报复权收盘价构建无摩擦 buy-and-hold NAV。策略同时输出 gross 与 net NAV；每个正式比较必须包含 `standard_10bps_per_side` 主成本结果和 `stress_20bps_per_side` 敏感性结果。
 
 每边成本对买入成交额和卖出成交额各扣一次：`cost = (buy_notional + sell_notional) * bps / 10000`。10 bps/side 的完整买入卖出约为 20 bps，20 bps/side 约为 40 bps；禁止再乘一个“双边”系数。one-way turnover 单独定义为目标权重变化绝对值之和的一半，不与 gross traded notional 混用。经纪商最低佣金和换汇属于未来产品执行模型，不塞进当前标准研究 bps。
 
-编译阶段只生成 `cell_request_id`，它不是实验结果身份。成本无关的 `strategy_target_id` 在精确日频分数、策略预设、日程、窗口、资产池和契约发布都解析后生成，并由 10/20 bps 分支共同复用；其中禁止包含 cell、experiment run 或 cost profile。`experiment_run_id` 只能在全部上游与执行绑定完成后生成，必须冻结契约发布哈希、资产池、因子数据、信号指纹、训练上下文、日频模型分数、模型与策略预设、策略目标、决策日程、解析窗口、回测策略、SPY 数据绑定、成本 profile、现金利率绑定和生命周期证据。少一个字段都不能复用已有结果。
+编译阶段只生成 `cell_request_id`，它不是实验结果身份。成本无关的 `strategy_target_id` 在精确日频分数、策略预设、日程、窗口、资产池和契约发布都解析后生成，并由 10/20 bps 分支共同复用；其中禁止包含 cell、experiment run 或 cost profile。`experiment_run_id` 只能在全部上游与执行绑定完成后生成，必须冻结契约发布哈希、资产池、因子数据、信号指纹、训练上下文、日频模型分数、模型与策略预设、策略目标、决策日程、解析窗口、回测策略、当前环境基准数据绑定、成本 profile、现金规则绑定和生命周期证据。少一个字段都不能复用已有结果。
 
-结果评价的 Sharpe 使用与现金 reserve 完全相同的区间语义：取区间开始时已可知的最新 DGS3MO，以 ACT/365 单利换算该日历间隔收益，再从同一日频 net-NAV 收益中扣除；禁止为每个交易日扫描整张利率表后使用另一套复利近似。
+结果评价的 Sharpe 使用与当前市场环境现金 reserve 完全相同的区间语义：美股防御分支取区间开始时已可知的最新 DGS3MO，以 ACT/365 单利换算该日历间隔收益；声明现金净值恒为 1 的环境使用零现金区间收益。评价从同一日频 net-NAV 收益中扣除对应区间收益，禁止另行扫描利率表或使用另一套近似。
 
 ## 保留与删除
 

@@ -6,9 +6,9 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -33,9 +33,9 @@ _MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
 _MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _ARTIFACT_DEPENDENCY = V024_METADATA.tables["lineage.artifact_dependency"]
 
-_EXPECTED_DATABASE_REVISION = "20260904_003_wp42_factor_series"
+_EXPECTED_DATABASE_REVISION = "20260909_015_asset_information"
 _DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
-_EXPECTED_SCHEMAS = ("catalog", "data", "lineage", "ops")
+_EXPECTED_SCHEMAS = ("catalog", "data", "lineage", "product", "ops")
 _BASE_BINDINGS = {
     "benchmark_market": ("daily_ohlcv_market_bar", "market_daily_bar"),
     "calendar": ("trading_calendar_session", "calendar_session"),
@@ -46,6 +46,7 @@ _RESEARCH_BINDINGS = {
     "equal_weight_benchmark": ("daily_ohlcv_market_bar", "market_daily_bar"),
     "treasury_3mo": ("rate_observation", "reference_rate_observation"),
 }
+_US_BINDINGS = _RESEARCH_BINDINGS
 _TOTAL_RETURN_COLUMNS = {
     "security_sid",
     "currency",
@@ -84,8 +85,12 @@ class AssetPoolAcceptanceSpec:
     activation_channel: str
     universe_key: str
     membership_mode: str
-    instrument_family: Literal["common_stock", "etf"]
-    must_cover_session: date | None = None
+    market_key: str
+    instrument_family: str
+    currency: str
+    calendar_keys: tuple[str, ...]
+    benchmark_security_key: str | None = None
+    equal_weight_security_key: str | None = None
 
 
 ASSET_POOL_ACCEPTANCE_SPECS = (
@@ -94,29 +99,92 @@ ASSET_POOL_ACCEPTANCE_SPECS = (
         activation_channel="research_us_stock_sp500_historical",
         universe_key="sp500_historical_free_research",
         membership_mode="reconstructed",
-        instrument_family="common_stock",
-        must_cover_session=date(2007, 1, 3),
+        market_key="US",
+        instrument_family="stock",
+        currency="USD",
+        calendar_keys=("XNYS",),
+        benchmark_security_key="v024:spy",
+        equal_weight_security_key="v024:rsp",
     ),
     AssetPoolAcceptanceSpec(
         profile="research_backtest",
         activation_channel="research_us_etf_exact20",
         universe_key="us_etf_exact20_research",
         membership_mode="fixed_research_selection",
+        market_key="US",
         instrument_family="etf",
+        currency="USD",
+        calendar_keys=("XNYS",),
+        benchmark_security_key="v024:spy",
+        equal_weight_security_key="v024:rsp",
     ),
     AssetPoolAcceptanceSpec(
         profile="production_current",
         activation_channel="production_us_stock_sp500_current",
         universe_key="sp500_current_production",
         membership_mode="current_snapshot",
-        instrument_family="common_stock",
+        market_key="US",
+        instrument_family="stock",
+        currency="USD",
+        calendar_keys=("XNYS",),
+        benchmark_security_key="v024:spy",
+        equal_weight_security_key="v024:rsp",
     ),
     AssetPoolAcceptanceSpec(
         profile="production_current",
         activation_channel="production_us_etf_exact20",
         universe_key="us_etf_exact20_research",
         membership_mode="fixed_research_selection",
+        market_key="US",
         instrument_family="etf",
+        currency="USD",
+        calendar_keys=("XNYS",),
+        benchmark_security_key="v024:spy",
+        equal_weight_security_key="v024:rsp",
+    ),
+    AssetPoolAcceptanceSpec(
+        profile="research_backtest",
+        activation_channel="research_cn_etf_style9_plus_star1",
+        universe_key="cn_etf_style9_plus_star1",
+        membership_mode="fixed_research_selection",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_keys=("XSHE", "XSHG"),
+        benchmark_security_key="cn:xshg:510300",
+    ),
+    AssetPoolAcceptanceSpec(
+        profile="research_backtest",
+        activation_channel="research_cn_etf_industry6",
+        universe_key="cn_etf_industry6",
+        membership_mode="fixed_research_selection",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_keys=("XSHE", "XSHG"),
+        benchmark_security_key="cn:xshg:510300",
+    ),
+    AssetPoolAcceptanceSpec(
+        profile="production_current",
+        activation_channel="production_cn_etf_style9_plus_star1",
+        universe_key="cn_etf_style9_plus_star1",
+        membership_mode="fixed_research_selection",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_keys=("XSHE", "XSHG"),
+        benchmark_security_key="cn:xshg:510300",
+    ),
+    AssetPoolAcceptanceSpec(
+        profile="production_current",
+        activation_channel="production_cn_etf_industry6",
+        universe_key="cn_etf_industry6",
+        membership_mode="fixed_research_selection",
+        market_key="CN",
+        instrument_family="etf",
+        currency="CNY",
+        calendar_keys=("XSHE", "XSHG"),
+        benchmark_security_key="cn:xshg:510300",
     ),
 )
 
@@ -129,7 +197,7 @@ def accept_v024_asset_pools(
     data_root: Path,
     accepted_at: datetime | None = None,
 ) -> dict[str, Any]:
-    """Fail closed unless the four current Asset Pool heads are self-contained."""
+    """Fail closed unless all current Asset Pool heads are self-contained."""
 
     timestamp = accepted_at or datetime.now(UTC)
     if timestamp.tzinfo is None:
@@ -179,10 +247,11 @@ def accept_v024_asset_pools(
             engine,
             service=service,
             pool=pool,
+            spec=spec,
             data_root=data_root,
             verified_revision_fingerprints=verified_revision_fingerprints,
         )
-        valuation_summary = validate_eligible_market_frame(pool, valuation)
+        valuation_summary = validate_population_market_frame(pool, valuation)
         membership_summary = _validate_membership(engine, pool)
         pool_reports.append(
             {
@@ -197,9 +266,9 @@ def accept_v024_asset_pools(
                 "coverage_start": pool.coverage_start.isoformat(),
                 "coverage_end": pool.coverage_end.isoformat(),
                 "knowledge_cutoff_at": pool.knowledge_cutoff_at.isoformat(),
-                "eligible_security_count": len(pool.eligible_security_sids),
-                "excluded_security_count": len(pool.excluded_security_sids),
-                "eligibility_row_count": len(pool.eligibility),
+                "available_security_count": len(pool.available_security_sids),
+                "blocked_security_count": len(pool.blocked_security_sids),
+                "asset_state_row_count": len(pool.asset_states),
                 "membership": membership_summary,
                 "valuation": valuation_summary,
                 "bindings": lineage,
@@ -219,7 +288,7 @@ def accept_v024_asset_pools(
             "exact_active_head_set": "passed",
             "profile_isolation": "passed",
             "exact_revision_lineage_and_payload_hashes": "passed",
-            "eligibility_boundary": "passed",
+            "objective_asset_state_boundary": "passed",
             "system_total_return_coordinate": "passed",
             "hard_coded_inventory_counts": "not_used",
         },
@@ -247,13 +316,13 @@ def write_acceptance_report(report: dict[str, Any], path: Path) -> None:
             temporary_path.unlink()
 
 
-def validate_eligible_market_frame(
+def validate_population_market_frame(
     pool: ResolvedAssetPool,
     frame: pd.DataFrame,
 ) -> dict[str, Any]:
-    """Validate the exact downstream-facing OHLCV frame, after eligibility."""
+    """Validate the exact downstream-facing OHLCV population after Asset state."""
 
-    _require(not frame.empty, "eligible valuation Dataset is empty")
+    _require(not frame.empty, "population valuation Dataset is empty")
     missing = _TOTAL_RETURN_COLUMNS - set(frame.columns)
     _require(not missing, f"valuation Dataset lacks canonical columns: {sorted(missing)}")
     forbidden = _FORBIDDEN_CANONICAL_PRICE_COLUMNS.intersection(frame.columns)
@@ -267,14 +336,14 @@ def validate_eligible_market_frame(
         "valuation Dataset has duplicate listing/session rows",
     )
     security_ids = frozenset(frame["security_sid"].astype(str))
-    eligible_ids = frozenset(str(value) for value in pool.eligible_security_sids)
-    _require(security_ids == eligible_ids, "eligible Securities and loaded valuation rows differ")
+    available_ids = frozenset(str(value) for value in pool.available_security_sids)
+    _require(security_ids == available_ids, "available Securities and loaded valuation rows differ")
     sessions = pd.to_datetime(frame["session_date"], errors="raise").dt.date
     first_session = min(sessions)
     last_session = max(sessions)
     _require(
         pool.coverage_start <= first_session <= last_session <= pool.coverage_end,
-        "eligible valuation coverage escapes the Asset Pool release",
+        "population valuation coverage escapes the Asset Pool release",
     )
     numeric = frame[
         [
@@ -321,7 +390,7 @@ def _validate_physical_schema(engine: Engine) -> None:
         rows = connection.execute(
             text(
                 "SELECT table_schema,table_name FROM information_schema.tables "
-                "WHERE table_schema IN ('catalog','data','lineage','ops') "
+                "WHERE table_schema IN ('catalog','data','lineage','ops','product') "
                 "AND table_type='BASE TABLE'"
             )
         )
@@ -339,29 +408,19 @@ def _validate_pool_identity(pool: ResolvedAssetPool, spec: AssetPoolAcceptanceSp
     _require(pool.universe_key == spec.universe_key, "Asset Pool universe differs")
     _require(pool.membership_mode == spec.membership_mode, "membership semantics differ")
     _require(pool.coverage_start <= pool.coverage_end, "Asset Pool coverage is reversed")
-    _require(pool.eligible_security_sids, "Asset Pool has no eligible Securities")
-    if spec.instrument_family == "common_stock":
-        instrument_family_valid = all(
-            item.instrument_type == "common_stock" for item in pool.eligibility
-        )
-    else:
-        instrument_family_valid = all(
-            item.instrument_type.endswith("_etf") for item in pool.eligibility
-        )
-    _require(instrument_family_valid, "Asset Pool contains an unexpected instrument family")
+    _require(pool.available_security_sids, "Asset Pool has no available Securities")
+    scope = pool.runtime_scope()
     _require(
-        all(item.currency == "USD" and item.calendar_key == "XNYS" for item in pool.eligibility),
-        "current US daily Asset Pool contains an unexpected currency or calendar",
+        scope.market_keys == (spec.market_key,)
+        and scope.instrument_families == (spec.instrument_family,)
+        and scope.currencies == (spec.currency,)
+        and scope.calendar_keys == spec.calendar_keys,
+        "Asset Pool runtime scope differs from its release acceptance specification",
     )
     _require(
-        all(item.venue_mic.strip() and item.security_key.strip() for item in pool.eligibility),
+        all(item.venue_mic.strip() and item.security_key.strip() for item in pool.asset_states),
         "Asset Pool contains unresolved identity or venue evidence",
     )
-    if spec.must_cover_session is not None:
-        _require(
-            pool.coverage_start <= spec.must_cover_session <= pool.coverage_end,
-            "research Asset Pool does not cover its declared acceptance session",
-        )
 
 
 def _validate_pinned_resolution(service: AssetPoolService, pool: ResolvedAssetPool) -> None:
@@ -379,12 +438,15 @@ def _validate_bindings_and_lineage(
     *,
     service: AssetPoolService,
     pool: ResolvedAssetPool,
+    spec: AssetPoolAcceptanceSpec,
     data_root: Path,
     verified_revision_fingerprints: set[str],
 ) -> list[dict[str, Any]]:
     bindings = {item.dataset_role: item for item in pool.bindings}
     expected_bindings = (
-        _RESEARCH_BINDINGS if pool.profile == "research_backtest" else _BASE_BINDINGS
+        _US_BINDINGS
+        if pool.runtime_scope().market_keys == ("US",)
+        else _BASE_BINDINGS
     )
     _require(set(bindings) == set(expected_bindings), "Asset Pool binding roles differ")
     result: list[dict[str, Any]] = []
@@ -398,12 +460,27 @@ def _validate_bindings_and_lineage(
         revision, input_summary = _validate_revision_database_lineage(engine, pool, role)
         resolved_role_row_count: int | None = None
         if binding.revision_fingerprint not in verified_revision_fingerprints:
-            raw = service.load_dataset(
-                pool,
-                role=role,
-                data_root=data_root,
-                enforce_eligibility=False,
-            )
+            try:
+                raw = service.load_dataset(
+                    pool,
+                    role=role,
+                    data_root=data_root,
+                    enforce_asset_state=False,
+                    reference_security_key=(
+                        spec.benchmark_security_key
+                        if role == "benchmark_market"
+                        else (
+                            spec.equal_weight_security_key
+                            if role == "equal_weight_benchmark"
+                            else None
+                        )
+                    ),
+                )
+            except LookupError as error:
+                raise ValueError(
+                    "v0.24_asset_pool_acceptance_failed: Dataset payload cannot be "
+                    f"resolved:{pool.activation_channel}:{role}"
+                ) from error
             resolved_role_row_count = len(raw)
             if role in {"benchmark_market", "equal_weight_benchmark"}:
                 _require(
@@ -412,7 +489,8 @@ def _validate_bindings_and_lineage(
                 )
                 _require(
                     raw["security_sid"].astype(str).nunique() == 1,
-                    "resolved reference role does not contain exactly one Security",
+                    "resolved reference role does not contain exactly one Security:"
+                    f"{pool.activation_channel}:{role}",
                 )
             else:
                 _require(
@@ -546,13 +624,13 @@ def _validate_membership(engine: Engine, pool: ResolvedAssetPool) -> dict[str, A
             or 0
         )
     _require(interval_count > 0 and member_count > 0, "membership revision is empty")
-    eligibility_ids = {item.security_sid for item in pool.eligibility}
+    asset_state_ids = {item.security_sid for item in pool.asset_states}
     _require(
-        len(eligibility_ids) <= member_count,
-        "eligibility contains more Securities than the bound membership revision",
+        len(asset_state_ids) <= member_count,
+        "asset state contains more Securities than the bound membership revision",
     )
     if pool.membership_mode == "current_snapshot":
-        _require(len(eligibility_ids) == member_count, "current membership is not fully classified")
+        _require(len(asset_state_ids) == member_count, "current membership is not fully classified")
         _require(source_count == 3, "current S&P 500 membership lacks its three source bindings")
     return {
         "interval_count": interval_count,

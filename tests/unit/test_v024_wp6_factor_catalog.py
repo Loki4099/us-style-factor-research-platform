@@ -5,6 +5,11 @@ from typing import Any, cast
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
+from style_rotation.factor.library_api import (
+    factor_construction_graph,
+    factor_definition_detail,
+)
+from style_rotation.factor.library_catalog import load_factor_registry
 
 
 class _Reader:
@@ -134,3 +139,27 @@ def test_factor_catalog_server_search_and_namespace_filters_compose() -> None:
     assert payload["total_count"] >= len(payload["items"])
     assert len(payload["items"]) <= 5
     assert all(item["namespace"] == "core" for item in payload["items"])
+
+
+def test_every_frozen_factor_exposes_complete_research_information() -> None:
+    registry = load_factor_registry()
+
+    for definition in registry.definitions:
+        detail = factor_definition_detail(definition.definition_id)
+        construction = factor_construction_graph(definition.definition_id)
+
+        assert detail.taxonomy.research_summary_zh.strip()
+        assert detail.taxonomy.research_summary_en.strip()
+        assert detail.taxonomy.primary_dimension_zh.strip()
+        assert detail.taxonomy.primary_dimension_en.strip()
+        assert detail.formula_display.formula_plain.strip()
+        assert detail.formula_display.raw_formula_plain.strip()
+        assert detail.formula_display.formula_steps
+        assert detail.evidence_source
+        assert len(detail.taxonomy.documentation_fingerprint) == 64
+        assert len(detail.formula_display.display_fingerprint) == 64
+        assert construction.nodes
+        assert construction.root_fingerprint in {
+            node.node_fingerprint for node in construction.nodes
+        }
+        assert construction.definition_id == definition.definition_id

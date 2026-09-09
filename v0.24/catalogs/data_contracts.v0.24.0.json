@@ -1,5 +1,5 @@
 {
-  "schema_version": "v0.24.data_contracts.v3",
+  "schema_version": "v0.24.data_contracts.v4",
   "contract_kind": "data_contracts",
   "contract_version": "0.24.0",
   "contract_scope_policy": {
@@ -27,7 +27,7 @@
       "revision_selection": "one_immutable_research_release_pins_every_exact_input_revision",
       "membership_semantics": "point_in_time_or_evidence_backed_reconstructed_membership_intervals",
       "temporal_priority": "historical_correctness_and_reproducibility",
-      "history_requirement": "each_listing_must_cover_its_selectable_interval_plus_the_declared_factor_signal_and_model_warmup_window",
+      "history_requirement": "each_listing_publishes_objective_usable_coverage_and_continuity_without_a_factor_model_strategy_or_experiment_warmup",
       "quality_priority": [
         "point_in_time_membership",
         "listing_specific_history_coverage",
@@ -52,11 +52,11 @@
       "key": "production_current",
       "revision_selection": "atomic_compare_and_swap_head_points_to_the_latest_independently_passed_immutable_revision",
       "membership_semantics": "latest_evidence_backed_current_membership_and_listing_state",
-      "temporal_priority": "freshness_without_sacrificing_required_computation_history",
-      "history_requirement": "each_current_listing_must_include_the_latest_completed_session_and_the_longest_declared_factor_signal_and_model_lookback_plus_warmup_window",
+      "temporal_priority": "freshness_with_objective_history_coverage_and_continuity",
+      "history_requirement": "each_current_listing_includes_the_latest_completed_session_and_reports_its_observed_history_without_assuming_a_product_lookback",
       "quality_priority": [
         "latest_completed_session",
-        "sufficient_computation_history",
+        "observed_history_coverage_and_continuity",
         "current_membership",
         "corporate_action_continuity",
         "observable_refresh_and_staleness"
@@ -71,7 +71,7 @@
       "forbidden_substitution": [
         "production_head_for_historical_backtest",
         "partial_refresh_for_last_passed_head",
-        "fresh_but_insufficient_history_revision"
+        "asset_data_quality_status_as_product_configuration_readiness"
       ]
     }
   ],
@@ -407,11 +407,12 @@
           "current_membership_never_fills_historical_membership_gaps"
         ],
         "history": [
-          "coverage_starts_no_later_than_each_listing_selectable_start_minus_the_declared_longest_warmup",
-          "coverage_continues_through_each_listing_selectable_or_potentially_held_interval",
-          "missing_inside_a_selectable_interval_blocks_the_release",
+          "coverage_and_continuity_are_measured_without_a_fixed_downstream_warmup",
+          "coverage_continues_through_each_listing_member_or_potentially_held_interval",
+          "missing_inside_a_published_usable_market_data_interval_blocks_the_release",
           "a_potentially_held_missing_session_requires_explicit_nontradable_state_and_last_legal_close_valuation",
-          "an_unrepairable_gap_excludes_the_affected_membership_eligibility_interval_and_discloses_representation_loss"
+          "an_unrepairable_gap_is_published_as_an_unavailable_asset_state_and_discloses_representation_loss",
+          "experiment_readiness_is_forbidden_until_exact_assets_factors_models_and_strategy_are_known"
         ],
         "reproducibility": [
           "the_research_release_pins_exact_market_membership_calendar_lifecycle_and_cleaning_revisions",
@@ -425,9 +426,10 @@
           "unknown_or_over_budget_staleness_blocks_head_replacement"
         ],
         "history": [
-          "every_currently_eligible_listing_contains_the_longest_declared_factor_signal_and_model_lookback_plus_warmup",
-          "fresh_tail_rows_cannot_compensate_for_insufficient_computation_history",
-          "history_gaps_that_change_current_output_block_the_affected_listing"
+          "every_current_listing_reports_observed_history_coverage_and_continuity",
+          "short_but_valid_history_is_not_misclassified_as_bad_market_data",
+          "history_gaps_inside_claimed_usable_coverage_block_the_affected_listing",
+          "product_configuration_readiness_is_resolved_from_the_exact_product_dependencies"
         ],
         "operations": [
           "refresh_is_incremental_idempotent_and_reports_per_listing_failures",
@@ -834,7 +836,7 @@
         "complete_candidate_priority_is_frozen_at_decision_time",
         "selection_buffer_uses_actual_pretrade_holdings_not_prior_target_intent",
         "boundary_score_ties_preserve_declared_fractional_slot_shares_and_target_weights",
-        "execution_fallback_walks_candidate_priority_without_reranking",
+        "untradeable_selected_candidate_remains_pending_without_lower_rank_substitution",
         "strategy_does_not_recompute_factor_signal_or_model",
         "known_at_must_not_exceed_schedule_cutoff"
       ]
@@ -860,7 +862,7 @@
         {"name": "session_date", "data_type": "date", "nullable": false, "description": "Completed session on the continuous daily result path."},
         {"name": "gross_nav", "data_type": "float64", "nullable": false, "description": "Daily gross net-asset value before trading costs."},
         {"name": "net_nav", "data_type": "float64", "nullable": false, "description": "Daily net net-asset value after declared costs."},
-        {"name": "benchmark_nav", "data_type": "float64", "nullable": false, "description": "Frictionless SPY total-return buy-and-hold NAV normalized to one on the result path start."},
+        {"name": "benchmark_nav", "data_type": "float64", "nullable": false, "description": "Frictionless total-return buy-and-hold NAV for the benchmark resolved by the run's market execution environment, normalized to one on the result path start."},
         {"name": "buy_notional_fraction", "data_type": "float64", "nullable": false, "description": "Buy notional divided by pre-trade NAV; charged once at the run cost profile's per-side rate."},
         {"name": "sell_notional_fraction", "data_type": "float64", "nullable": false, "description": "Sell notional divided by pre-trade NAV; charged once at the run cost profile's per-side rate."},
         {"name": "gross_traded_fraction", "data_type": "float64", "nullable": false, "description": "Sum of buy and sell notional fractions used by the linear cost formula."},
@@ -870,10 +872,10 @@
         {"name": "achieved_risk_weight", "data_type": "float64", "nullable": false, "description": "Executable risk weight achieved before the session close return."},
         {"name": "reserve_weight", "data_type": "float64", "nullable": false, "description": "Uninvested cash-reserve weight after execution and before the session close return."},
         {"name": "frozen_position_count", "data_type": "int64", "nullable": false, "description": "Held positions that could not legally trade and were valued at their last legal close."},
-        {"name": "execution_shortfall_count", "data_type": "int64", "nullable": false, "description": "Unfilled cross-sectional slots after the frozen candidate order was exhausted."},
-        {"name": "execution_constraint_reason", "data_type": "string", "nullable": true, "description": "Explicit frozen-holding, fallback, or target-budget constraint; null when unconstrained."},
-        {"name": "reserve_rate_staleness_days", "data_type": "int64", "nullable": true, "description": "Age in calendar days of the DGS3MO observation causally available at interval start."},
-        {"name": "reserve_rate_quality_status", "data_type": "string", "nullable": false, "description": "normal, warning, not_applicable, or not_bound; more than ten stale days blocks execution."}
+        {"name": "execution_shortfall_count", "data_type": "int64", "nullable": false, "description": "Selected cross-sectional slots not filled under the resolved market execution constraints."},
+        {"name": "execution_constraint_reason", "data_type": "string", "nullable": true, "description": "Explicit frozen-holding, pending-order, or target-budget constraint; null when unconstrained."},
+        {"name": "reserve_rate_staleness_days", "data_type": "int64", "nullable": true, "description": "Age in calendar days of the reserve-rate observation causally available at interval start; null when the environment uses constant cash NAV."},
+        {"name": "reserve_rate_quality_status", "data_type": "string", "nullable": false, "description": "normal, warning, not_applicable, or not_bound under the resolved reserve policy."}
       ],
       "row_constraints": [
         "primary_key_unique",
@@ -889,11 +891,11 @@
         "held_untradeable_positions_require_explicit_frozen_or_lifecycle_evidence",
         "frozen_positions_keep_their_last_legal_close_and_cross_sectional_slot",
         "complete_lifecycle_terms_are_applied_on_the_actual_settlement_session_without_strategy_rebalance_or_transaction_cost",
-        "new_untradeable_candidates_are_never_held_and_fallback_never_reranks",
+        "new_untradeable_selected_candidates_remain_pending_and_never_trigger_lower_rank_substitution",
         "defense_events_scale_existing_tradable_positions_without_strategy_reranking",
         "target_and_achieved_risk_are_both_recorded_when_frozen_exposure_binds",
-        "dgs3mo_uses_latest_value_available_at_interval_start_with_act_365_simple_accrual",
-        "benchmark_is_frictionless_spy_total_return_buy_and_hold"
+        "resolved_reserve_policy_uses_causal_observations_or_constant_cash_nav_as_declared_by_the_environment",
+        "benchmark_is_the_frictionless_total_return_subject_resolved_by_the_market_environment"
       ]
     },
     {
@@ -918,7 +920,7 @@
         {"name": "session_date", "data_type": "date", "nullable": false, "description": "Completed research result session."},
         {"name": "gross_nav", "data_type": "float64", "nullable": false, "description": "Daily gross Product research NAV before transaction costs."},
         {"name": "net_nav", "data_type": "float64", "nullable": false, "description": "Daily net Product research NAV under this cost profile."},
-        {"name": "benchmark_nav", "data_type": "float64", "nullable": false, "description": "Frictionless SPY total-return buy-and-hold NAV."},
+        {"name": "benchmark_nav", "data_type": "float64", "nullable": false, "description": "Frictionless total-return buy-and-hold NAV for the benchmark resolved by the source run's market execution environment."},
         {"name": "buy_notional_fraction", "data_type": "float64", "nullable": false, "description": "Buy notional divided by pre-trade NAV."},
         {"name": "sell_notional_fraction", "data_type": "float64", "nullable": false, "description": "Sell notional divided by pre-trade NAV."},
         {"name": "gross_traded_fraction", "data_type": "float64", "nullable": false, "description": "Buy plus sell notional fraction."},

@@ -154,6 +154,8 @@ class ModelStateSummary:
     model_state_id: str
     adapter_key: str
     adapter_version: str
+    feature_schema_fingerprint: str
+    model_document: Mapping[str, object]
     fold_id: str
     train_row_count: int
     validation_row_count: int
@@ -479,7 +481,11 @@ def assemble_training_context(
 
     calendar = inputs._frame_view("calendar")
     sessions = _calendar_sessions(calendar, context=context)
-    session_close_times = _calendar_close_times(calendar, sessions=sessions)
+    session_close_times = _calendar_close_times(
+        calendar,
+        sessions=sessions,
+        context=context,
+    )
     row_sessions, row_security_sids = _eligible_grid(context, sessions)
     row_session_ordinals = np.searchsorted(
         np.asarray(sessions, dtype="datetime64[D]"), row_sessions
@@ -557,8 +563,8 @@ def assemble_training_context(
         {
             "schema": "migratory_bird.model_population.v0.24",
             "asset_pool_revision_id": context.asset_pool_revision_id,
-            "security_eligibility": tuple(
-                item.identity_document() for item in context.security_eligibility
+            "security_asset_states": tuple(
+                item.identity_document() for item in context.security_asset_states
             ),
         }
     )
@@ -637,9 +643,24 @@ def _calendar_sessions(
     *,
     context: ResolvedRunContext,
 ) -> tuple[date, ...]:
-    if "session_date" not in frame.columns:
+    required = {"calendar_key", "session_date"}
+    if not required.issubset(frame.columns):
         raise ModelRuntimeError("model_calendar_has_no_session_date")
-    observed = tuple(sorted(set(pd.to_datetime(frame["session_date"], errors="raise").dt.date)))
+    local = frame.loc[
+        frame["calendar_key"].astype(str).isin(context.calendar_keys),
+        ["calendar_key", "session_date"],
+    ].copy()
+    local["session_date"] = pd.to_datetime(
+        local["session_date"], errors="raise"
+    ).dt.date
+    if local.empty or local.duplicated(["calendar_key", "session_date"]).any():
+        raise ModelRuntimeError("model_calendar_is_empty_or_has_duplicate_primary_key")
+    counts = local.groupby("session_date", sort=True)["calendar_key"].nunique()
+    observed = tuple(
+        session
+        for session, count in counts.items()
+        if count == len(context.calendar_keys)
+    )
     selected = tuple(
         day
         for day in observed
@@ -656,7 +677,7 @@ def _eligible_grid(
 ) -> tuple[npt.NDArray[np.datetime64], npt.NDArray[np.object_]]:
     session_array = np.asarray(sessions, dtype="datetime64[D]")
     by_security: dict[str, list[tuple[date | None, date | None]]] = {}
-    for item in context.security_eligibility:
+    for item in context.security_asset_states:
         by_security.setdefault(str(item.security_sid).lower(), []).append(
             (item.effective_from, item.effective_to)
         )
@@ -685,16 +706,20 @@ def _calendar_close_times(
     frame: pd.DataFrame,
     *,
     sessions: tuple[date, ...],
+    context: ResolvedRunContext,
 ) -> npt.NDArray[np.datetime64]:
-    required = {"session_date", "close_at_utc"}
+    required = {"calendar_key", "session_date", "close_at_utc"}
     if not required.issubset(frame.columns):
         raise ModelRuntimeError("model_calendar_has_no_session_close")
-    local = frame.loc[:, ["session_date", "close_at_utc"]].copy()
+    local = frame.loc[
+        frame["calendar_key"].astype(str).isin(context.calendar_keys),
+        ["calendar_key", "session_date", "close_at_utc"],
+    ].copy()
     local["session_date"] = pd.to_datetime(local["session_date"], errors="raise").dt.date
     local["close_at_utc"] = pd.to_datetime(local["close_at_utc"], utc=True, errors="raise")
-    if local.duplicated("session_date").any():
+    if local.duplicated(["calendar_key", "session_date"]).any():
         raise ModelRuntimeError("model_calendar_has_duplicate_session_close")
-    indexed = local.set_index("session_date")["close_at_utc"].reindex(sessions)
+    indexed = local.groupby("session_date", sort=True)["close_at_utc"].max().reindex(sessions)
     if indexed.isna().any():
         raise ModelRuntimeError("model_calendar_session_close_is_incomplete")
     return cast(
@@ -1548,6 +1573,8 @@ def _execute_supervised_fold(
             model_state_id=fitted.model_fingerprint,
             adapter_key=fitted.adapter_key,
             adapter_version=fitted.adapter_version,
+            feature_schema_fingerprint=fitted.feature_schema_fingerprint,
+            model_document=fitted.model_document,
             fold_id=fold.fold_id,
             train_row_count=len(train_features),
             validation_row_count=validation_count,

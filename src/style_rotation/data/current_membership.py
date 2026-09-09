@@ -43,6 +43,7 @@ _OTHER_EXCHANGE_TO_MIC = {
     "Z": "BATS",
 }
 _SUPPORTED_CURRENT_VENUES = frozenset({"XNAS", *_OTHER_EXCHANGE_TO_MIC.values()})
+CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS = 7
 _CUSIP = re.compile(r"^[0-9A-Z]{9}$")
 _XLSX_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
@@ -157,10 +158,15 @@ def parse_current_sp500_evidence(
     if knowledge_cutoff_at.tzinfo is None:
         raise ValueError("current membership knowledge cutoff must be timezone-aware")
     as_of, rows = _parse_state_street_rows(state_street_payload)
-    if as_of != target_session:
+    if as_of > target_session:
         raise ValueError(
-            "State Street holdings date does not equal the production target: "
-            f"{as_of} != {target_session}"
+            "State Street holdings date is after the production target: "
+            f"{as_of} > {target_session}"
+        )
+    if (target_session - as_of).days > CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS:
+        raise ValueError(
+            "State Street holdings are stale for the production target: "
+            f"{as_of} -> {target_session}"
         )
     listings_by_symbol = _parse_listing_directories(
         nasdaq_listed_payload,
@@ -313,10 +319,16 @@ class CurrentSp500MembershipRepository:
                         and_(
                             _UNIVERSE.c.universe_definition_id
                             == universe_definition_id,
-                            _MEMBERSHIP_REVISION.c.coverage_end == target_session,
+                            _MEMBERSHIP_REVISION.c.coverage_end <= target_session,
+                            _MEMBERSHIP_REVISION.c.coverage_end
+                            >= target_session
+                            - timedelta(days=CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS),
                         )
                     )
-                    .order_by(_MEMBERSHIP_REVISION.c.knowledge_cutoff_at.desc())
+                    .order_by(
+                        _MEMBERSHIP_REVISION.c.coverage_end.desc(),
+                        _MEMBERSHIP_REVISION.c.knowledge_cutoff_at.desc(),
+                    )
                     .limit(1)
                 )
                 .mappings()
@@ -594,8 +606,7 @@ class CurrentSp500MembershipRepository:
                         security_sid=security_sid,
                         security_key=f"v024:cusip:{item.cusip.lower()}",
                         name=item.name,
-                        asset_class="equity",
-                        instrument_type="common_stock",
+                        instrument_family="stock",
                         status="active",
                     )
                 )
@@ -623,6 +634,7 @@ class CurrentSp500MembershipRepository:
                     insert(_LISTING).values(
                         listing_sid=listing_sid,
                         security_sid=security_sid,
+                        market_key="US",
                         venue_mic=item.venue_mic,
                         currency=item.currency,
                         calendar_key="XNYS",

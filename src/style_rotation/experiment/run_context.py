@@ -16,10 +16,11 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from time import perf_counter
-from typing import Protocol
+from typing import Literal, Protocol
 
 import pandas as pd
 
+from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.config.current_release import (
     current_release_manifest,
     validate_current_release_repository,
@@ -31,6 +32,12 @@ from style_rotation.data.asset_pool import (
     AssetPoolValuationViews,
     ResolvedAssetPool,
 )
+from style_rotation.experiment.market_environment import (
+    MarketExecutionEnvironmentError,
+    require_market_execution_environment,
+    resolve_market_execution_environment,
+)
+from style_rotation.factor.library_catalog import load_factor_registry
 
 _REQUIRED_DATASET_ROLES = (
     "benchmark_market",
@@ -59,10 +66,12 @@ class _AssetPoolBoundary(Protocol):
         *,
         role: str,
         data_root: Path,
-        enforce_eligibility: bool = True,
+        enforce_asset_state: bool = True,
         start: date | None = None,
         end: date | None = None,
         columns: tuple[str, ...] | None = None,
+        reference_security_key: str | None = None,
+        dataset_subject_key: str | None = None,
     ) -> pd.DataFrame: ...
 
     def load_valuation_views(
@@ -158,20 +167,20 @@ class RunDatasetBinding:
 
 
 @dataclass(frozen=True, slots=True)
-class RunSecurityEligibility:
-    """The exact membership, selection, trading and valuation state interval."""
+class RunSecurityAssetState:
+    """Exact objective membership, market-data, trading, and valuation state."""
 
     security_sid: uuid.UUID
     listing_sid: uuid.UUID
     security_key: str
-    asset_class: str
-    instrument_type: str
+    market_key: str
+    instrument_family: str
+    currency: str
     calendar_key: str
     effective_from: date | None
     effective_to: date | None
     is_member: bool = True
-    is_warmup_ready: bool = True
-    is_selectable: bool = True
+    has_usable_market_data: bool = True
     is_tradable: bool = True
     valuation_state: str = "system_total_return_close_available"
     reason_codes: tuple[str, ...] = ()
@@ -184,29 +193,29 @@ class RunSecurityEligibility:
             and self.effective_to is not None
             and self.effective_from >= self.effective_to
         ):
-            raise RunContextError("run_context_security_eligibility_is_reversed")
+            raise RunContextError("run_context_security_asset_state_is_reversed")
 
     def identity_document(self) -> dict[str, object]:
         return {
             "security_sid": self.security_sid,
             "listing_sid": self.listing_sid,
             "security_key": self.security_key,
-            "asset_class": self.asset_class,
-            "instrument_type": self.instrument_type,
+            "market_key": self.market_key,
+            "instrument_family": self.instrument_family,
+            "currency": self.currency,
             "calendar_key": self.calendar_key,
             "effective_from": self.effective_from,
             "effective_to": self.effective_to,
             "is_member": self.is_member,
-            "is_warmup_ready": self.is_warmup_ready,
-            "is_selectable": self.is_selectable,
+            "has_usable_market_data": self.has_usable_market_data,
             "is_tradable": self.is_tradable,
             "valuation_state": self.valuation_state,
             "reason_codes": self.reason_codes,
         }
 
     @property
-    def selection_eligible(self) -> bool:
-        return self.is_member and self.is_warmup_ready and self.is_selectable and self.is_tradable
+    def population_available(self) -> bool:
+        return self.is_member and self.has_usable_market_data
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,6 +267,10 @@ class RunContextRequest:
     window: ResolvedRunWindow
     factor_dataset_ids: tuple[uuid.UUID, ...]
     asset_pool_revision_id: uuid.UUID | None = None
+    asset_selection_mode: Literal["all_pool", "subset"] = "all_pool"
+    selected_security_sids: tuple[uuid.UUID, ...] = ()
+    history_dataset_roles: tuple[str, ...] = ("calendar", "valuation_market")
+    result_dataset_roles: tuple[str, ...] = _REQUIRED_DATASET_ROLES
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +285,12 @@ class ResolvedRunContext:
     research_method_contract_sha256: str
     profile: AssetPoolProfile
     activation_channel: str
+    market_execution_environment_key: str
+    asset_selection_mode: Literal["all_pool", "subset"]
+    market_keys: tuple[str, ...]
+    instrument_families: tuple[str, ...]
+    currencies: tuple[str, ...]
+    universe_key: str
     universe_definition_id: uuid.UUID
     asset_pool_revision_id: uuid.UUID
     asset_pool_release_fingerprint: str
@@ -282,10 +301,12 @@ class ResolvedRunContext:
     head_generation_at_resolution: int | None
     calendar_revision_id: uuid.UUID
     factor_dataset_ids: tuple[uuid.UUID, ...]
-    eligible_security_sids: tuple[uuid.UUID, ...]
-    security_eligibility: tuple[RunSecurityEligibility, ...]
+    available_security_sids: tuple[uuid.UUID, ...]
+    security_asset_states: tuple[RunSecurityAssetState, ...]
     calendar_keys: tuple[str, ...]
     dataset_bindings: tuple[RunDatasetBinding, ...]
+    history_dataset_roles: tuple[str, ...]
+    result_dataset_roles: tuple[str, ...]
     window: ResolvedRunWindow
     lifecycle_events: tuple[RunLifecycleEvent, ...] = ()
 
@@ -303,30 +324,45 @@ class ResolvedRunContext:
             raise RunContextError("run_context_contains_invalid_sha256_identity")
         if self.factor_dataset_ids != tuple(sorted(set(self.factor_dataset_ids), key=str)):
             raise RunContextError("run_context_factor_dataset_ids_are_not_canonical")
-        if not self.eligible_security_sids:
-            raise RunContextError("run_context_asset_pool_has_no_eligible_securities")
-        if self.eligible_security_sids != tuple(sorted(set(self.eligible_security_sids), key=str)):
+        if not self.available_security_sids:
+            raise RunContextError("run_context_asset_pool_has_no_available_securities")
+        if self.available_security_sids != tuple(
+            sorted(set(self.available_security_sids), key=str)
+        ):
             raise RunContextError("run_context_security_ids_are_not_canonical")
-        canonical_eligibility = tuple(
+        canonical_asset_states = tuple(
             sorted(
-                set(self.security_eligibility),
+                set(self.security_asset_states),
                 key=lambda item: (
                     str(item.security_sid),
                     str(item.listing_sid),
                     item.effective_from or date.min,
                     item.effective_to or date.max,
                     item.calendar_key,
-                    item.asset_class,
-                    item.instrument_type,
+                    item.market_key,
+                    item.instrument_family,
+                    item.currency,
                 ),
             )
         )
-        if not canonical_eligibility or self.security_eligibility != canonical_eligibility:
-            raise RunContextError("run_context_security_eligibility_is_not_canonical")
-        if {item.security_sid for item in self.security_eligibility} != set(
-            self.eligible_security_sids
+        if not canonical_asset_states or self.security_asset_states != canonical_asset_states:
+            raise RunContextError("run_context_security_asset_states_are_not_canonical")
+        if {item.security_sid for item in self.security_asset_states} != set(
+            self.available_security_sids
         ):
-            raise RunContextError("run_context_security_eligibility_differs_from_security_ids")
+            raise RunContextError("run_context_security_asset_states_differ_from_security_ids")
+        if tuple(sorted({item.market_key for item in self.security_asset_states})) != (
+            self.market_keys
+        ):
+            raise RunContextError("run_context_market_scope_is_inconsistent")
+        if tuple(
+            sorted({item.instrument_family for item in self.security_asset_states})
+        ) != self.instrument_families:
+            raise RunContextError("run_context_instrument_family_is_inconsistent")
+        if self.currencies != tuple(sorted(set(self.currencies))) or not self.currencies:
+            raise RunContextError("run_context_currencies_are_not_canonical")
+        if not {item.currency for item in self.security_asset_states}.issubset(self.currencies):
+            raise RunContextError("run_context_security_currency_is_not_bound")
         if not self.calendar_keys or self.calendar_keys != tuple(sorted(set(self.calendar_keys))):
             raise RunContextError("run_context_calendar_keys_are_not_canonical")
         lifecycle_keys = tuple(
@@ -339,14 +375,22 @@ class ResolvedRunContext:
         )
         if lifecycle_keys != tuple(sorted(set(lifecycle_keys))):
             raise RunContextError("run_context_lifecycle_events_are_not_canonical")
-        if not {item.calendar_key for item in self.security_eligibility}.issubset(
+        if not {item.calendar_key for item in self.security_asset_states}.issubset(
             self.calendar_keys
         ):
-            raise RunContextError("run_context_security_eligibility_calendar_is_not_bound")
+            raise RunContextError("run_context_security_asset_state_calendar_is_not_bound")
         roles = tuple(item.dataset_role for item in self.dataset_bindings)
         if roles != tuple(sorted(set(roles))):
             raise RunContextError("run_context_dataset_roles_are_not_canonical")
-        if not set(_REQUIRED_DATASET_ROLES).issubset(roles):
+        if self.history_dataset_roles != tuple(sorted(set(self.history_dataset_roles))):
+            raise RunContextError("run_context_history_dataset_roles_are_not_canonical")
+        if self.result_dataset_roles != tuple(sorted(set(self.result_dataset_roles))):
+            raise RunContextError("run_context_result_dataset_roles_are_not_canonical")
+        if not {"calendar", "valuation_market"}.issubset(self.history_dataset_roles):
+            raise RunContextError("run_context_history_dataset_roles_are_incomplete")
+        if not set(_REQUIRED_DATASET_ROLES).issubset(self.result_dataset_roles):
+            raise RunContextError("run_context_result_dataset_roles_are_incomplete")
+        if set(roles) != set(self.history_dataset_roles) | set(self.result_dataset_roles):
             raise RunContextError("run_context_required_asset_pool_binding_is_missing")
         if self.run_context_id != sha256_hexdigest(self.identity_document()):
             raise RunContextError("run_context_identity_differs_from_semantic_document")
@@ -378,7 +422,7 @@ class ResolvedRunContext:
         window = values.pop("resolved_window")
         bindings = values.pop("dataset_bindings")
         identity = {
-            "schema": "migratory_bird.resolved_run_context.v1",
+            "schema": "migratory_bird.resolved_run_context.v3",
             **values,
             "dataset_bindings": bindings,
             "resolved_window": window,
@@ -397,7 +441,7 @@ class ResolvedRunContext:
         """
 
         return {
-            "schema": "migratory_bird.resolved_run_context.v1",
+            "schema": "migratory_bird.resolved_run_context.v3",
             "release_key": self.release_key,
             "contract_version": self.contract_version,
             "contract_release_sha256": self.contract_release_sha256,
@@ -405,6 +449,12 @@ class ResolvedRunContext:
             "research_method_contract_sha256": self.research_method_contract_sha256,
             "profile": self.profile,
             "activation_channel": self.activation_channel,
+            "market_execution_environment_key": self.market_execution_environment_key,
+            "asset_selection_mode": self.asset_selection_mode,
+            "market_keys": self.market_keys,
+            "instrument_families": self.instrument_families,
+            "currencies": self.currencies,
+            "universe_key": self.universe_key,
             "universe_definition_id": self.universe_definition_id,
             "asset_pool_revision_id": self.asset_pool_revision_id,
             "asset_pool_release_fingerprint": self.asset_pool_release_fingerprint,
@@ -414,11 +464,13 @@ class ResolvedRunContext:
             "knowledge_cutoff_at": self.knowledge_cutoff_at,
             "calendar_revision_id": self.calendar_revision_id,
             "factor_dataset_ids": self.factor_dataset_ids,
-            "eligible_security_sids": self.eligible_security_sids,
-            "security_eligibility": tuple(
-                item.identity_document() for item in self.security_eligibility
+            "available_security_sids": self.available_security_sids,
+            "security_asset_states": tuple(
+                item.identity_document() for item in self.security_asset_states
             ),
             "calendar_keys": self.calendar_keys,
+            "history_dataset_roles": self.history_dataset_roles,
+            "result_dataset_roles": self.result_dataset_roles,
             "dataset_bindings": tuple(item.identity_document() for item in self.dataset_bindings),
             "resolved_window": self.window.identity_document(),
             "lifecycle_events": tuple(item.identity_document() for item in self.lifecycle_events),
@@ -428,7 +480,7 @@ class ResolvedRunContext:
 class ResolvedRunInputs:
     """Run-local views admitted through one exact Asset Pool boundary.
 
-    ``valuation_market`` is the selection view used by every upstream feature
+    ``valuation_market`` is the Asset-population view used by every upstream feature
     computation. ``execution_market()`` is a second projection of that same
     immutable Dataset revision and may only be consumed by portfolio accounting
     or by the Model target builder for outcome prices. Keeping it outside
@@ -584,15 +636,32 @@ class RunContextService:
                         quality_assessment_id=item.quality_assessment_id,
                     )
                     for item in pool.bindings
+                    if item.dataset_role
+                    in set(request.history_dataset_roles) | set(request.result_dataset_roles)
                 ),
                 key=lambda item: item.dataset_role,
             )
         )
         factor_dataset_ids = tuple(sorted(set(request.factor_dataset_ids), key=str))
-        eligible_security_sids = tuple(sorted(pool.eligible_security_sids, key=str))
-        security_eligibility = _security_eligibility(pool)
+        available_security_sids = _selected_security_sids(pool, request=request)
+        visible = frozenset(available_security_sids)
+        try:
+            runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+        except ValueError as error:
+            raise RunContextError(str(error)) from error
+        try:
+            market_environment = resolve_market_execution_environment(runtime_scope)
+        except MarketExecutionEnvironmentError as error:
+            raise RunContextError(str(error)) from error
+        security_asset_states = _security_asset_states(pool, visible=visible)
         calendar_keys = tuple(
-            sorted({item.calendar_key for item in pool.eligibility if item.eligible})
+            sorted(
+                {
+                    item.calendar_key
+                    for item in pool.asset_states
+                    if item.population_available and item.security_sid in visible
+                }
+            )
         )
         values: dict[str, object] = {
             "release_key": release.release_key,
@@ -602,6 +671,12 @@ class RunContextService:
             "research_method_contract_sha256": component_hashes["research_methods"],
             "profile": pool.profile,
             "activation_channel": pool.activation_channel,
+            "market_execution_environment_key": market_environment.environment_key,
+            "asset_selection_mode": request.asset_selection_mode,
+            "market_keys": runtime_scope.market_keys,
+            "instrument_families": runtime_scope.instrument_families,
+            "currencies": runtime_scope.currencies,
+            "universe_key": runtime_scope.universe_key,
             "universe_definition_id": pool.universe_definition_id,
             "asset_pool_revision_id": pool.asset_pool_revision_id,
             "asset_pool_release_fingerprint": pool.release_fingerprint,
@@ -611,12 +686,14 @@ class RunContextService:
             "knowledge_cutoff_at": pool.knowledge_cutoff_at,
             "calendar_revision_id": pool.binding("calendar").dataset_revision_id,
             "factor_dataset_ids": factor_dataset_ids,
-            "eligible_security_sids": eligible_security_sids,
-            "security_eligibility": security_eligibility,
+            "available_security_sids": available_security_sids,
+            "security_asset_states": security_asset_states,
             "calendar_keys": calendar_keys,
+            "history_dataset_roles": request.history_dataset_roles,
+            "result_dataset_roles": request.result_dataset_roles,
             "dataset_bindings": bindings,
             "window": request.window,
-            "lifecycle_events": _lifecycle_events(pool),
+            "lifecycle_events": _lifecycle_events(pool, visible=visible),
         }
         identity = _identity_document(values)
         return ResolvedRunContext(
@@ -711,36 +788,56 @@ class RunContextService:
             (item.dataset_role for item in context.dataset_bindings),
             start=1,
         ):
+            required_start = _dataset_read_start(
+                context,
+                role=role,
+                binding_coverage_start=pool.binding(role).coverage_start,
+            )
             if role == "valuation_market":
                 valuation = self._asset_pool.load_valuation_views(
                     pool,
                     data_root=self._data_root,
-                    start=context.window.input_history_start,
+                    start=required_start,
                     end=context.window.result_end_session,
                 )
                 frames[role] = _slice_frame(
-                    valuation.selection,
+                    _filter_security_frame(
+                        valuation.population,
+                        allowed=context.available_security_sids,
+                    ),
                     role=role,
                     context=context,
+                    required_start=required_start,
                 )
                 execution_market = _slice_frame(
-                    valuation.execution,
+                    _filter_security_frame(
+                        valuation.execution,
+                        allowed=_execution_security_sids(context),
+                    ),
                     role="execution_market",
                     context=context,
+                    required_start=required_start,
                 )
                 on_progress(ordinal, total_roles)
                 continue
+            reference_security_key, dataset_subject_key = _dataset_subject_selector(
+                context,
+                role=role,
+            )
             frames[role] = _slice_frame(
                 self._asset_pool.load_dataset(
                     pool,
                     role=role,
                     data_root=self._data_root,
-                    enforce_eligibility=True,
-                    start=context.window.input_history_start,
+                    enforce_asset_state=True,
+                    start=required_start,
                     end=context.window.result_end_session,
+                    reference_security_key=reference_security_key,
+                    dataset_subject_key=dataset_subject_key,
                 ),
                 role=role,
                 context=context,
+                required_start=required_start,
             )
             on_progress(ordinal, total_roles)
         if execution_market is None:
@@ -759,7 +856,7 @@ def _identity_document(values: Mapping[str, object]) -> dict[str, object]:
     if not isinstance(bindings, tuple) or not isinstance(window, ResolvedRunWindow):
         raise TypeError("run context identity values are malformed")
     return {
-        "schema": "migratory_bird.resolved_run_context.v1",
+        "schema": "migratory_bird.resolved_run_context.v3",
         **{
             key: value for key, value in values.items() if key not in {"dataset_bindings", "window"}
         },
@@ -778,10 +875,28 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
         raise RunContextError("run_context_pinned_asset_pool_revision_differs")
     if pool.knowledge_cutoff_at.tzinfo is None or pool.knowledge_cutoff_at.utcoffset() is None:
         raise RunContextError("run_context_asset_pool_knowledge_cutoff_is_naive")
-    if not pool.eligible_security_sids:
-        raise RunContextError("run_context_asset_pool_has_no_eligible_securities")
+    if not pool.available_security_sids:
+        raise RunContextError("run_context_asset_pool_has_no_available_securities")
+    canonical_selection = tuple(sorted(set(request.selected_security_sids), key=str))
+    if canonical_selection != request.selected_security_sids:
+        raise RunContextError("run_context_selected_security_ids_are_not_canonical")
+    if request.asset_selection_mode == "all_pool" and canonical_selection:
+        raise RunContextError("run_context_all_pool_selection_must_not_repeat_ids")
+    if request.asset_selection_mode == "subset":
+        if not canonical_selection:
+            raise RunContextError("run_context_subset_selection_is_empty")
+        if not set(canonical_selection).issubset(pool.available_security_sids):
+            raise RunContextError("run_context_subset_escapes_asset_pool")
     if len(request.factor_dataset_ids) != len(set(request.factor_dataset_ids)):
         raise RunContextError("run_context_factor_dataset_revision_is_duplicated")
+    if request.history_dataset_roles != tuple(sorted(set(request.history_dataset_roles))):
+        raise RunContextError("run_context_history_dataset_roles_are_not_canonical")
+    if request.result_dataset_roles != tuple(sorted(set(request.result_dataset_roles))):
+        raise RunContextError("run_context_result_dataset_roles_are_not_canonical")
+    if not {"calendar", "valuation_market"}.issubset(request.history_dataset_roles):
+        raise RunContextError("run_context_history_dataset_roles_are_incomplete")
+    if not set(_REQUIRED_DATASET_ROLES).issubset(request.result_dataset_roles):
+        raise RunContextError("run_context_result_dataset_roles_are_incomplete")
     if not (
         pool.coverage_start
         <= request.window.input_history_start
@@ -789,24 +904,47 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
         <= pool.coverage_end
     ):
         raise RunContextError("run_context_window_exceeds_asset_pool_coverage")
-    for role in _REQUIRED_DATASET_ROLES:
+    required_roles = tuple(
+        sorted(set(request.history_dataset_roles) | set(request.result_dataset_roles))
+    )
+    for role in required_roles:
         try:
             binding = pool.binding(role)
         except LookupError as error:
             raise RunContextError(
                 f"run_context_required_asset_pool_binding_is_missing:{role}"
             ) from error
-        if not (
+        required_start = (
+            request.window.input_history_start
+            if role in request.history_dataset_roles
+            else request.window.requested_start
+        )
+        coverage_is_complete = (
             binding.coverage_start
-            <= request.window.input_history_start
+            <= required_start
             <= request.window.result_end_session
             <= binding.coverage_end
-        ):
+        )
+        if not coverage_is_complete:
             raise RunContextError(f"run_context_window_exceeds_dataset_coverage:{role}")
 
 
 def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> None:
+    visible = frozenset(context.available_security_sids)
+    if not visible.issubset(pool.available_security_sids):
+        raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
+    if context.asset_selection_mode == "all_pool" and visible != pool.available_security_sids:
+        raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
+    runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+    try:
+        require_market_execution_environment(
+            context.market_execution_environment_key,
+            runtime_scope,
+        )
+    except MarketExecutionEnvironmentError as error:
+        raise RunContextError(str(error)) from error
     observed = {
+        "universe_key": runtime_scope.universe_key,
         "universe_definition_id": pool.universe_definition_id,
         "asset_pool_revision_id": pool.asset_pool_revision_id,
         "asset_pool_release_fingerprint": pool.release_fingerprint,
@@ -814,11 +952,22 @@ def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> 
         "membership_revision_id": pool.membership_revision_id,
         "data_binding_set_id": pool.data_binding_set_id,
         "knowledge_cutoff_at": pool.knowledge_cutoff_at,
-        "eligible_security_sids": tuple(sorted(pool.eligible_security_sids, key=str)),
-        "security_eligibility": _security_eligibility(pool),
+        "available_security_sids": tuple(sorted(visible, key=str)),
+        "market_keys": runtime_scope.market_keys,
+        "instrument_families": runtime_scope.instrument_families,
+        "currencies": runtime_scope.currencies,
+        "security_asset_states": _security_asset_states(pool, visible=visible),
         "calendar_keys": tuple(
-            sorted({item.calendar_key for item in pool.eligibility if item.eligible})
+            sorted(
+                {
+                    item.calendar_key
+                    for item in pool.asset_states
+                    if item.population_available and item.security_sid in visible
+                }
+            )
         ),
+        "history_dataset_roles": context.history_dataset_roles,
+        "result_dataset_roles": context.result_dataset_roles,
         "dataset_bindings": tuple(
             sorted(
                 (
@@ -831,11 +980,13 @@ def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> 
                         quality_assessment_id=item.quality_assessment_id,
                     )
                     for item in pool.bindings
+                    if item.dataset_role
+                    in set(context.history_dataset_roles) | set(context.result_dataset_roles)
                 ),
                 key=lambda item: item.dataset_role,
             )
         ),
-        "lifecycle_events": _lifecycle_events(pool),
+        "lifecycle_events": _lifecycle_events(pool, visible=visible),
     }
     for field_name, value in observed.items():
         if getattr(context, field_name) != value:
@@ -847,13 +998,14 @@ def _slice_frame(
     *,
     role: str,
     context: ResolvedRunContext,
+    required_start: date,
 ) -> pd.DataFrame:
     time_axis = "session_date" if "session_date" in frame.columns else "observation_date"
     if time_axis not in frame.columns:
         raise RunContextError(f"run_context_dataset_has_no_time_axis:{role}")
     sessions = pd.to_datetime(frame[time_axis], errors="raise")
     selected = frame.loc[
-        (sessions >= pd.Timestamp(context.window.input_history_start))
+        (sessions >= pd.Timestamp(required_start))
         & (sessions <= pd.Timestamp(context.window.result_end_session))
     ].copy()
     if selected.empty:
@@ -862,7 +1014,12 @@ def _slice_frame(
         if "security_sid" not in selected.columns:
             raise RunContextError(f"run_context_{role}_has_no_security_sid")
         observed = {uuid.UUID(str(value)) for value in selected["security_sid"].drop_duplicates()}
-        if not observed.issubset(context.eligible_security_sids):
+        allowed = (
+            set(_execution_security_sids(context))
+            if role == "execution_market"
+            else set(context.available_security_sids)
+        )
+        if not observed.issubset(allowed):
             raise RunContextError(f"run_context_{role}_escaped_asset_pool")
     if role == "calendar":
         if "calendar_key" not in selected.columns:
@@ -883,28 +1040,107 @@ def _slice_frame(
     return selected.sort_values(sort_columns, kind="mergesort").reset_index(drop=True)
 
 
-def _security_eligibility(pool: ResolvedAssetPool) -> tuple[RunSecurityEligibility, ...]:
+def _dataset_read_start(
+    context: ResolvedRunContext,
+    *,
+    role: str,
+    binding_coverage_start: date,
+) -> date:
+    if role in context.history_dataset_roles:
+        return context.window.input_history_start
+    if context.binding(role).data_category == "rate_observation":
+        # Cash accrual selects the latest rate publicly available at each
+        # interval start. Preserve this small scalar Series prefix so the
+        # requested start has a legal as-of observation without turning the
+        # reserve rate into a factor-warmup dependency.
+        return binding_coverage_start
+    return context.window.requested_start
+
+
+def _dataset_subject_selector(
+    context: ResolvedRunContext,
+    *,
+    role: str,
+) -> tuple[str | None, str | None]:
+    """Resolve one reference subject from frozen registries, never role-name guesses."""
+
+    methods = current_research_method_registry()
+    environment = methods.market_environment(
+        context.market_execution_environment_key
+    )
+    if role == environment.benchmark_dataset_role:
+        benchmark_key = environment.benchmark_subject_security_key
+        if benchmark_key is None:
+            raise RunContextError(
+                "run_context_environment_benchmark_subject_is_not_configured"
+            )
+        # The selected market environment owns the result benchmark.  Global
+        # Factor bindings may contain market-specific reference fields (for
+        # example SPY context Factors), but they must never override or make
+        # another environment's benchmark subject ambiguous.
+        return benchmark_key, None
+    selectors: set[tuple[str, str]] = set()
+    for binding in load_factor_registry().input_contract.input_bindings:
+        if binding.dataset_role != role:
+            continue
+        if binding.subject_security_key is not None:
+            selectors.add(("reference_security_key", binding.subject_security_key))
+        if binding.dataset_subject_key is not None:
+            selectors.add(("dataset_subject_key", binding.dataset_subject_key))
+    for allocation in methods.defense_allocation_policies:
+        accrual = allocation.reserve_balance.accrual_policy
+        if accrual.dataset_role == role:
+            selectors.add(("dataset_subject_key", accrual.series_key))
+    if len(selectors) > 1:
+        raise RunContextError(
+            f"run_context_dataset_role_has_ambiguous_subject_selector:{role}"
+        )
+    if not selectors:
+        return None, None
+    selector, value = selectors.pop()
+    if selector == "reference_security_key":
+        return value, None
+    return None, value
+
+
+def _selected_security_sids(
+    pool: ResolvedAssetPool,
+    *,
+    request: RunContextRequest,
+) -> tuple[uuid.UUID, ...]:
+    if request.asset_selection_mode == "all_pool":
+        values = pool.available_security_sids
+    else:
+        values = frozenset(request.selected_security_sids)
+    return tuple(sorted(values, key=str))
+
+
+def _security_asset_states(
+    pool: ResolvedAssetPool,
+    *,
+    visible: frozenset[uuid.UUID],
+) -> tuple[RunSecurityAssetState, ...]:
     return tuple(
         sorted(
             (
-                RunSecurityEligibility(
+                RunSecurityAssetState(
                     security_sid=item.security_sid,
                     listing_sid=item.listing_sid,
                     security_key=item.security_key,
-                    asset_class=item.asset_class,
-                    instrument_type=item.instrument_type,
+                    market_key=item.market_key,
+                    instrument_family=item.instrument_family,
+                    currency=item.currency,
                     calendar_key=item.calendar_key,
                     effective_from=item.effective_from,
                     effective_to=item.effective_to,
                     is_member=item.is_member,
-                    is_warmup_ready=item.is_warmup_ready,
-                    is_selectable=item.is_selectable,
+                    has_usable_market_data=item.has_usable_market_data,
                     is_tradable=item.is_tradable,
                     valuation_state=item.valuation_state,
                     reason_codes=item.reason_codes,
                 )
-                for item in pool.eligibility
-                if item.security_sid in pool.eligible_security_sids
+                for item in pool.asset_states
+                if item.security_sid in visible
             ),
             key=lambda item: (
                 str(item.security_sid),
@@ -912,15 +1148,19 @@ def _security_eligibility(pool: ResolvedAssetPool) -> tuple[RunSecurityEligibili
                 item.effective_from or date.min,
                 item.effective_to or date.max,
                 item.calendar_key,
-                item.asset_class,
-                item.instrument_type,
+                item.market_key,
+                item.instrument_family,
+                item.currency,
             ),
         )
     )
 
 
-def _lifecycle_events(pool: ResolvedAssetPool) -> tuple[RunLifecycleEvent, ...]:
-    visible = pool.eligible_security_sids
+def _lifecycle_events(
+    pool: ResolvedAssetPool,
+    *,
+    visible: frozenset[uuid.UUID],
+) -> tuple[RunLifecycleEvent, ...]:
     return tuple(
         RunLifecycleEvent(
             lifecycle_event_id=item.lifecycle_event_id,
@@ -937,3 +1177,30 @@ def _lifecycle_events(pool: ResolvedAssetPool) -> tuple[RunLifecycleEvent, ...]:
         for item in pool.lifecycle_events
         if item.security_sid in visible
     )
+
+
+def _execution_security_sids(context: ResolvedRunContext) -> tuple[uuid.UUID, ...]:
+    values = set(context.available_security_sids)
+    for event in context.lifecycle_events:
+        document = event.settlement_document
+        if not isinstance(document, dict):
+            continue
+        legs = document.get("settlement_legs")
+        if not isinstance(legs, list):
+            continue
+        for leg in legs:
+            if not isinstance(leg, dict) or leg.get("target_security_id") is None:
+                continue
+            values.add(uuid.UUID(str(leg["target_security_id"])))
+    return tuple(sorted(values, key=str))
+
+
+def _filter_security_frame(
+    frame: pd.DataFrame,
+    *,
+    allowed: tuple[uuid.UUID, ...],
+) -> pd.DataFrame:
+    if "security_sid" not in frame.columns:
+        raise RunContextError("run_context_market_frame_has_no_security_sid")
+    allowed_text = {str(value) for value in allowed}
+    return frame.loc[frame["security_sid"].astype(str).isin(allowed_text)].copy()

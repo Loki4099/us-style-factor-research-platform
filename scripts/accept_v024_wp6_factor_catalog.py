@@ -109,9 +109,12 @@ def _baseline_factor_bytes() -> int:
 
 
 def _catalog_snapshot() -> dict[str, object]:
-    app = create_app(_Reader())
+    app = create_app()
     with TestClient(app) as client:
-        methods = client.get("/api/v2/current/research-methods")
+        methods = client.get(
+            "/api/v2/current/research-methods",
+            params={"activation_channel": "research_us_stock_sp500_historical"},
+        )
         page = client.get(
             "/api/v2/current/factor-library",
             params={

@@ -9,7 +9,7 @@ class _Reader:
         return "20260903_001_v024_database_baseline"
 
 
-def test_current_research_runtime_is_active_while_product_remains_fail_closed() -> None:
+def test_current_research_and_product_mutations_are_active() -> None:
     client = TestClient(create_app(_Reader()))  # type: ignore[arg-type]
 
     response = client.get("/api/v2/runtime-status")
@@ -18,13 +18,10 @@ def test_current_research_runtime_is_active_while_product_remains_fail_closed() 
     payload = response.json()
     assert payload["mode"] == "active"
     assert payload["research_editing_allowed"] is True
-    assert payload["product_operations_allowed"] is False
+    assert payload["product_operations_allowed"] is True
     assert payload["maintenance_read_only"] is False
-    assert payload["reason_codes"] == ["v0.24_product_runtime_unavailable"]
-    assert payload["quality"] == {
-        "state": "warning",
-        "codes": ["v0.24_product_runtime_unavailable"],
-    }
+    assert payload["reason_codes"] == []
+    assert payload["quality"] == {"state": "ok", "codes": []}
     assert payload["context"]["read_only"] is False
 
 

@@ -1,12 +1,12 @@
 {
-  "schema_version": "v0.24.research_methods.v2",
+  "schema_version": "v0.24.research_methods.v8",
   "contract_kind": "research_methods",
   "contract_version": "0.24.0",
   "decision_schedules": [
     {
       "schedule_key": "weekly",
       "frequency": "weekly",
-      "observation_grid": "xnys_completed_session_daily",
+      "observation_grid": "market_environment_completed_session_daily",
       "decision_rule": "last_completed_session_of_iso_week",
       "decision_cutoff": "after_completed_session",
       "execution_rule": "next_common_session_open_adj"
@@ -14,28 +14,98 @@
     {
       "schedule_key": "monthly",
       "frequency": "monthly",
-      "observation_grid": "xnys_completed_session_daily",
+      "observation_grid": "market_environment_completed_session_daily",
       "decision_rule": "last_completed_session_of_calendar_month",
       "decision_cutoff": "after_completed_session",
       "execution_rule": "next_common_session_open_adj"
     }
   ],
+  "market_execution_environments": [
+    {
+      "environment_key": "us_sp500_stock_v1",
+      "market_key": "US",
+      "applicable_instrument_families": ["stock"],
+      "supported_currencies": ["USD"],
+      "supported_calendar_keys": ["XNYS"],
+      "calendar_dataset_role": "calendar",
+      "valuation_dataset_role": "valuation_market",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_subject_security_key": "v024:spy",
+      "benchmark_policy_key": "spy_total_return",
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "settlement_policy_key": "same_session_position_resale_allowed_v1",
+      "execution_constraint_policy_key": "asset_state_bidirectional_v1",
+      "cost_profile_keys": ["standard_10bps_per_side", "stress_20bps_per_side"],
+      "runtime_status": "active",
+      "implementation_key": "style_rotation.experiment.market.us_sp500_stock_v1"
+    },
+    {
+      "environment_key": "us_etf_v1",
+      "market_key": "US",
+      "applicable_instrument_families": ["etf"],
+      "supported_currencies": ["USD"],
+      "supported_calendar_keys": ["XNYS"],
+      "calendar_dataset_role": "calendar",
+      "valuation_dataset_role": "valuation_market",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_subject_security_key": "v024:spy",
+      "benchmark_policy_key": "spy_total_return",
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "settlement_policy_key": "same_session_position_resale_allowed_v1",
+      "execution_constraint_policy_key": "asset_state_bidirectional_v1",
+      "cost_profile_keys": ["standard_10bps_per_side", "stress_20bps_per_side"],
+      "runtime_status": "active",
+      "implementation_key": "style_rotation.experiment.market.us_etf_v1"
+    },
+    {
+      "environment_key": "cn_domestic_equity_etf_v1",
+      "market_key": "CN",
+      "applicable_instrument_families": ["etf"],
+      "supported_currencies": ["CNY"],
+      "supported_calendar_keys": ["XSHE", "XSHG"],
+      "calendar_dataset_role": "calendar",
+      "valuation_dataset_role": "valuation_market",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_subject_security_key": "cn:xshg:510300",
+      "benchmark_policy_key": "csi300_total_return_510300",
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "settlement_policy_key": "cn_etf_security_t_plus_one_v1",
+      "execution_constraint_policy_key": "cn_etf_daily_suspension_and_directional_price_limit_v1",
+      "cost_profile_keys": ["standard_10bps_per_side", "stress_20bps_per_side"],
+      "runtime_status": "active",
+      "implementation_key": "style_rotation.experiment.market.cn_domestic_equity_etf_v1"
+    }
+  ],
   "experiment_window_policy": {
-    "policy_key": "backend_resolved_research_window_v1",
+    "policy_key": "backend_resolved_research_window_v2",
+    "readiness_owner": "experiment_runtime_after_exact_asset_factor_model_and_strategy_selection",
+    "asset_fact_inputs": [
+      "asset_pool_revision_id",
+      "membership_revision_id",
+      "research_asset_state_intervals",
+      "listing_validity",
+      "market_data_coverage_and_continuity",
+      "tradability_and_valuation_state",
+      "lifecycle_evidence"
+    ],
+    "asset_layer_forbidden_inputs": [
+      "fixed_factor_warmup",
+      "fixed_model_readiness",
+      "fixed_strategy_breadth",
+      "fixed_requested_start"
+    ],
+    "configuration_readiness_rule": "derive_from_exact_selected_assets_factors_models_strategies_benchmark_and_defense_inputs",
     "request_mode": "backend_generated_opaque_choice",
     "free_form_start_date": "forbidden",
-    "default_choice_key": "full_cycle_2007",
-    "start_choices": [
-      {
-        "choice_key": "full_cycle_2007",
-        "label": "2007 full-cycle research baseline",
-        "requested_start": "2007-01-03",
-        "status": "temporary_current_data_baseline",
-        "quality_floor_key": "reconstructed_2007_research_v1"
-      }
-    ],
-    "choice_generation": "completed_sessions_at_or_after_baseline_filtered_by_exact_run_readiness",
+    "asset_selection_modes": ["all_pool", "subset"],
+    "default_choice_rule": "earliest_complete",
+    "choice_generation": "earliest_complete_then_first_complete_session_of_each_later_calendar_year",
     "readiness_rule": "all_selected_factor_signal_target_model_schedule_benchmark_and_execution_inputs_ready",
+    "dataset_coverage_rule": "factor_roles_cover_input_history_result_roles_cover_requested_window",
+    "result_comparison_start_rule": "requested_start_cash_strategy_and_benchmark_normalized_to_one",
     "invalid_or_stale_choice": "reject_without_silent_date_shift",
     "requested_end_rule": "latest_common_completed_session_or_earlier_backend_choice",
     "resolver_outputs": [
@@ -51,7 +121,7 @@
       "result_end_session"
     ],
     "quality_floor": {
-      "quality_floor_key": "reconstructed_2007_research_v1",
+      "quality_floor_key": "configuration_complete_research_v2",
       "usage_profile": "research_backtest",
       "required_asset_gate_status": "passed",
       "maximum_blocker_count": 0,
@@ -62,7 +132,16 @@
       "fixed_member_count": false,
       "warning_policy": "permit_only_with_bias_and_source_disclosure",
       "result_grade_without_proven_pit": "research_grade_reconstructed",
-      "pit_claim_policy": "never_infer_from_coverage_or_member_count"
+      "pit_claim_policy": "never_infer_from_coverage_or_member_count",
+      "historical_membership_population_floor_ratio": "0.580000000000000000",
+      "minimum_factor_coverage_ratio": "0.900000000000000000",
+      "dynamic_pool_algorithm_key": "dynamic_time_local_pool_v1",
+      "strict_subset_algorithm_key": "strict_fixed_subset_v1",
+      "dynamic_pool_quality_rule": "factor_coverage_through_model_readiness_and_each_decision_member_coverage_from_start",
+      "all_pool_semantics": "time_local_quality_admitted_membership_with_dynamic_entry_and_exit",
+      "subset_semantics": "fixed_security_whitelist_intersected_with_time_local_membership",
+      "subset_start_rule": "every_selected_security_complete_through_factor_and_model_warmup",
+      "subset_post_start_rule": "fixed_whitelist_intersect_time_local_membership_without_unselected_replacement"
     }
   },
   "signal_policy": {
@@ -95,7 +174,7 @@
   "fold_policies": [
     {
       "fold_policy_key": "daily_expanding_126_21_21_v1",
-      "observation_grid": "xnys_completed_session_daily",
+      "observation_grid": "market_environment_completed_session_daily",
       "group_axis": "completed_session",
       "fold_mode": "expanding_walk_forward",
       "minimum_train_groups": 126,
@@ -194,6 +273,7 @@
     "compiled_cell_request_rule": "compile_time_cell_request_id_is_not_an_experiment_run_id",
     "strategy_target_identity_fields": [
       "contract_release_sha256",
+      "market_execution_environment_key",
       "asset_pool_revision_id",
       "source_score_dataset_id",
       "strategy_definition_and_preset",
@@ -226,7 +306,7 @@
       "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 5,
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "entry_rule": "next_common_session_open_adj_after_decision_close",
         "exit_rule": "open_adj_after_exact_complete_session_intervals",
         "label_transform": "average_rank_centered_minus_one_to_one"
@@ -245,7 +325,7 @@
       "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 10,
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "entry_rule": "next_common_session_open_adj_after_decision_close",
         "exit_rule": "open_adj_after_exact_complete_session_intervals",
         "label_transform": "average_rank_centered_minus_one_to_one"
@@ -264,7 +344,7 @@
       "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
       "semantics": {
         "horizon_sessions": 21,
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "entry_rule": "next_common_session_open_adj_after_decision_close",
         "exit_rule": "open_adj_after_exact_complete_session_intervals",
         "label_transform": "average_rank_centered_minus_one_to_one"
@@ -312,7 +392,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter",
         "adapter_version": "numpy_lstsq_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -335,7 +415,7 @@
         "adapter_version": "numpy_closed_form_standardized_v2",
         "preprocessing_key": "standard_score_train_fold_v1",
         "standardization_ddof": 0,
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -356,7 +436,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
         "adapter_version": "numpy_closed_form_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -379,7 +459,7 @@
         "adapter_version": "numpy_closed_form_standardized_v2",
         "preprocessing_key": "standard_score_train_fold_v1",
         "standardization_ddof": 0,
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -392,6 +472,27 @@
       }
     },
     {
+      "model_key": "ridge_cross_sectional_regression",
+      "preset_key": "expanding_daily_ridge_alpha10_v1",
+      "name": "Expanding daily Ridge alpha 10",
+      "description": "Deterministic expanding walk-forward Ridge with alpha 10 for the SP500 MOM12_7 candidate under the native v0.24 runtime.",
+      "version_number": 1,
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
+        "adapter_version": "numpy_closed_form_v1",
+        "observation_grid": "market_environment_completed_session_daily",
+        "fold_mode": "expanding_walk_forward",
+        "random_split": false,
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "minimum_train_groups": 126,
+        "validation_groups": 21,
+        "prediction_groups": 21,
+        "embargo_groups": 0,
+        "hyperparameters": {"alpha": "10"},
+        "seed": 0
+      }
+    },
+    {
       "model_key": "random_forest_cross_sectional_regression",
       "preset_key": "expanding_daily_rf_balanced_v1",
       "name": "Expanding daily Random Forest balanced",
@@ -400,7 +501,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
         "adapter_version": "sklearn_random_forest_regressor_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -427,7 +528,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
         "adapter_version": "sklearn_random_forest_regressor_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -454,7 +555,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
         "adapter_version": "lightgbm_regressor_cpu_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -485,7 +586,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
         "adapter_version": "lightgbm_regressor_cpu_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -508,6 +609,68 @@
       }
     },
     {
+      "model_key": "lightgbm_cross_sectional_regression",
+      "preset_key": "expanding_daily_lightgbm_shallow_50_v1",
+      "name": "Expanding daily shallow LightGBM 50 trees",
+      "description": "Deterministic shallow LightGBM with 50 trees for compact SP500 factor clusters under the native v0.24 runtime.",
+      "version_number": 1,
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "observation_grid": "market_environment_completed_session_daily",
+        "fold_mode": "expanding_walk_forward",
+        "random_split": false,
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "minimum_train_groups": 126,
+        "validation_groups": 21,
+        "prediction_groups": 21,
+        "embargo_groups": 0,
+        "hyperparameters": {
+          "n_estimators": 50,
+          "learning_rate": "0.05",
+          "num_leaves": 4,
+          "max_depth": 2,
+          "min_child_samples": 100,
+          "subsample": "1.0",
+          "colsample_bytree": "1.0",
+          "reg_alpha": "0",
+          "reg_lambda": "1"
+        },
+        "seed": 20260827
+      }
+    },
+    {
+      "model_key": "lightgbm_cross_sectional_regression",
+      "preset_key": "expanding_daily_lightgbm_shallow_100_v1",
+      "name": "Expanding daily shallow LightGBM 100 trees",
+      "description": "Deterministic shallow LightGBM with 100 trees for compact SP500 factor clusters under the native v0.24 runtime.",
+      "version_number": 1,
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "observation_grid": "market_environment_completed_session_daily",
+        "fold_mode": "expanding_walk_forward",
+        "random_split": false,
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "minimum_train_groups": 126,
+        "validation_groups": 21,
+        "prediction_groups": 21,
+        "embargo_groups": 0,
+        "hyperparameters": {
+          "n_estimators": 100,
+          "learning_rate": "0.05",
+          "num_leaves": 4,
+          "max_depth": 2,
+          "min_child_samples": 100,
+          "subsample": "1.0",
+          "colsample_bytree": "1.0",
+          "reg_alpha": "0",
+          "reg_lambda": "1"
+        },
+        "seed": 20260827
+      }
+    },
+    {
       "model_key": "xgboost_cross_sectional_regression",
       "preset_key": "expanding_daily_xgb_balanced_v1",
       "name": "Expanding daily XGBoost balanced",
@@ -516,7 +679,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
         "adapter_version": "xgboost_regressor_cpu_hist_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -547,7 +710,7 @@
       "semantics": {
         "adapter_key": "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
         "adapter_version": "xgboost_regressor_cpu_hist_v1",
-        "observation_grid": "xnys_completed_session_daily",
+        "observation_grid": "market_environment_completed_session_daily",
         "fold_mode": "expanding_walk_forward",
         "random_split": false,
         "fold_policy_key": "daily_expanding_126_21_21_v1",
@@ -679,7 +842,7 @@
       "tie_policy": {"mode": "average_rank"},
       "parameter_preset_keys": [],
       "target_keys": ["forward_rank_h5", "forward_rank_h10", "forward_rank_h21"],
-      "training_preset_keys": ["expanding_daily_ridge_alpha1_v1", "expanding_daily_ridge_alpha1_standardized_v2"]
+      "training_preset_keys": ["expanding_daily_ridge_alpha1_v1", "expanding_daily_ridge_alpha1_standardized_v2", "expanding_daily_ridge_alpha10_v1"]
     },
     {
       "family_key": "random_forest_cross_sectional_regression",
@@ -723,7 +886,7 @@
       "tie_policy": {"mode": "average_rank"},
       "parameter_preset_keys": [],
       "target_keys": ["forward_rank_h5", "forward_rank_h10", "forward_rank_h21"],
-      "training_preset_keys": ["expanding_daily_lightgbm_balanced_v1", "expanding_daily_lightgbm_feature_subsample_v1"]
+      "training_preset_keys": ["expanding_daily_lightgbm_balanced_v1", "expanding_daily_lightgbm_feature_subsample_v1", "expanding_daily_lightgbm_shallow_50_v1", "expanding_daily_lightgbm_shallow_100_v1"]
     },
     {
       "family_key": "xgboost_cross_sectional_regression",
@@ -753,29 +916,31 @@
       "family_key": "cross_section_rank_top_k",
       "variant_key": "cross_section_rank_top_k_etf",
       "name": "Cross-section rank Top-K",
+      "applicable_instrument_families": ["etf"],
       "selection_semantics": {"ranking": "descending_higher_is_better", "selection": "top_k", "tie_break": "security_sid"},
       "research_hypothesis": "A directionally stable cross-sectional score can select the strongest eligible securities at each decision.",
       "parameters": {"allowed_k": [1, 2, 3], "selection_buffer": ["none"], "sector_cap": ["none"]},
       "version_number": 1,
-      "implementation_key": "style_rotation.strategy.cross_section_topk.build_unit_risk_topk_target",
+      "implementation_key": "style_rotation.strategy.runtime.StrategyRuntime",
       "input_dataset_field_ref": {"dataset_key": "model_score_daily", "field_name": "score"},
       "output_dataset_field_ref": {"dataset_key": "strategy_target", "field_name": "target_weight"},
       "decision_schedule_keys": ["weekly", "monthly"],
-      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets", "missing_decision": "fail"}
+      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets", "missing_decision": "fail", "formal_population": {"minimum_eligible_count": 2, "minimum_eligible_multiple_of_target_k": 2, "maximum_target_fraction_of_rankable": 0.5}}
     },
     {
       "family_key": "cross_section_rank_top_k",
       "variant_key": "cross_section_rank_top_k_large_cap",
       "name": "Cross-section rank Top-K",
+      "applicable_instrument_families": ["stock"],
       "selection_semantics": {"ranking": "descending_higher_is_better", "selection": "top_k", "tie_break": "security_sid"},
       "research_hypothesis": "A directionally stable cross-sectional score can select the strongest eligible securities at each decision.",
-      "parameters": {"allowed_k": [10, 20], "required_instrument_type": "common_stock_or_adr", "selection_buffer": ["half_k"], "sector_cap": ["none"]},
+      "parameters": {"allowed_k": [10, 20], "selection_buffer": ["half_k"], "sector_cap": ["none"]},
       "version_number": 1,
-      "implementation_key": "style_rotation.strategy.cross_section_topk.build_unit_risk_topk_target",
+      "implementation_key": "style_rotation.strategy.runtime.StrategyRuntime",
       "input_dataset_field_ref": {"dataset_key": "model_score_daily", "field_name": "score"},
       "output_dataset_field_ref": {"dataset_key": "strategy_target", "field_name": "target_weight"},
       "decision_schedule_keys": ["weekly", "monthly"],
-      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets_with_boundary_tie_sharing", "missing_decision": "fail", "selection_buffer": "half_k"}
+      "execution_policy": {"long_only": true, "weighting": "equal_selected_assets_with_boundary_tie_sharing", "missing_decision": "fail", "selection_buffer": "half_k", "formal_population": {"minimum_eligible_count": 100, "minimum_eligible_multiple_of_target_k": 1, "maximum_target_fraction_of_rankable": 1.0}}
     }
   ],
   "strategy_presets": [
@@ -814,14 +979,17 @@
     "corporate_action_rule": "already_in_adjusted_coordinate_never_apply_twice",
     "self_financing": true,
     "missing_or_unpriced_holding": "carry_last_legal_close_only_with_frozen_or_lifecycle_evidence_else_fail",
-    "frozen_holding_rule": "preserve_position_and_slot_until_next_normal_strategy_rebalance",
-    "untradeable_new_selection_rule": "walk_frozen_decision_ranking_then_leave_unfilled_slots_in_cash",
+    "frozen_holding_rule": "preserve_position_and_retry_each_completed_market_session_until_filled_or_superseded",
+    "untradeable_new_selection_rule": "preserve_original_target_leave_unfilled_notional_in_cash_and_retry_without_rank_substitution",
+    "pending_target_expiry_rule": "next_strategy_target_supersedes_every_unfilled_order_from_the_prior_target",
+    "daily_bar_fill_rule": "all_or_nothing_at_open_adj_when_direction_is_tradable_else_zero_fill",
+    "blocked_order_capital_rule": "blocked_positions_have_priority_leave_unavailable_buy_budget_in_cash_never_add_leverage",
     "defense_constraint_rule": "preserve_frozen_exposure_and_move_tradable_sleeve_as_close_as_possible",
     "lifecycle_settlement_rule": "apply_complete_evidence_on_actual_settlement_session_else_fail",
     "strategy_target_consumption_rule": "consume_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection",
     "selection_buffer_state_rule": "resolve_half_k_retention_from_actual_pretrade_holdings_not_prior_target_intent",
     "boundary_tie_execution_rule": "preserve_declared_fractional_slot_shares_at_selection_boundary",
-    "result_path_initialization": "emit_decision_close_baseline_row_at_wealth_one_before_first_execution",
+    "result_path_initialization": "emit_requested_start_cash_baseline_at_wealth_one_before_first_execution",
     "first_execution_return_policy": "apply_initial_trade_cost_and_open_to_close_return_on_following_execution_session",
     "turnover_formula": "one_way_is_half_sum_absolute_weight_change",
     "cost_profiles": [
@@ -845,20 +1013,17 @@
     "primary_cost_profile_key": "standard_10bps_per_side",
     "required_sensitivity_profile_keys": ["stress_20bps_per_side"],
     "benchmark": {
-      "benchmark_key": "spy_total_return",
-      "security": {
-        "security_key": "spy",
-        "resolution_policy": "exactly_one_security_in_pinned_run_data_bindings"
-      },
+      "resolution_rule": "from_resolved_market_execution_environment",
       "price_field_ref": {"dataset_key": "market_daily_bar", "field_name": "close_adj"},
       "return_semantics": "system_total_return_close_adj",
       "holding_policy": "buy_and_hold",
       "primary_series_cost_policy": "frictionless",
-      "initialization": "normalize_to_one_at_result_path_start"
+      "initialization": "normalize_to_one_at_requested_start"
     },
     "reported_strategy_series": ["gross_nav", "net_nav"],
     "experiment_identity_fields": [
       "contract_release_sha256",
+      "market_execution_environment_key",
       "asset_pool_revision_id",
       "factor_dataset_ids",
       "signal_fingerprints",
@@ -882,7 +1047,7 @@
     "as_of_basis": "source_result_effective_end",
     "source_path_basis": "complete_strategy_and_benchmark_nav",
     "risk_free_basis": "reserve_balance_accrual_intervals",
-    "risk_free_interval_rule": "latest_dgs3mo_available_at_interval_start_with_act_365_simple_accrual",
+    "risk_free_interval_rule": "resolved_environment_cash_return_for_the_same_interval",
     "sharpe_excess_return_rule": "daily_net_nav_return_minus_same_interval_reserve_return",
     "input_dataset_field_refs": [
       {"dataset_key": "backtest_result", "field_name": "session_date"},
@@ -974,6 +1139,7 @@
         "accrual_policy": {
           "rate_field_ref": {"dataset_key": "reference_rate_observation", "field_name": "annual_rate_percent"},
           "availability_field_ref": {"dataset_key": "reference_rate_observation", "field_name": "available_date"},
+          "dataset_role": "treasury_3mo",
           "series_key": "dgs3mo_daily",
           "day_count": "act_365",
           "missing_input_policy": "fail"
@@ -990,7 +1156,9 @@
       "version_number": 1,
       "implementation_key": "style_rotation.strategy.defense.apply_relative_strength_defense",
       "allocation_policy": {"capital_conservation": true, "long_only": true, "rerank_on_policy_event": false},
-      "supported_membership_modes": ["fixed", "historical_membership"],
+      "applicable_market_keys": ["US"],
+      "applicable_instrument_families": ["stock"],
+      "required_universe_keys": ["sp500_current_production", "sp500_historical_free_research"],
       "timing_policy_ref": {"variant_key": "rsp_spy63_relative_strength_exposure", "version_number": 1},
       "defensive_allocation_policy_ref": {"variant_key": "usd_cash_reserve_dgs3mo_v1", "version_number": 1},
       "research_status": "exploratory"

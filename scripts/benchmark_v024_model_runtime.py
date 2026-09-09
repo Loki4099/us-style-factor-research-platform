@@ -23,8 +23,8 @@ import pandas as pd
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     ResolvedAssetPool,
 )
 from style_rotation.experiment.run_context import (
@@ -107,23 +107,21 @@ def _pool(
         )
         for role in roles
     )
-    eligibility = tuple(
-        AssetPoolEligibility(
+    asset_states = tuple(
+        AssetPoolAssetState(
             security_sid=security_sid,
             listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"model-benchmark-listing:{security_sid}"),
             security_key=f"benchmark-security-{ordinal:04d}",
             name=f"Benchmark Security {ordinal}",
-            asset_class="equity",
-            instrument_type=(
-                "ETF" if ordinal >= assets - etf_count else "common_stock"
-            ),
+            market_key="US",
+            instrument_family="etf" if ordinal >= assets - etf_count else "stock",
             venue_mic="XNYS",
             currency="USD",
             calendar_key="XNYS",
             effective_from=coverage_start,
             effective_to=None,
             observed_at=None,
-            eligible=True,
+            data_admitted=True,
             reason_codes=(),
         )
         for ordinal, security_sid in enumerate(securities)
@@ -134,7 +132,7 @@ def _pool(
         activation_channel="research_model_benchmark",
         head_generation=1,
         universe_definition_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-benchmark-universe"),
-        universe_key="model_benchmark",
+        universe_key="sp500_historical_free_research",
         membership_mode="reconstructed",
         membership_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-benchmark-membership"),
         data_binding_set_id=uuid.uuid5(uuid.NAMESPACE_URL, "model-benchmark-bindings"),
@@ -146,7 +144,7 @@ def _pool(
             {"fixture": "model-benchmark", "assets": assets, "etfs": etf_count}
         ),
         bindings=bindings,
-        eligibility=eligibility,
+        asset_states=asset_states,
     )
 
 
@@ -189,7 +187,7 @@ def _inputs(
     ordinal = np.arange(session_count, dtype=np.float64)
     source_as_of = datetime(2026, 9, 3, tzinfo=UTC)
     panels: list[pd.DataFrame] = []
-    for asset_ordinal, security_sid in enumerate(context.eligible_security_sids):
+    for asset_ordinal, security_sid in enumerate(context.available_security_sids):
         trend = 50.0 + asset_ordinal * 0.4 + ordinal * (0.02 + asset_ordinal * 0.00001)
         cycle = np.sin(ordinal / (8.0 + asset_ordinal % 17)) * (
             1.0 + asset_ordinal / max(asset_count, 1)
@@ -213,7 +211,9 @@ def _inputs(
             )
         )
     market = pd.concat(panels, ignore_index=True)
-    benchmark = market.loc[market["security_sid"] == str(context.eligible_security_sids[0])].copy()
+    benchmark = market.loc[
+        market["security_sid"] == str(context.available_security_sids[0])
+    ].copy()
     return ResolvedRunInputs(
         context=context,
         frames={

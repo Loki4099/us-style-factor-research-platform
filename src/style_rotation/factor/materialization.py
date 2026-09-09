@@ -236,7 +236,10 @@ class FactorMaterializationService:
                 universe_definition_id=context.universe_definition_id,
                 factor_definition_id=item.definition_id,
                 factor_definition_semantic_fingerprint=(
-                    factor_definition_semantic_fingerprint(registry, item)
+                    _factor_series_semantic_fingerprint(
+                        context,
+                        factor_definition_semantic_fingerprint(registry, item),
+                    )
                 ),
             )
             for item in definitions
@@ -940,6 +943,33 @@ def _factor_computation_chunks(
         sessions = selected[[int(item) in year_group for item in selected.year]]
         chunks.append((sessions[0].date(), sessions[-1].date()))
     return tuple(chunks)
+
+
+def _factor_series_semantic_fingerprint(
+    context: ResolvedRunContext,
+    definition_semantic_fingerprint: str,
+) -> str:
+    """Separate full-universe and fixed-subset Factor Series populations.
+
+    ``all_pool`` deliberately omits the current Security list: its population is
+    governed by the versioned Universe and Asset Pool revisions, so the stable
+    series can continue across membership changes.  A fixed subset is a distinct
+    calculation population and therefore carries its canonical Security IDs.
+    """
+
+    selected_security_sids = (
+        context.available_security_sids
+        if context.asset_selection_mode == "subset"
+        else ()
+    )
+    return sha256_hexdigest(
+        {
+            "schema": "migratory_bird.factor_series_population_semantics.v0.24.1",
+            "factor_definition_semantic_fingerprint": definition_semantic_fingerprint,
+            "asset_selection_mode": context.asset_selection_mode,
+            "selected_security_sids": selected_security_sids,
+        }
+    )
 
 
 def _combine_evaluation_stats(stats: list[EvaluationStats]) -> EvaluationStats:

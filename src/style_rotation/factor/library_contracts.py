@@ -155,9 +155,25 @@ class FactorInputBinding(StrictModel):
 
     input_key: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_.]*$")
     dataset_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    dataset_role: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     field_name: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    subject_security_key: str | None = Field(default=None, min_length=1)
+    dataset_subject_key: str | None = Field(default=None, min_length=1)
     subject_resolution: str = Field(min_length=1)
     availability_rule: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_subject_selector(self) -> Self:
+        selectors = sum(
+            value is not None
+            for value in (self.subject_security_key, self.dataset_subject_key)
+        )
+        if self.dataset_role == "valuation_market":
+            if selectors:
+                raise ValueError("Valuation Factor input cannot select one reference subject")
+        elif selectors != 1:
+            raise ValueError("Reference Factor input must select exactly one subject")
+        return self
 
 
 class ResearchInputContract(StrictModel):
@@ -298,7 +314,7 @@ class FeaturePack(StrictModel):
 
 
 class FactorRegistry(StrictModel):
-    schema_version: Literal["v0.24.factor_registry.v3"]
+    schema_version: Literal["v0.24.factor_registry.v4"]
     contract_kind: Literal["factors"]
     contract_version: Literal["0.24.0"]
     status: Literal["active"]

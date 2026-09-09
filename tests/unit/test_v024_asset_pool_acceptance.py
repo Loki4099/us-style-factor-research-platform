@@ -7,11 +7,11 @@ from datetime import UTC, date, datetime
 import pandas as pd
 import pytest
 
-from style_rotation.data.acceptance import validate_eligible_market_frame
+from style_rotation.data.acceptance import validate_population_market_frame
 from style_rotation.data.asset_pool import (
-    AssetPoolEligibility,
+    AssetPoolAssetState,
     ResolvedAssetPool,
-    _apply_eligibility,
+    _apply_asset_state,
 )
 
 
@@ -21,7 +21,7 @@ def test_eligible_market_acceptance_uses_quality_not_a_fixed_inventory_count() -
     pool = _pool(security_sid=security_sid, listing_sid=listing_sid)
     frame = _frame(security_sid=security_sid, listing_sid=listing_sid)
 
-    report = validate_eligible_market_frame(pool, frame)
+    report = validate_population_market_frame(pool, frame)
 
     assert report["security_count"] == 1
     assert report["canonical_total_return_coordinate"] is True
@@ -35,7 +35,7 @@ def test_eligible_market_acceptance_rejects_provider_adjusted_price_as_canonical
     frame["adj_close"] = frame["close_adj"]
 
     with pytest.raises(ValueError, match="provider adjusted price leaked"):
-        validate_eligible_market_frame(pool, frame)
+        validate_population_market_frame(pool, frame)
 
 
 def test_eligible_market_acceptance_rejects_an_unclassified_loaded_security() -> None:
@@ -44,8 +44,8 @@ def test_eligible_market_acceptance_rejects_an_unclassified_loaded_security() ->
     pool = _pool(security_sid=security_sid, listing_sid=listing_sid)
     frame = _frame(security_sid=uuid.uuid4(), listing_sid=listing_sid)
 
-    with pytest.raises(ValueError, match="eligible Securities"):
-        validate_eligible_market_frame(pool, frame)
+    with pytest.raises(ValueError, match="available Securities"):
+        validate_population_market_frame(pool, frame)
 
 
 def test_eligible_market_acceptance_allows_only_machine_precision_geometry_drift() -> None:
@@ -55,15 +55,15 @@ def test_eligible_market_acceptance_allows_only_machine_precision_geometry_drift
     frame = _frame(security_sid=security_sid, listing_sid=listing_sid)
     frame.loc[0, "high_adj"] = frame.loc[0, "close_adj"] - 1e-14
 
-    assert validate_eligible_market_frame(pool, frame)["canonical_total_return_coordinate"]
+    assert validate_population_market_frame(pool, frame)["canonical_total_return_coordinate"]
 
     frame.loc[0, "high_adj"] = frame.loc[0, "close_adj"] - 1e-6
     with pytest.raises(ValueError, match="adjusted high"):
-        validate_eligible_market_frame(pool, frame)
+        validate_population_market_frame(pool, frame)
 
 
 @pytest.mark.parametrize("session_axis", ["column", "index"])
-def test_research_eligibility_applies_half_open_pit_intervals_per_security(
+def test_research_asset_state_applies_half_open_pit_intervals_per_security(
     session_axis: str,
 ) -> None:
     security_a = uuid.uuid4()
@@ -71,12 +71,12 @@ def test_research_eligibility_applies_half_open_pit_intervals_per_security(
     listing_a = uuid.uuid4()
     listing_b = uuid.uuid4()
     base = _pool(security_sid=security_a, listing_sid=listing_a)
-    interval = base.eligibility[0]
+    interval = base.asset_states[0]
     pool = replace(
         base,
         profile="research_backtest",
         membership_mode="point_in_time_interval",
-        eligibility=(
+        asset_states=(
             replace(
                 interval,
                 effective_from=date(2026, 1, 3),
@@ -97,7 +97,7 @@ def test_research_eligibility_applies_half_open_pit_intervals_per_security(
                 effective_from=date(2026, 1, 1),
                 effective_to=None,
                 observed_at=None,
-                eligible=False,
+                data_admitted=False,
             ),
         ),
     )
@@ -120,7 +120,7 @@ def test_research_eligibility_applies_half_open_pit_intervals_per_security(
     if session_axis == "index":
         frame = frame.set_index("session_date", append=True)
 
-    selected = _apply_eligibility(pool, frame)
+    selected = _apply_asset_state(pool, frame)
 
     assert selected["value"].tolist() == [3, 6]
 
@@ -142,21 +142,21 @@ def _pool(*, security_sid: uuid.UUID, listing_sid: uuid.UUID) -> ResolvedAssetPo
         coverage_end=date(2026, 9, 2),
         release_fingerprint="a" * 64,
         bindings=(),
-        eligibility=(
-            AssetPoolEligibility(
+        asset_states=(
+            AssetPoolAssetState(
                 security_sid=security_sid,
                 listing_sid=listing_sid,
                 security_key="fixture",
                 name="Fixture",
-                asset_class="equity",
-                instrument_type="common_stock",
+                market_key="US",
+                instrument_family="stock",
                 venue_mic="XNYS",
                 currency="USD",
                 calendar_key="XNYS",
                 effective_from=None,
                 effective_to=None,
                 observed_at=datetime(2026, 9, 3, tzinfo=UTC),
-                eligible=True,
+                data_admitted=True,
                 reason_codes=(),
             ),
         ),

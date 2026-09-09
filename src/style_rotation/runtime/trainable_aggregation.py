@@ -39,7 +39,7 @@ class FixedSessionTarget:
         return {
             "target_key": self.target_key,
             "version_number": self.version_number,
-            "observation_grid": "xnys_completed_session_daily",
+            "observation_grid": "market_environment_completed_session_daily",
             "entry_rule": "next_common_session_open_after_decision_close",
             "exit_rule": "open_after_exact_complete_session_intervals",
             "horizon_sessions": self.horizon_sessions,

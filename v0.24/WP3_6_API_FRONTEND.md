@@ -23,12 +23,15 @@
 - 浏览器只能提交高层选择和选择项之间的临时引用；不能提交 Asset Pool revision、Dataset revision、
   日期、模型成员身份、策略成员身份、运行 ID 或成本分支。
 - `POST /api/v2/current/experiment-window-choices` 从当前通过质量门的研究 Asset Pool、冻结 Registry
-  和实际交易日历生成唯一 opaque window choice。2007-01-03 仍是当前临时基线，但暖机起点、Factor
+  和实际交易日历生成唯一 opaque window choice。任何年份都不是固定边界；暖机起点、Factor
   ready、Model prediction、首末决策/执行日和结果终点全部由后端解析。
 - `POST /api/v2/current/experiment-compilations` 会重新解析当前 Asset Pool 和窗口；Pool head、选择或
   窗口发生变化时，旧 choice 直接以 stale conflict 拒绝，不静默平移日期。
 - 编译器校验 Factor 输入角色、Signal 变换、Model 输入/Target/训练预设、Strategy/Preset/Schedule、
   资产类型和 Defense formal eligibility；随后生成唯一成员身份和 `ExperimentPlan`。
+- `GET /api/v2/current/research-methods` 必须携带一个 `activation_channel`。API 从当前数据库发布解析
+  市场、资产类型、币种、日历、Universe 和唯一实验环境，只返回与该资产池相容的 Strategy、Preset
+  与 Defense。前端不再从资产池或策略名称猜测类型；编译器仍会独立复核并拒绝跨池证券与错配方法。
 - 10bps 主成本与 20bps 压力成本由后端自动展开。weekly/monthly 只在 Schedule 后分支，二者共享
   同一个 Factor、Signal 和日频 Model 请求；Ridge 不会因为选择两个频率而训练两次。
 - 编译完成后直接注册到 `ExperimentTaskControl`，API 只把 `compiled_experiment_id` 和精简摘要返回
@@ -75,9 +78,10 @@ WP3 已封板。WP4 固定为数据与因子流水线，不再向本运行框架
 - WP3.6 API 定向测试覆盖编译、提交、状态、取消、结果读取与释放；进行中任务读取结果返回明确
   conflict，完成结果的首尾净值点与抽样上限均有回归。
 - 当前 Python 单元测试：322 passed；PostgreSQL v0.24 数据库基线集成测试：1 passed。
-- 在当前 PostgreSQL v0.24 基线上实测解析
+- 在当时的 PostgreSQL v0.24 基线上实测解析
   `research_us_stock_sp500_historical + Ridge + weekly/monthly`：解析到 Asset Pool
-  `8184efa5-3deb-5461-8e5a-8c560ea65873`，合法窗口为 2007-01-03 至 2026-06-30，生成 1 个
+  `8184efa5-3deb-5461-8e5a-8c560ea65873`；该次验收显式选择 2007-01-03 至 2026-06-30（不是运行时
+  固定边界），生成 1 个
   Signal、1 个共享日频 Model、weekly/monthly 与 10/20 bps 共 4 个结果分支，并成功读取结果和
   release 会话任务。完整证据见 `reports/v0.24/wp3-research-runtime-acceptance.v0.24.json`。
 - 前端 TypeScript、ESLint、production build 通过；当前最小前端测试 2 files / 6 tests passed，覆盖

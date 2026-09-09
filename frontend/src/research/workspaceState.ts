@@ -4,8 +4,10 @@ export type ScheduleKey = "weekly" | "monthly";
 export type ResearchAssetType = "stock" | "etf";
 
 export interface ResearchWorkspaceState {
-  schemaVersion: 1;
+  schemaVersion: 2;
   activationChannel: string;
+  assetSelectionMode: "all_pool" | "subset";
+  selectedSecuritySids: string[];
   selectedFactorIds: string[];
   modelFamilyKey: string;
   targetKey: string | null;
@@ -23,10 +25,15 @@ export interface ResearchWorkspaceCatalog {
     assetType: ResearchAssetType;
   }>;
   availableFactorIds: string[];
+  availableSecuritySids: string[];
 }
 
 export type ResearchWorkspaceAction =
   | { type: "select_asset_pool"; activationChannel: string }
+  | { type: "select_asset_selection_mode"; mode: ResearchWorkspaceState["assetSelectionMode"] }
+  | { type: "toggle_asset"; securitySid: string }
+  | { type: "select_assets"; securitySids: string[] }
+  | { type: "clear_selected_assets" }
   | { type: "toggle_factor"; definitionId: string }
   | { type: "select_model"; familyKey: string }
   | { type: "select_target"; targetKey: string | null }
@@ -40,6 +47,7 @@ export interface ResearchWorkspaceChange {
   code:
     | "catalog_revalidation_pending"
     | "factors_removed_for_asset_pool"
+    | "assets_removed_for_asset_pool"
     | "model_cleared"
     | "target_cleared"
     | "training_preset_cleared"
@@ -55,6 +63,9 @@ export interface ResearchWorkspaceChange {
 export interface ResearchWorkspaceBlocker {
   code:
     | "asset_pool_is_unknown"
+    | "asset_subset_is_required"
+    | "asset_is_not_available"
+    | "asset_subset_is_smaller_than_strategy"
     | "factor_selection_is_required"
     | "factor_is_not_available"
     | "model_is_unknown"
@@ -74,8 +85,10 @@ export interface ResearchWorkspaceReconciliation {
 }
 
 export const DEFAULT_RESEARCH_WORKSPACE_STATE: ResearchWorkspaceState = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   activationChannel: "research_us_stock_sp500_historical",
+  assetSelectionMode: "all_pool",
+  selectedSecuritySids: [],
   selectedFactorIds: ["core.total_return.w20"],
   modelFamilyKey: "ridge_cross_sectional_regression",
   targetKey: "forward_rank_h21",
@@ -86,14 +99,12 @@ export const DEFAULT_RESEARCH_WORKSPACE_STATE: ResearchWorkspaceState = {
   defenseVariantKey: "none",
 };
 
-export function selectedAssetType(activationChannel: string): ResearchAssetType {
-  return activationChannel.includes("etf") ? "etf" : "stock";
-}
-
-export function strategyAssetType(variantKey: string): ResearchAssetType | null {
-  if (variantKey.endsWith("_etf")) return "etf";
-  if (variantKey.endsWith("_large_cap")) return "stock";
-  return null;
+export function assetTypeFromInstrumentFamilies(
+  instrumentFamilies: string[] | undefined,
+): ResearchAssetType | null {
+  if (!instrumentFamilies || instrumentFamilies.length !== 1) return null;
+  const [assetType] = instrumentFamilies;
+  return assetType === "stock" || assetType === "etf" ? assetType : null;
 }
 
 export function applyResearchWorkspaceAction(
@@ -102,7 +113,30 @@ export function applyResearchWorkspaceAction(
 ): ResearchWorkspaceState {
   switch (action.type) {
     case "select_asset_pool":
-      return { ...state, activationChannel: action.activationChannel };
+      return {
+        ...state,
+        activationChannel: action.activationChannel,
+        assetSelectionMode: "all_pool",
+        selectedSecuritySids: [],
+      };
+    case "select_asset_selection_mode":
+      return {
+        ...state,
+        assetSelectionMode: action.mode,
+        selectedSecuritySids: action.mode === "all_pool" ? [] : state.selectedSecuritySids,
+      };
+    case "toggle_asset":
+      return {
+        ...state,
+        selectedSecuritySids: (state.selectedSecuritySids.includes(action.securitySid)
+          ? state.selectedSecuritySids.filter((item) => item !== action.securitySid)
+          : [...state.selectedSecuritySids, action.securitySid]
+        ).sort(),
+      };
+    case "select_assets":
+      return { ...state, selectedSecuritySids: [...new Set(action.securitySids)].sort() };
+    case "clear_selected_assets":
+      return { ...state, selectedSecuritySids: [] };
     case "toggle_factor":
       return {
         ...state,
@@ -157,6 +191,13 @@ export function reconcileResearchWorkspace(
   };
 
   const availableFactors = new Set(catalog.availableFactorIds);
+  const availableAssets = new Set(catalog.availableSecuritySids);
+  const assets = next.selectedSecuritySids.filter((item) => availableAssets.has(item));
+  set("selectedSecuritySids", assets, {
+    code: "assets_removed_for_asset_pool",
+    field: "selectedSecuritySids",
+    count: next.selectedSecuritySids.length - assets.length,
+  });
   const factors = next.selectedFactorIds.filter((item) => availableFactors.has(item));
   set("selectedFactorIds", factors, {
     code: "factors_removed_for_asset_pool",
@@ -199,7 +240,11 @@ export function reconcileResearchWorkspace(
   const strategy = catalog.methods.strategies.find(
     (item) => item.variant_key === next.strategyVariantKey,
   );
-  if (!strategy || assetType === undefined || strategyAssetType(strategy.variant_key) !== assetType) {
+  if (
+    !strategy
+    || assetType === undefined
+    || !strategy.applicable_instrument_families.includes(assetType)
+  ) {
     set("strategyVariantKey", "", {
       code: "strategy_cleared_for_asset_pool",
       field: "strategyVariantKey",
@@ -255,6 +300,12 @@ export function validateResearchWorkspace(
     (item) => item.activationChannel === state.activationChannel,
   );
   if (!pool) blockers.push({ code: "asset_pool_is_unknown", field: "activationChannel" });
+  const availableAssets = new Set(catalog.availableSecuritySids);
+  if (state.assetSelectionMode === "subset" && !state.selectedSecuritySids.length) {
+    blockers.push({ code: "asset_subset_is_required", field: "selectedSecuritySids" });
+  } else if (state.selectedSecuritySids.some((item) => !availableAssets.has(item))) {
+    blockers.push({ code: "asset_is_not_available", field: "selectedSecuritySids" });
+  }
 
   const availableFactors = new Set(catalog.availableFactorIds);
   if (!state.selectedFactorIds.length) {
@@ -291,18 +342,31 @@ export function validateResearchWorkspace(
   const strategy = catalog.methods.strategies.find(
     (item) => item.variant_key === state.strategyVariantKey,
   );
-  if (!strategy || !pool || strategyAssetType(strategy.variant_key) !== pool.assetType) {
+  if (
+    !strategy
+    || !pool
+    || !strategy.applicable_instrument_families.includes(pool.assetType)
+  ) {
     blockers.push({
       code: "strategy_is_unknown_or_incompatible",
       field: "strategyVariantKey",
     });
   } else {
-    if (!catalog.methods.strategy_presets.some((item) => (
+    const preset = catalog.methods.strategy_presets.find((item) => (
       item.strategy_variant_key === strategy.variant_key
       && item.preset_key === state.strategyPresetKey
-    ))) blockers.push({
+    ));
+    if (!preset) blockers.push({
       code: "strategy_preset_is_required",
       field: "strategyPresetKey",
+    });
+    if (
+      preset
+      && state.assetSelectionMode === "subset"
+      && state.selectedSecuritySids.length < preset.target_k
+    ) blockers.push({
+      code: "asset_subset_is_smaller_than_strategy",
+      field: "selectedSecuritySids",
     });
     if (
       !state.schedules.length

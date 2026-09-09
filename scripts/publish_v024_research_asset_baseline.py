@@ -2,9 +2,10 @@
 
 The command consumes reviewed migration evidence, never legacy ``Adj Close``.
 It builds the append-stable system total-return coordinate, freezes an XNYS
-calendar, assesses both Dataset revisions, derives time-local eligibility from
-historical membership plus available warm-up, and atomically activates one
-``research_backtest`` head.
+calendar, assesses both Dataset revisions, derives objective time-local asset
+state from historical membership and usable observations, and atomically
+activates one ``research_backtest`` head. Configuration-specific warm-up and
+selection readiness belong to the experiment runtime.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from style_rotation.data.baseline import (
     FixedMembershipRow,
     QualifiedImportManifest,
     ResearchAssetBinding,
-    ResearchEligibilityRow,
+    ResearchAssetStateRow,
     RevisionInput,
     V024BaselineRepository,
 )
@@ -49,7 +50,7 @@ _HEAD = V024_METADATA.tables["data.asset_pool_head"]
 _RELEASE = V024_METADATA.tables["data.asset_pool_release"]
 _BINDING = V024_METADATA.tables["data.asset_pool_data_binding"]
 _GATE = V024_METADATA.tables["data.quality_gate_assessment"]
-_ELIGIBILITY = V024_METADATA.tables["data.research_eligibility_interval"]
+_ASSET_STATE = V024_METADATA.tables["data.research_asset_state_interval"]
 _MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _SECURITY = V024_METADATA.tables["catalog.security"]
 _LISTING = V024_METADATA.tables["catalog.listing"]
@@ -112,17 +113,13 @@ def main() -> int:
             f"{sorted(required_roles - observed_roles)}"
         )
     source_coverage_start = date.fromisoformat(export["source_summary"]["coverage_start"])
-    evaluation_start = arguments.evaluation_start or (
-        date(2007, 1, 3)
-        if arguments.research_profile == "sp500_historical"
-        else source_coverage_start
-    )
+    asset_state_start = arguments.asset_state_start or source_coverage_start
     research_end = min(
         arguments.research_end,
         date.fromisoformat(export["source_summary"]["action_coverage_end"]),
     )
-    if research_end < evaluation_start:
-        raise ValueError("Action evidence ends before the research evaluation window")
+    if research_end < asset_state_start:
+        raise ValueError("Action evidence ends before the research asset-state window")
     contract_document = json.loads(arguments.contract.read_text(encoding="utf-8"))
     DataContractsCatalog.model_validate(contract_document)
     contract_by_key = {item["key"]: item for item in contract_document["datasets"]}
@@ -341,7 +338,7 @@ def main() -> int:
         if arguments.research_profile == "sp500_historical":
             membership = _membership_context(engine, "sp500_historical_free_research")
             activation_channel = "research_us_stock_sp500_historical"
-            quality_policy_key = "reconstructed_2007_research_v1"
+            quality_policy_key = "historical_reconstruction_research_v0.24"
             result_grade = "research_grade_reconstructed"
             membership_disclosure = "evidence_backed_reconstruction"
         else:
@@ -355,17 +352,16 @@ def main() -> int:
                 qualified_import_hash=qualified.content_hash,
             )
             activation_channel = "research_us_etf_exact20"
-            quality_policy_key = "fixed_etf_research_v0.24"
-            result_grade = "research_grade_fixed_etf_universe"
-            membership_disclosure = "fixed_selection_time_local_listing_start"
-        eligibility, population_disclosure = _research_eligibility(
+            quality_policy_key = "reviewed_etf_universe_research_v0.24"
+            result_grade = "research_grade_reviewed_etf_universe"
+            membership_disclosure = "reviewed_universe_time_local_listing_start"
+        asset_states, population_disclosure = _research_asset_states(
             engine,
             canonical,
             generated_calendar.sessions,
             membership_revision_id=membership["membership_revision_id"],
-            evaluation_start=evaluation_start,
+            asset_state_start=asset_state_start,
             evaluation_end=research_end,
-            warmup_sessions=arguments.warmup_sessions,
         )
         benchmark = None
         bindings = [
@@ -407,14 +403,27 @@ def main() -> int:
             if active_benchmark is not None:
                 benchmark_binding, benchmark = active_benchmark
                 bindings.append(benchmark_binding)
+        supplemental_bindings, supplemental_disclosure = (
+            _active_supplemental_research_bindings(
+                engine,
+                activation_channel=activation_channel,
+            )
+        )
+        bound_roles = {item.dataset_role for item in bindings}
+        bindings.extend(
+            item
+            for item in supplemental_bindings
+            if item.dataset_role not in bound_roles
+        )
         disclosure = {
             "result_grade": result_grade,
             "provider_pit_claim": False,
             "historical_membership": membership_disclosure,
-            "eligibility_rule": (
-                "time_local_member_intersection_with_observed_market_bar_and_"
-                f"{arguments.warmup_sessions}_consecutive_session_warmup"
+            "asset_state_rule": (
+                "time_local_member_intersection_with_objectively_usable_market_data"
             ),
+            "configuration_readiness_owner": "experiment_runtime",
+            "fixed_warmup_sessions": None,
             "full_lifetime_history_required": False,
             "post_membership_or_post_listing_history_required": False,
             "population": population_disclosure,
@@ -424,13 +433,15 @@ def main() -> int:
         if benchmark is not None:
             disclosure["benchmark"] = benchmark
             disclosure["benchmark_binding_rule"] = "exact_spy_identity_and_passed_market_revision"
+        if "defense_inputs" in supplemental_disclosure:
+            disclosure["defense_inputs"] = supplemental_disclosure["defense_inputs"]
         publication = repository.publish_research_asset_pool(
             universe_definition_id=membership["universe_definition_id"],
             membership_revision_id=membership["membership_revision_id"],
             bindings=tuple(bindings),
-            eligibility=eligibility,
+            asset_states=asset_states,
             knowledge_cutoff_at=qualified.extracted_at,
-            coverage_start=min(item.effective_from for item in eligibility),
+            coverage_start=min(item.effective_from for item in asset_states),
             coverage_end=research_end,
             disclosure_document=disclosure,
             activation_channel=activation_channel,
@@ -463,8 +474,8 @@ def main() -> int:
             "research_profile": arguments.research_profile,
             "canonical_row_count": market_manifest.row_count,
             "canonical_listing_count": canonical.index.get_level_values("listing_sid").nunique(),
-            "eligibility_interval_count": publication.eligibility_count,
-            "coverage_start": min(item.effective_from for item in eligibility).isoformat(),
+            "asset_state_interval_count": publication.asset_state_count,
+            "coverage_start": min(item.effective_from for item in asset_states).isoformat(),
             "coverage_end": research_end.isoformat(),
             "population": population_disclosure,
             "reconciliation": reconciliation,
@@ -671,18 +682,17 @@ def _reconcile_provider_adjusted_close(
     }
 
 
-def _research_eligibility(
+def _research_asset_states(
     engine: Any,
     canonical: pd.DataFrame,
     sessions: tuple[Any, ...],
     *,
     membership_revision_id: uuid.UUID,
-    evaluation_start: date,
+    asset_state_start: date,
     evaluation_end: date,
-    warmup_sessions: int,
-) -> tuple[tuple[ResearchEligibilityRow, ...], dict[str, Any]]:
+) -> tuple[tuple[ResearchAssetStateRow, ...], dict[str, Any]]:
     calendar = pd.DatetimeIndex(item.session_date for item in sessions)
-    evaluation_mask = (calendar >= pd.Timestamp(evaluation_start)) & (
+    evaluation_mask = (calendar >= pd.Timestamp(asset_state_start)) & (
         calendar <= pd.Timestamp(evaluation_end)
     )
     evaluation_calendar = calendar[evaluation_mask]
@@ -696,20 +706,10 @@ def _research_eligibility(
         security_sid: str(group.iloc[0]["listing_sid"])
         for security_sid, group in market_groups.items()
     }
-    ready_by_security: dict[str, set[date]] = {}
+    usable_by_security: dict[str, set[date]] = {}
     for security_sid, group in market_groups.items():
         observed = set(pd.to_datetime(group["session_date"]).dt.date)
-        streak = 0
-        ready: set[date] = set()
-        for session in calendar:
-            session_date = session.date()
-            if session_date in observed:
-                streak += 1
-                if streak >= warmup_sessions:
-                    ready.add(session_date)
-            else:
-                streak = 0
-        ready_by_security[security_sid] = ready
+        usable_by_security[security_sid] = observed
     with engine.connect() as connection:
         membership_rows = connection.execute(
             text(
@@ -721,14 +721,15 @@ def _research_eligibility(
             {"membership_revision_id": membership_revision_id},
         ).mappings()
         membership = [dict(item) for item in membership_rows]
-    eligible: list[ResearchEligibilityRow] = []
+    asset_states: list[ResearchAssetStateRow] = []
     expected_count = np.zeros(len(evaluation_calendar), dtype=np.int64)
-    selectable_count = np.zeros(len(evaluation_calendar), dtype=np.int64)
+    usable_count = np.zeros(len(evaluation_calendar), dtype=np.int64)
     excluded_security: set[str] = set()
     partially_available_security: set[str] = set()
+    temporary_frozen_gap_session_count = 0
     for interval in membership:
         security_sid = str(interval["security_sid"])
-        start = max(interval["effective_from"], evaluation_start)
+        start = max(interval["effective_from"], asset_state_start)
         end_exclusive = min(
             interval["effective_to"] or evaluation_end + timedelta(days=1),
             evaluation_end + timedelta(days=1),
@@ -742,35 +743,71 @@ def _research_eligibility(
             continue
         for session_date in interval_dates:
             expected_count[evaluation_positions[session_date]] += 1
-        ready = ready_by_security.get(security_sid, set())
-        selectable_dates = [value for value in interval_dates if value in ready]
-        if not selectable_dates:
+        usable = usable_by_security.get(security_sid, set())
+        usable_dates = [value for value in interval_dates if value in usable]
+        if not usable_dates:
             excluded_security.add(security_sid)
             continue
-        if len(selectable_dates) != len(interval_dates):
+        if len(usable_dates) != len(interval_dates):
             partially_available_security.add(security_sid)
-        for session_date in selectable_dates:
-            selectable_count[evaluation_positions[session_date]] += 1
+        for session_date in usable_dates:
+            usable_count[evaluation_positions[session_date]] += 1
         listing_sid = uuid.UUID(listing_by_security[security_sid])
-        for first, last in _contiguous_session_runs(selectable_dates, evaluation_positions):
+        first_usable, last_usable = min(usable_dates), max(usable_dates)
+        semantic_rows: list[
+            tuple[date, tuple[bool, bool, str, tuple[str, ...]]]
+        ] = []
+        for session_date in interval_dates:
+            semantic: tuple[bool, bool, str, tuple[str, ...]]
+            if session_date in usable:
+                semantic = (
+                    True,
+                    True,
+                    "system_total_return_close_available",
+                    (),
+                )
+            elif first_usable < session_date < last_usable:
+                # A missing observation bracketed by legal prices is a temporary
+                # execution freeze.  It remains outside the rankable population,
+                # while an existing holding is valued at its last legal close.
+                semantic = (
+                    False,
+                    False,
+                    "frozen_last_legal_close",
+                    ("temporary_missing_market_bar",),
+                )
+                temporary_frozen_gap_session_count += 1
+            else:
+                # Before the first or after the last legal observation there is
+                # no evidence that permits carrying a position indefinitely.
+                continue
+            semantic_rows.append((session_date, semantic))
+        for first, last, semantic in _contiguous_semantic_session_runs(
+            semantic_rows,
+            evaluation_positions,
+        ):
             last_position = evaluation_positions[last]
             effective_to = (
                 evaluation_calendar[last_position + 1].date()
                 if last_position + 1 < len(evaluation_calendar)
                 else evaluation_end + timedelta(days=1)
             )
-            eligible.append(
-                ResearchEligibilityRow(
+            asset_states.append(
+                ResearchAssetStateRow(
                     security_sid=uuid.UUID(security_sid),
                     listing_sid=listing_sid,
                     effective_from=first,
                     effective_to=effective_to,
+                    has_usable_market_data=semantic[0],
+                    is_tradable=semantic[1],
+                    valuation_state=semantic[2],
+                    reason_codes=semantic[3],
                 )
             )
     ratios = np.divide(
-        selectable_count,
+        usable_count,
         expected_count,
-        out=np.zeros_like(selectable_count, dtype=float),
+        out=np.zeros_like(usable_count, dtype=float),
         where=expected_count > 0,
     )
     disclosure = {
@@ -779,8 +816,9 @@ def _research_eligibility(
         "canonical_listing_count": len(listing_by_security),
         "fully_excluded_security_count": len(excluded_security),
         "partially_available_security_count": len(partially_available_security),
+        "temporary_frozen_gap_session_count": temporary_frozen_gap_session_count,
         "excluded_security_sample": sorted(excluded_security)[:30],
-        "daily_selectable_member_coverage": {
+        "daily_usable_member_coverage": {
             "minimum": float(ratios.min()),
             "median": float(np.median(ratios)),
             "average": float(ratios.mean()),
@@ -788,23 +826,24 @@ def _research_eligibility(
         },
         "coverage_is_inventory_disclosure_not_a_pit_claim": True,
     }
-    return tuple(eligible), disclosure
+    return tuple(asset_states), disclosure
 
 
-def _contiguous_session_runs(
-    values: list[date],
+def _contiguous_semantic_session_runs(
+    values: list[tuple[date, tuple[bool, bool, str, tuple[str, ...]]]],
     positions: dict[date, int],
-) -> list[tuple[date, date]]:
+) -> list[tuple[date, date, tuple[bool, bool, str, tuple[str, ...]]]]:
     if not values:
         return []
-    runs: list[tuple[date, date]] = []
-    first = previous = values[0]
-    for value in values[1:]:
-        if positions[value] != positions[previous] + 1:
-            runs.append((first, previous))
-            first = value
-        previous = value
-    runs.append((first, previous))
+    runs: list[tuple[date, date, tuple[bool, bool, str, tuple[str, ...]]]] = []
+    first, previous, semantic = values[0][0], values[0][0], values[0][1]
+    for session_date, next_semantic in values[1:]:
+        contiguous = positions[session_date] == positions[previous] + 1
+        if not contiguous or next_semantic != semantic:
+            runs.append((first, previous, semantic))
+            first, semantic = session_date, next_semantic
+        previous = session_date
+    runs.append((first, previous, semantic))
     return runs
 
 
@@ -846,7 +885,7 @@ def _publish_etf_exact20_membership(
     identity_rows["security_sid"] = identity_rows["security_sid"].astype(str)
     symbols = sorted(identity_rows["provider_symbol"].astype(str).str.upper().unique())
     if len(symbols) != len(identity_rows):
-        raise ValueError("ETF fixed universe requires one unique provider symbol per Security")
+        raise ValueError("ETF source universe requires one unique provider symbol per Security")
     market = canonical.reset_index()
     first_session_by_security = {
         str(security_sid): pd.Timestamp(group["session_date"].min()).date()
@@ -873,7 +912,7 @@ def _publish_etf_exact20_membership(
     publication = repository.publish_fixed_membership(
         universe_key="us_etf_exact20_research",
         methodology_document={
-            "selection": "reviewed_fixed_strategy_universe",
+            "selection": "reviewed_source_universe",
             "members": symbols,
             "scope": _identity_scope(identity_rows),
             "time_local_entry": "first_supported_market_session_per_security",
@@ -991,10 +1030,10 @@ def _upgrade_stock_research_benchmark(
             .mappings()
             .one()
         )
-        eligibility_rows = tuple(
+        asset_state_rows = tuple(
             connection.execute(
-                select(_ELIGIBILITY).where(
-                    _ELIGIBILITY.c.asset_pool_revision_id == current["asset_pool_revision_id"]
+                select(_ASSET_STATE).where(
+                    _ASSET_STATE.c.asset_pool_revision_id == current["asset_pool_revision_id"]
                 )
             ).mappings()
         )
@@ -1009,15 +1048,19 @@ def _upgrade_stock_research_benchmark(
         for item in binding_rows
         if item["dataset_role"] != "benchmark_market"
     ) + (benchmark_binding,)
-    eligibility = tuple(
-        ResearchEligibilityRow(
+    asset_states = tuple(
+        ResearchAssetStateRow(
             security_sid=item["security_sid"],
             listing_sid=item["listing_sid"],
             effective_from=item["effective_from"],
             effective_to=item["effective_to"],
             reason_codes=tuple(item["reason_codes"]),
+            is_member=bool(item["is_member"]),
+            has_usable_market_data=bool(item["has_usable_market_data"]),
+            is_tradable=bool(item["is_tradable"]),
+            valuation_state=str(item["valuation_state"]),
         )
-        for item in eligibility_rows
+        for item in asset_state_rows
     )
     disclosure = dict(gate["disclosure_document"])
     disclosure["benchmark"] = benchmark
@@ -1027,7 +1070,7 @@ def _upgrade_stock_research_benchmark(
         universe_definition_id=current["universe_definition_id"],
         membership_revision_id=current["membership_revision_id"],
         bindings=bindings,
-        eligibility=eligibility,
+        asset_states=asset_states,
         knowledge_cutoff_at=max(current["knowledge_cutoff_at"], knowledge_cutoff_at),
         coverage_start=current["coverage_start"],
         coverage_end=current["coverage_end"],
@@ -1100,14 +1143,68 @@ def _active_etf_benchmark(
     )
 
 
+def _active_supplemental_research_bindings(
+    engine: Any,
+    *,
+    activation_channel: str,
+) -> tuple[tuple[ResearchAssetBinding, ...], dict[str, Any]]:
+    """Carry active downstream-approved roles across a base Asset-state refresh."""
+
+    base_roles = {"benchmark_market", "calendar", "valuation_market"}
+    with engine.connect() as connection:
+        release = (
+            connection.execute(
+                select(_RELEASE, _GATE.c.disclosure_document)
+                .select_from(_HEAD)
+                .join(
+                    _RELEASE,
+                    _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
+                )
+                .join(_GATE, _GATE.c.quality_gate_id == _RELEASE.c.quality_gate_id)
+                .where(
+                    _HEAD.c.usage_profile == "research_backtest",
+                    _HEAD.c.activation_channel == activation_channel,
+                    _GATE.c.admission_status == "passed",
+                    _GATE.c.blocker_count == 0,
+                )
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if release is None:
+            return (), {}
+        rows = tuple(
+            connection.execute(
+                select(_BINDING)
+                .where(_BINDING.c.data_binding_set_id == release["data_binding_set_id"])
+                .order_by(_BINDING.c.dataset_role)
+            ).mappings()
+        )
+    return (
+        tuple(
+            ResearchAssetBinding(
+                dataset_role=str(item["dataset_role"]),
+                data_category=str(item["data_category"]),
+                dataset_key=str(item["dataset_key"]),
+                dataset_revision_id=item["dataset_revision_id"],
+                quality_assessment_id=item["quality_assessment_id"],
+            )
+            for item in rows
+            if item["dataset_role"] not in base_roles
+        ),
+        dict(release["disclosure_document"] or {}),
+    )
+
+
 def _identity_scope(identities: pd.DataFrame) -> dict[str, Any]:
     return {
-        "market_region": "US",
+        "market_keys": sorted(identities["market_key"].astype(str).unique()),
         "venue_mics": sorted(identities["venue_mic"].astype(str).unique()),
         "currencies": sorted(identities["currency"].astype(str).unique()),
         "calendar_keys": sorted(identities["calendar_key"].astype(str).unique()),
-        "asset_classes": sorted(identities["asset_class"].astype(str).str.lower().unique()),
-        "instrument_types": sorted(identities["instrument_type"].astype(str).str.lower().unique()),
+        "instrument_families": sorted(
+            identities["instrument_family"].astype(str).unique()
+        ),
     }
 
 
@@ -1117,8 +1214,8 @@ def _membership_scope(engine: Any, membership_revision_id: uuid.UUID) -> dict[st
             connection.execute(
                 select(
                     _SECURITY.c.security_sid,
-                    _SECURITY.c.asset_class,
-                    _SECURITY.c.instrument_type,
+                    _SECURITY.c.instrument_family,
+                    _LISTING.c.market_key,
                     _LISTING.c.venue_mic,
                     _LISTING.c.currency,
                     _LISTING.c.calendar_key,
@@ -1134,7 +1231,9 @@ def _membership_scope(engine: Any, membership_revision_id: uuid.UUID) -> dict[st
     if not rows:
         raise LookupError("Cannot derive scope for an empty Membership revision")
     return {
-        "market_region": "US",
+        "market_keys": sorted(
+            {str(item["market_key"]) for item in rows if item["market_key"] is not None}
+        ),
         "venue_mics": sorted(
             {str(item["venue_mic"]) for item in rows if item["venue_mic"] is not None}
         ),
@@ -1144,8 +1243,9 @@ def _membership_scope(engine: Any, membership_revision_id: uuid.UUID) -> dict[st
         "calendar_keys": sorted(
             {str(item["calendar_key"]) for item in rows if item["calendar_key"] is not None}
         ),
-        "asset_classes": sorted({str(item["asset_class"]) for item in rows}),
-        "instrument_types": sorted({str(item["instrument_type"]) for item in rows}),
+        "instrument_families": sorted(
+            {str(item["instrument_family"]) for item in rows}
+        ),
         "membership_security_count": len({str(item["security_sid"]) for item in rows}),
         "unresolved_listing_security_count": len(
             {str(item["security_sid"]) for item in rows if item["venue_mic"] is None}
@@ -1340,9 +1440,8 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("data/v024/canonical-research"),
     )
-    parser.add_argument("--evaluation-start", type=date.fromisoformat)
+    parser.add_argument("--asset-state-start", type=date.fromisoformat)
     parser.add_argument("--research-end", type=date.fromisoformat, default=date.max)
-    parser.add_argument("--warmup-sessions", type=int, default=252)
     parser.add_argument("--reconciliation-tolerance-bps", type=float, default=5.0)
     return parser
 

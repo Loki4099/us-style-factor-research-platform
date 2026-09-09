@@ -17,9 +17,10 @@ class DailyRefreshAvailabilityPolicy(StrictModel):
     """
 
     schema_version: Literal["migratory_bird.daily_refresh_operations.v1"]
-    timezone: Literal["America/New_York"]
+    timezone: Literal["America/New_York", "Asia/Shanghai"]
     safe_delay_after_close_minutes: int = Field(ge=0)
     daily_market_overlap_sessions: int = Field(ge=1)
+    production_history_retention_sessions: int = Field(ge=2)
 
     @property
     def fingerprint(self) -> str:
@@ -63,10 +64,23 @@ class RefreshGenerationIdentity(StrictModel):
         return sha256_hexdigest(self.model_dump(mode="json"))
 
 
-def load_daily_refresh_policy() -> DailyRefreshAvailabilityPolicy:
+def load_daily_refresh_policy(
+    market_key: Literal["US", "CN"] = "US",
+) -> DailyRefreshAvailabilityPolicy:
+    if market_key == "CN":
+        return DailyRefreshAvailabilityPolicy(
+            schema_version="migratory_bird.daily_refresh_operations.v1",
+            timezone="Asia/Shanghai",
+            safe_delay_after_close_minutes=120,
+            daily_market_overlap_sessions=10,
+            production_history_retention_sessions=1262,
+        )
     return DailyRefreshAvailabilityPolicy(
         schema_version="migratory_bird.daily_refresh_operations.v1",
         timezone="America/New_York",
         safe_delay_after_close_minutes=150,
         daily_market_overlap_sessions=10,
+        # This is an Asset-layer retention/acquisition window.  It deliberately
+        # does not promise that any Product configuration is warmup-ready.
+        production_history_retention_sessions=1262,
     )

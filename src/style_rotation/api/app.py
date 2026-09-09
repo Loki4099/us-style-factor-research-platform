@@ -4,6 +4,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal, Protocol
 
@@ -38,11 +39,21 @@ from style_rotation.api.experiment_tasks import (
     experiment_task_response,
     experiment_task_summary_response,
 )
+from style_rotation.api.products import (
+    product_catalog_response,
+    product_detail_response,
+    product_lifecycle_response,
+    product_run_response,
+)
 from style_rotation.api.schemas import (
     ApiContext,
     ApiError,
+    AssetInformationSource,
     CapabilitiesResponse,
+    CurrentAssetInformationResponse,
     CurrentAssetPoolCatalogResponse,
+    CurrentAssetPoolSelectableAsset,
+    CurrentAssetPoolSelectableCatalogResponse,
     CurrentAssetPoolSummary,
     CurrentExperimentCompilationResponse,
     CurrentExperimentCompileRequest,
@@ -52,9 +63,19 @@ from style_rotation.api.schemas import (
     CurrentExperimentTaskSummaryResponse,
     CurrentExperimentWindowChoicesRequest,
     CurrentExperimentWindowChoicesResponse,
+    CurrentProductCatalogResponse,
+    CurrentProductDetailResponse,
+    CurrentProductLifecycleRequest,
+    CurrentProductLifecycleResponse,
+    CurrentProductMetadataUpdateRequest,
+    CurrentProductPromotionRequest,
+    CurrentProductPromotionResponse,
+    CurrentProductRetirementRequest,
+    CurrentProductRunResponse,
     CurrentResearchDefenseMethod,
     CurrentResearchMethodCatalogResponse,
     CurrentResearchMethods,
+    CurrentResearchMethodScope,
     CurrentResearchModelMethod,
     CurrentResearchStrategyMethod,
     CurrentResearchStrategyPreset,
@@ -65,11 +86,18 @@ from style_rotation.api.schemas import (
     SessionContextResponse,
 )
 from style_rotation.architecture import DOMAIN_BOUNDARIES
+from style_rotation.catalog.asset_information import AssetInformation, AssetInformationService
+from style_rotation.catalog.research_contract_types import StrategyParameterPresetSeed
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.config.current_release import validate_current_release_repository
 from style_rotation.config.settings import get_settings
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService
+from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
 from style_rotation.experiment.compilation import ExperimentCompilationError, ExperimentCompiler
+from style_rotation.experiment.market_environment import (
+    MarketExecutionEnvironmentError,
+    resolve_market_execution_environment,
+)
 from style_rotation.experiment.run_context import RunContextService
 from style_rotation.experiment.runtime import (
     ExperimentRuntime,
@@ -106,6 +134,20 @@ from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.persistence.database import database_status_from_engine
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.product.management import ProductManagementError, ProductManagementService
+from style_rotation.product.persistence import ProductDefinitionSeed
+from style_rotation.product.promotion import (
+    ProductPromotionBoundary,
+    ProductPromotionError,
+    ProductPromotionRequest,
+    ProductPromotionService,
+)
+from style_rotation.product.runtime import (
+    ProductRecommendationBoundary,
+    ProductRecommendationError,
+    ProductRecommendationScheduler,
+    ProductRecommendationService,
+)
 from style_rotation.runtime.current_state import ConfiguredCurrentRuntimeState, CurrentRuntimeState
 from style_rotation.signal.materialization import SignalMaterializationService
 from style_rotation.signal.views import (
@@ -131,6 +173,10 @@ class DatabaseRevisionReader(Protocol):
     def database_revision(self) -> str | None: ...
 
 
+class AssetInformationReader(Protocol):
+    def get(self, security_sid: uuid.UUID) -> AssetInformation: ...
+
+
 class _CurrentDatabaseReader:
     def __init__(self, engine: Engine, database_url: str) -> None:
         self._engine = engine
@@ -145,11 +191,36 @@ def _resolve_root(project_root: Path, configured: str) -> Path:
     return (candidate if candidate.is_absolute() else project_root / candidate).resolve()
 
 
+def _public_strategy_preset(
+    item: StrategyParameterPresetSeed,
+) -> CurrentResearchStrategyPreset:
+    target_k = item.parameters.get("target_k")
+    if isinstance(target_k, bool) or not isinstance(target_k, int) or target_k < 1:
+        raise ValueError("Research Strategy preset has an invalid target_k")
+    return CurrentResearchStrategyPreset(
+        strategy_variant_key=item.strategy_variant_key,
+        preset_key=item.preset_key,
+        name=item.name,
+        description=item.description,
+        target_k=target_k,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class _ProductionRuntime:
+    asset_pools: AssetPoolService
+    tasks: ExperimentTaskControl
+    compiler: ExperimentCompiler
+    run_contexts: RunContextService
+    factors: FactorMaterializationService
+    signals: SignalMaterializationService
+
+
 def _production_runtime(
     engine: Engine,
     *,
     project_root: Path,
-) -> tuple[AssetPoolService, ExperimentTaskControl, ExperimentCompiler]:
+) -> _ProductionRuntime:
     settings = get_settings()
     data_root = _resolve_root(project_root, settings.data_root)
     factor_root = _resolve_root(project_root, settings.factor_cache_directory)
@@ -158,18 +229,21 @@ def _production_runtime(
     signal_root.mkdir(parents=True, exist_ok=True)
 
     asset_pools = AssetPoolService(engine)
+    run_contexts = RunContextService.from_asset_pool_service(
+        asset_pools,
+        project_root=project_root,
+        data_root=data_root,
+        maximum_cached_input_bundles=settings.experiment_input_cache_maximum_bundles,
+    )
+    factors = FactorMaterializationService.from_engine(
+        engine,
+        factor_root=factor_root,
+    )
+    signals = SignalMaterializationService(cache_root=signal_root)
     runtime = ExperimentRuntime(
-        run_contexts=RunContextService.from_asset_pool_service(
-            asset_pools,
-            project_root=project_root,
-            data_root=data_root,
-            maximum_cached_input_bundles=settings.experiment_input_cache_maximum_bundles,
-        ),
-        factors=FactorMaterializationService.from_engine(
-            engine,
-            factor_root=factor_root,
-        ),
-        signals=SignalMaterializationService(cache_root=signal_root),
+        run_contexts=run_contexts,
+        factors=factors,
+        signals=signals,
     )
     tasks = ExperimentTaskControl(
         ExperimentTaskScheduler(
@@ -178,10 +252,13 @@ def _production_runtime(
             maximum_attempts=settings.experiment_maximum_attempts,
         )
     )
-    return (
-        asset_pools,
-        tasks,
-        ExperimentCompiler.from_engine(engine, tasks, data_root=data_root),
+    return _ProductionRuntime(
+        asset_pools=asset_pools,
+        tasks=tasks,
+        compiler=ExperimentCompiler.from_engine(engine, tasks, data_root=data_root),
+        run_contexts=run_contexts,
+        factors=factors,
+        signals=signals,
     )
 
 
@@ -192,8 +269,12 @@ def create_app(
     current_runtime_state: CurrentRuntimeState | None = None,
     actor_context: ActorContext | None = None,
     asset_pools: AssetPoolService | None = None,
+    asset_information: AssetInformationReader | None = None,
     experiment_tasks: ExperimentTaskControl | None = None,
     experiment_compiler: ExperimentCompiler | None = None,
+    product_promotions: ProductPromotionBoundary | None = None,
+    product_management: ProductManagementService | None = None,
+    product_recommendations: ProductRecommendationBoundary | None = None,
 ) -> FastAPI:
     """Build the only executable MigratoryBird v0.24 HTTP application."""
 
@@ -201,13 +282,46 @@ def create_app(
     production_bootstrap = reader is None
     application_engine: Engine | None = None
     settings = get_settings()
+    product_scheduler: ProductRecommendationScheduler | None = None
     if production_bootstrap:
         validate_current_release_repository(project_root)
         application_engine = create_postgres_engine(settings.database_url)
         reader = _CurrentDatabaseReader(application_engine, settings.database_url)
-        asset_pools, experiment_tasks, experiment_compiler = _production_runtime(
+        production = _production_runtime(
             application_engine,
             project_root=project_root,
+        )
+        asset_pools = production.asset_pools
+        asset_information = AssetInformationService(application_engine)
+        experiment_tasks = production.tasks
+        experiment_compiler = production.compiler
+        product_root = _resolve_root(project_root, settings.data_root) / "product-evidence"
+        product_promotions = ProductPromotionService(
+            application_engine,
+            product_root=product_root,
+        )
+        product_management = ProductManagementService(
+            application_engine,
+            product_root=product_root,
+        )
+        recommendation_service_instance = ProductRecommendationService(
+            application_engine,
+            compiler=production.compiler,
+            run_contexts=production.run_contexts,
+            factors=production.factors,
+            signals=production.signals,
+            product_root=product_root,
+            production_refresh=ProductionCurrentRefreshCommand(
+                project_root=project_root,
+                database_url=settings.database_url,
+                object_root=_resolve_root(project_root, settings.data_root) / "production-current",
+                timeout_seconds=settings.product_data_refresh_timeout_seconds,
+            ),
+        )
+        product_recommendations = recommendation_service_instance
+        product_scheduler = ProductRecommendationScheduler(
+            recommendation_service_instance,
+            poll_seconds=settings.product_scheduler_poll_seconds,
         )
         current_runtime_state = ConfiguredCurrentRuntimeState(
             mode="maintenance_read_only" if settings.maintenance_read_only else "active"
@@ -235,6 +349,13 @@ def create_app(
                 detail="current_runtime_maintenance_read_only",
             )
 
+    def require_product_mutation() -> None:
+        if not current_runtime_state.current().product_operations_allowed:
+            raise HTTPException(
+                status_code=423,
+                detail="current_runtime_maintenance_read_only",
+            )
+
     def task_control() -> ExperimentTaskControl:
         if experiment_tasks is None:
             raise HTTPException(
@@ -251,11 +372,39 @@ def create_app(
             )
         return experiment_compiler
 
+    def promotion_service() -> ProductPromotionBoundary:
+        if product_promotions is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "product_promotion_runtime_unavailable"},
+            )
+        return product_promotions
+
+    def management_service() -> ProductManagementService:
+        if product_management is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "product_management_runtime_unavailable"},
+            )
+        return product_management
+
+    def recommendation_service() -> ProductRecommendationBoundary:
+        if product_recommendations is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "product_recommendation_runtime_unavailable"},
+            )
+        return product_recommendations
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if product_scheduler is not None:
+            product_scheduler.start()
         try:
             yield
         finally:
+            if product_scheduler is not None:
+                product_scheduler.close()
             if experiment_tasks is not None:
                 experiment_tasks.close()
             if application_engine is not None:
@@ -265,9 +414,8 @@ def create_app(
         title="MigratoryBird v0.24 Research API",
         version=__version__,
         description=(
-            "The sole v0.24 Asset Pool, Factor, Research Method and ephemeral "
-            "Experiment interface. Product operations are unavailable in v0.24 "
-            "and remain fail-closed."
+            "The sole v0.24 Asset Pool, Factor, Research Method, ephemeral "
+            "Experiment and Product promotion interface."
         ),
         docs_url="/api/v2/docs",
         redoc_url=None,
@@ -285,8 +433,12 @@ def create_app(
         },
     )
     app.state.asset_pools = asset_pools
+    app.state.asset_information = asset_information
     app.state.experiment_tasks = experiment_tasks
     app.state.experiment_compiler = experiment_compiler
+    app.state.product_promotions = product_promotions
+    app.state.product_management = product_management
+    app.state.product_recommendations = product_recommendations
 
     @app.middleware("http")
     async def correlate_request(
@@ -370,9 +522,50 @@ def create_app(
                 if stale
                 else domain_error_code(error, fallback="experiment_draft_invalid")
             ),
-            message_key=(
-                "experiment_window_choice_stale" if stale else "experiment_draft_invalid"
-            ),
+            message_key=("experiment_window_choice_stale" if stale else "experiment_draft_invalid"),
+        )
+
+    @app.exception_handler(ProductPromotionError)
+    async def product_promotion_error(
+        request: Request, error: ProductPromotionError
+    ) -> JSONResponse:
+        conflict = str(error) in {
+            "product_promotion_definition_identity_conflict",
+            "product_promotion_definition_display_metadata_differs",
+            "product_promotion_existing_version_identity_differs",
+            "product_promotion_existing_database_evidence_differs",
+            "product_promotion_existing_evidence_identity_differs",
+            "product_promotion_existing_evidence_semantics_differ",
+        }
+        return error_response(
+            request,
+            status_code=409 if conflict else 422,
+            code=domain_error_code(error, fallback="product_promotion_invalid"),
+            message_key="conflict" if conflict else "invalid_request",
+        )
+
+    @app.exception_handler(ProductManagementError)
+    async def product_management_error(
+        request: Request, error: ProductManagementError
+    ) -> JSONResponse:
+        code = domain_error_code(error, fallback="product_management_invalid")
+        status = 404 if code in {"product_not_found", "product_version_not_found"} else 409
+        return error_response(
+            request,
+            status_code=status,
+            code=code,
+            message_key="not_found" if status == 404 else "conflict",
+        )
+
+    @app.exception_handler(ProductRecommendationError)
+    async def product_recommendation_error(
+        request: Request, error: ProductRecommendationError
+    ) -> JSONResponse:
+        return error_response(
+            request,
+            status_code=409,
+            code=domain_error_code(error, fallback="product_recommendation_conflict"),
+            message_key="conflict",
         )
 
     @app.exception_handler(ValueError)
@@ -433,7 +626,16 @@ def create_app(
 
     @app.get("/api/v2/capabilities", response_model=CapabilitiesResponse, tags=["system"])
     def capabilities() -> CapabilitiesResponse:
-        available = {"catalog", "data", "factor", "signal", "model", "strategy", "experiment"}
+        available = {
+            "catalog",
+            "data",
+            "factor",
+            "signal",
+            "model",
+            "strategy",
+            "experiment",
+            "product",
+        }
         return CapabilitiesResponse(
             context=context(),
             quality=QualitySummary(state="ok"),
@@ -442,9 +644,7 @@ def create_app(
                     key=item.key,
                     purpose=item.purpose,
                     upstream=list(item.upstream),
-                    delivery_milestone=(
-                        "not_scheduled" if item.key == "product" else item.delivery_milestone
-                    ),
+                    delivery_milestone=item.delivery_milestone,
                     availability="available" if item.key in available else "planned",
                 )
                 for item in DOMAIN_BOUNDARIES
@@ -454,11 +654,15 @@ def create_app(
                 "runtime_status",
                 "session",
                 "asset_pools",
+                "asset_information",
                 "factor_library",
                 "research_methods",
                 "experiment_compilation",
                 "experiment_tasks",
                 "experiment_results",
+                "product_promotions",
+                "product_management",
+                "product_recommendations",
             ],
             interface_states=list(INTERFACE_STATES),
             languages=["zh-CN", "en"],
@@ -485,9 +689,107 @@ def create_app(
                 codes=[] if items else ["asset_pool.empty"],
             ),
             items=[
-                CurrentAssetPoolSummary.model_validate(item, from_attributes=True)
-                for item in items
+                CurrentAssetPoolSummary.model_validate(item, from_attributes=True) for item in items
             ],
+        )
+
+    @app.get(
+        "/api/v2/current/asset-pools/{activation_channel}/assets",
+        response_model=CurrentAssetPoolSelectableCatalogResponse,
+        tags=["asset-pool-current"],
+    )
+    def current_asset_pool_assets(
+        activation_channel: str,
+        profile: Annotated[AssetPoolProfile, Query()] = "research_backtest",
+    ) -> CurrentAssetPoolSelectableCatalogResponse:
+        if asset_pools is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "asset_pool_catalog_unavailable"},
+            )
+        catalog = asset_pools.list_selectable_assets(
+            profile=profile,
+            activation_channel=activation_channel,
+        )
+        return CurrentAssetPoolSelectableCatalogResponse(
+            context=context(),
+            quality=QualitySummary(state="ok"),
+            asset_pool_revision_id=catalog.asset_pool_revision_id,
+            activation_channel=catalog.activation_channel,
+            release_fingerprint=catalog.release_fingerprint,
+            items=[
+                CurrentAssetPoolSelectableAsset.model_validate(item, from_attributes=True)
+                for item in catalog.items
+            ],
+        )
+
+    @app.get(
+        "/api/v2/current/asset-pools/{activation_channel}/assets/"
+        "{security_sid}/information",
+        response_model=CurrentAssetInformationResponse,
+        tags=["asset-information-current"],
+    )
+    def current_asset_information(
+        activation_channel: str,
+        security_sid: uuid.UUID,
+        profile: Annotated[AssetPoolProfile, Query()] = "research_backtest",
+    ) -> CurrentAssetInformationResponse:
+        if asset_pools is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "asset_pool_catalog_unavailable"},
+            )
+        if asset_information is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "asset_information_unavailable"},
+            )
+        catalog = asset_pools.list_selectable_assets(
+            profile=profile,
+            activation_channel=activation_channel,
+        )
+        selected = next(
+            (item for item in catalog.items if item.security_sid == security_sid),
+            None,
+        )
+        if selected is None:
+            raise HTTPException(
+                status_code=404,
+                detail={"code": "asset_information_not_in_pool"},
+            )
+        information = asset_information.get(security_sid)
+        identity_only = information.information_quality == "identity_only"
+        return CurrentAssetInformationResponse(
+            context=context(),
+            quality=QualitySummary(
+                state="partial" if identity_only else "ok",
+                codes=["asset_information.identity_only"] if identity_only else [],
+            ),
+            security_sid=selected.security_sid,
+            security_key=selected.security_key,
+            symbol=selected.symbol,
+            name=selected.name,
+            market_key=selected.market_key,
+            instrument_family=selected.instrument_family,
+            venue_mic=selected.venue_mic,
+            currency=selected.currency,
+            calendar_key=selected.calendar_key,
+            available_from=selected.available_from,
+            available_to=selected.available_to,
+            currently_available=selected.currently_available,
+            information_version=information.information_version,
+            information_quality=information.information_quality,
+            summary_zh=information.summary_zh,
+            summary_en=information.summary_en,
+            research_notes_zh=information.research_notes_zh,
+            research_notes_en=information.research_notes_en,
+            classification=information.classification_document,
+            sources=[
+                AssetInformationSource.model_validate(item)
+                for item in information.source_document
+            ],
+            information_fingerprint=information.information_fingerprint,
+            updated_at=information.updated_at,
         )
 
     @app.get(
@@ -495,11 +797,60 @@ def create_app(
         response_model=CurrentResearchMethodCatalogResponse,
         tags=["research-method-current"],
     )
-    def current_research_methods() -> CurrentResearchMethodCatalogResponse:
+    def current_research_methods(
+        activation_channel: Annotated[str, Query(min_length=1, max_length=200)],
+    ) -> CurrentResearchMethodCatalogResponse:
+        if asset_pools is None:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "asset_pool_catalog_unavailable"},
+            )
+        try:
+            pool = asset_pools.resolve(
+                profile="research_backtest",
+                activation_channel=activation_channel,
+            )
+            runtime_scope = pool.runtime_scope()
+            environment = resolve_market_execution_environment(runtime_scope)
+        except (LookupError, ValueError, MarketExecutionEnvironmentError) as error:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "research_method_scope_is_invalid",
+                    "reason": str(error),
+                },
+            ) from error
+        market_key = runtime_scope.market_keys[0]
+        instrument_family = runtime_scope.instrument_families[0]
+        currency = runtime_scope.currencies[0]
         methods = current_research_method_registry()
+        strategies = tuple(
+            item
+            for item in methods.strategies
+            if instrument_family in item.applicable_instrument_families
+        )
+        strategy_keys = {item.variant_key for item in strategies}
+        defenses = tuple(
+            item
+            for item in methods.defenses
+            if market_key in item.applicable_market_keys
+            and instrument_family in item.applicable_instrument_families
+            and pool.universe_key in item.required_universe_keys
+        )
         return CurrentResearchMethodCatalogResponse(
             context=context(),
             quality=QualitySummary(state="ok"),
+            scope=CurrentResearchMethodScope(
+                asset_pool_revision_id=pool.asset_pool_revision_id,
+                activation_channel=pool.activation_channel,
+                release_fingerprint=pool.release_fingerprint,
+                universe_key=pool.universe_key,
+                market_key=market_key,
+                instrument_family=instrument_family,
+                currency=currency,
+                calendar_keys=list(runtime_scope.calendar_keys),
+                market_execution_environment_key=environment.environment_key,
+            ),
             methods=CurrentResearchMethods(
                 models=[
                     CurrentResearchModelMethod.model_validate(item, from_attributes=True)
@@ -507,15 +858,16 @@ def create_app(
                 ],
                 strategies=[
                     CurrentResearchStrategyMethod.model_validate(item, from_attributes=True)
-                    for item in methods.strategies
+                    for item in strategies
                 ],
                 strategy_presets=[
-                    CurrentResearchStrategyPreset.model_validate(item, from_attributes=True)
+                    _public_strategy_preset(item)
                     for item in methods.strategy_presets
+                    if item.strategy_variant_key in strategy_keys
                 ],
                 defenses=[
                     CurrentResearchDefenseMethod.model_validate(item, from_attributes=True)
-                    for item in methods.defenses
+                    for item in defenses
                 ],
             ),
         )
@@ -749,6 +1101,173 @@ def create_app(
             context=context(),
             max_points=max_points,
         )
+
+    @app.post(
+        "/api/v2/current/experiment-tasks/{task_id}/promote-product",
+        response_model=CurrentProductPromotionResponse,
+        status_code=201,
+        tags=["product-current"],
+    )
+    def promote_current_experiment_to_product(
+        task_id: uuid.UUID,
+        request: CurrentProductPromotionRequest,
+    ) -> CurrentProductPromotionResponse:
+        actor_key = require_actor_role(actor_context, required_role="researcher")
+        require_product_mutation()
+        promoted = promotion_service().promote(
+            task_control().get(task_id, actor_key=actor_key),
+            ProductPromotionRequest(
+                definition=ProductDefinitionSeed(
+                    product_key=request.product_key,
+                    display_name=request.display_name,
+                    description=request.description,
+                ),
+                source_experiment_run_id=request.source_experiment_run_id,
+                user_confirmation=request.user_confirmation,
+            ),
+        )
+        warning_codes = list(promoted.warning_codes)
+        return CurrentProductPromotionResponse(
+            context=context(),
+            quality=QualitySummary(
+                state="warning" if warning_codes else "ok",
+                codes=warning_codes,
+            ),
+            product_definition_id=promoted.product_definition_id,
+            product_version_id=promoted.product_version_id,
+            product_research_evidence_id=(promoted.product_research_evidence_id),
+            product_key=promoted.product_key,
+            version_number=promoted.version_number,
+            product_version_fingerprint=promoted.product_version_fingerprint,
+            evidence_fingerprint=promoted.evidence_fingerprint,
+            warning_codes=warning_codes,
+            reused=promoted.reused,
+        )
+
+    @app.get(
+        "/api/v2/current/products",
+        response_model=CurrentProductCatalogResponse,
+        tags=["product-current"],
+    )
+    def current_products() -> CurrentProductCatalogResponse:
+        require_actor_role(actor_context, required_role="researcher")
+        return product_catalog_response(management_service().list(), context=context())
+
+    @app.get(
+        "/api/v2/current/products/{product_key}",
+        response_model=CurrentProductDetailResponse,
+        tags=["product-current"],
+    )
+    def current_product_detail(
+        product_key: str,
+        product_version_id: Annotated[uuid.UUID | None, Query()] = None,
+        max_points: Annotated[int, Query(ge=2, le=2000)] = 600,
+    ) -> CurrentProductDetailResponse:
+        require_actor_role(actor_context, required_role="researcher")
+        return product_detail_response(
+            management_service().get(
+                product_key,
+                product_version_id=product_version_id,
+                max_points=max_points,
+            ),
+            context=context(),
+        )
+
+    @app.patch(
+        "/api/v2/current/products/{product_key}",
+        response_model=CurrentProductDetailResponse,
+        tags=["product-current"],
+    )
+    def update_current_product(
+        product_key: str,
+        request: CurrentProductMetadataUpdateRequest,
+    ) -> CurrentProductDetailResponse:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        service = management_service()
+        service.update_metadata(
+            product_key,
+            ProductDefinitionSeed(
+                product_key=product_key,
+                display_name=request.display_name,
+                description=request.description,
+            ),
+        )
+        return product_detail_response(service.get(product_key), context=context())
+
+    @app.post(
+        "/api/v2/current/products/{product_key}/activate",
+        response_model=CurrentProductLifecycleResponse,
+        tags=["product-current"],
+    )
+    def activate_current_product(
+        product_key: str,
+        request: CurrentProductLifecycleRequest,
+    ) -> CurrentProductLifecycleResponse:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        service = management_service()
+        version_id = request.product_version_id
+        if version_id is None:
+            version_id = service.get(product_key).versions[0].product_version_id
+        return product_lifecycle_response(
+            service.activate(
+                product_key,
+                product_version_id=version_id,
+                expected_generation=request.expected_generation,
+            ),
+            context=context(),
+        )
+
+    @app.post(
+        "/api/v2/current/products/{product_key}/suspend",
+        response_model=CurrentProductLifecycleResponse,
+        tags=["product-current"],
+    )
+    def suspend_current_product(
+        product_key: str,
+        request: CurrentProductLifecycleRequest,
+    ) -> CurrentProductLifecycleResponse:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        service = management_service()
+        current = service.get(product_key).summary.active_product_version_id
+        if request.product_version_id is not None and request.product_version_id != current:
+            raise ProductManagementError("product_version_is_not_deployed")
+        return product_lifecycle_response(
+            service.suspend(
+                product_key,
+                expected_generation=request.expected_generation,
+            ),
+            context=context(),
+        )
+
+    @app.post(
+        "/api/v2/current/products/{product_key}/run",
+        response_model=CurrentProductRunResponse,
+        tags=["product-current"],
+    )
+    def run_current_product(product_key: str) -> CurrentProductRunResponse:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        return product_run_response(
+            recommendation_service().run_due(product_key),
+            context=context(),
+        )
+
+    @app.delete(
+        "/api/v2/current/products/{product_key}",
+        status_code=204,
+        tags=["product-current"],
+    )
+    def retire_current_product(
+        product_key: str,
+        request: CurrentProductRetirementRequest,
+    ) -> Response:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        management_service().retire(product_key, confirmation=request.confirmation)
+        return Response(status_code=204)
 
     @app.post(
         "/api/v2/current/experiment-tasks/{task_id}/cancel",

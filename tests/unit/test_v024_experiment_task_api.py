@@ -22,6 +22,10 @@ from style_rotation.experiment.runtime import (
     ExperimentProgressEvent,
     ExperimentTaskSnapshot,
 )
+from style_rotation.product.promotion import (
+    ProductPromotionRequest,
+    ProductPromotionResult,
+)
 from style_rotation.runtime.current_state import ConfiguredCurrentRuntimeState
 
 
@@ -220,11 +224,28 @@ class _Compiler:
     def __init__(self) -> None:
         self.choice = ExperimentWindowChoice(
             choice_id=sha256_hexdigest({"choice": "api"}),
-            policy_choice_key="full_cycle_2007",
-            label="2007 full-cycle research baseline",
+            policy_choice_key="year_2007",
+            label="2007 start",
             is_default=True,
             asset_pool_revision_id=uuid.uuid4(),
             asset_pool_release_fingerprint=sha256_hexdigest({"pool": "api"}),
+            asset_selection_mode="all_pool",
+            eligibility_algorithm_key="dynamic_time_local_pool_v1",
+            selected_security_count=500,
+            required_factor_history_sessions=20,
+            required_model_readiness_sessions=189,
+            minimum_strategy_population=10,
+            required_start_population=290,
+            active_start_population=500,
+            factor_ready_start_population=498,
+            expected_member_start_population=500,
+            minimum_member_coverage_ratio=0.58,
+            minimum_factor_coverage_ratio=0.9,
+            history_dataset_roles=("calendar", "valuation_market"),
+            result_dataset_roles=("benchmark_market", "calendar", "valuation_market"),
+            history_coverage_start=date(2006, 1, 3),
+            result_coverage_start=date(2006, 1, 3),
+            configuration_coverage_end=date(2026, 6, 30),
             window=ResolvedRunWindow(
                 requested_start=date(2007, 1, 3),
                 requested_end=date(2026, 6, 30),
@@ -264,6 +285,7 @@ class _Compiler:
             compiled_at=datetime.now(UTC),
             window_choice_id=window_choice_id,
             asset_pool_revision_id=self.choice.asset_pool_revision_id,
+            market_execution_environment_key="us_sp500_stock_v1",
             signal_count=1,
             model_count=1,
             branch_count=4,
@@ -271,10 +293,36 @@ class _Compiler:
         )
 
 
+class _Promotions:
+    def __init__(self) -> None:
+        self.snapshot: ExperimentTaskSnapshot | None = None
+        self.request: ProductPromotionRequest | None = None
+
+    def promote(
+        self,
+        snapshot: ExperimentTaskSnapshot,
+        request: ProductPromotionRequest,
+    ) -> ProductPromotionResult:
+        self.snapshot = snapshot
+        self.request = request
+        return ProductPromotionResult(
+            product_definition_id=uuid.uuid4(),
+            product_version_id=uuid.uuid4(),
+            product_research_evidence_id=uuid.uuid4(),
+            product_key="weekly_momentum",
+            version_number=1,
+            product_version_fingerprint="a" * 64,
+            evidence_fingerprint="b" * 64,
+            warning_codes=("historical_membership_retrospective",),
+            reused=False,
+        )
+
+
 def _draft_payload() -> dict[str, object]:
     return {
         "profile": "research_backtest",
         "activation_channel": "research_us_stock_sp500_historical",
+        "asset_selection": {"mode": "all_pool", "security_sids": []},
         "signals": [
             {
                 "selection_key": "momentum",
@@ -466,6 +514,69 @@ def test_completed_experiment_exposes_a_compact_session_owned_result() -> None:
     assert branch["windows"][0]["metrics"][1]["value"] is None
 
 
+def test_completed_experiment_can_be_explicitly_promoted_to_product() -> None:
+    tasks = _Tasks()
+    tasks.complete_with_result()
+    promotions = _Promotions()
+    source_run_id = tasks.snapshot.result.cells[0].experiment_run_id  # type: ignore[union-attr]
+    app = create_app(
+        _Reader(),  # type: ignore[arg-type]
+        current_runtime_state=ConfiguredCurrentRuntimeState(mode="active"),
+        experiment_tasks=tasks,  # type: ignore[arg-type]
+        product_promotions=promotions,
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/promote-product",
+            json={
+                "source_experiment_run_id": str(source_run_id),
+                "product_key": "weekly_momentum",
+                "display_name": "Weekly Momentum",
+                "description": "Promoted research evidence",
+                "user_confirmation": True,
+            },
+        )
+
+    assert response.status_code == 201
+    assert response.json()["quality"] == {
+        "state": "warning",
+        "codes": ["historical_membership_retrospective"],
+    }
+    assert response.json()["product_key"] == "weekly_momentum"
+    assert promotions.snapshot is tasks.snapshot
+    assert promotions.request is not None
+    assert promotions.request.definition.display_name == "Weekly Momentum"
+    assert promotions.request.source_experiment_run_id == source_run_id
+
+
+def test_product_promotion_requires_explicit_confirmation() -> None:
+    tasks = _Tasks()
+    tasks.complete_with_result()
+    promotions = _Promotions()
+    source_run_id = tasks.snapshot.result.cells[0].experiment_run_id  # type: ignore[union-attr]
+    app = create_app(
+        _Reader(),  # type: ignore[arg-type]
+        experiment_tasks=tasks,  # type: ignore[arg-type]
+        product_promotions=promotions,
+    )
+
+    with TestClient(app) as client:
+        response = client.post(
+            f"/api/v2/current/experiment-tasks/{tasks.snapshot.task_id}/promote-product",
+            json={
+                "source_experiment_run_id": str(source_run_id),
+                "product_key": "weekly_momentum",
+                "display_name": "Weekly Momentum",
+                "user_confirmation": False,
+            },
+        )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_request"
+    assert promotions.snapshot is None
+
+
 def test_running_experiment_result_is_not_readable() -> None:
     tasks = _Tasks()
     app = create_app(
@@ -586,11 +697,13 @@ def test_current_experiment_compiler_resolves_window_then_registers_server_plan(
         assert compile_response.status_code == 201
         compiled = compile_response.json()
         assert compiled["contract_version"] == "0.24.0"
+        assert compiled["market_execution_environment_key"] == "us_sp500_stock_v1"
         assert compiled["branch_count"] == 4
         assert compiled["schedule_keys"] == ["weekly", "monthly"]
         assert compiler.actor_key == "local"
         assert compiler.selection is not None
         assert compiler.selection.profile == "research_backtest"
+        assert compiler.selection.asset_selection.mode == "all_pool"
 
 
 def test_current_experiment_compiler_stays_fail_closed_without_service() -> None:
@@ -624,6 +737,27 @@ def test_current_experiment_draft_rejects_client_owned_pool_and_window_fields() 
     response = client.post(
         "/api/v2/current/experiment-window-choices",
         json={"draft": forged},
+    )
+
+    assert response.status_code == 422
+    assert compiler.selection is None
+
+
+def test_current_experiment_draft_requires_an_explicit_asset_selection() -> None:
+    compiler = _Compiler()
+    client = TestClient(
+        create_app(
+            _Reader(),  # type: ignore[arg-type]
+            current_runtime_state=ConfiguredCurrentRuntimeState(mode="active"),
+            experiment_compiler=compiler,  # type: ignore[arg-type]
+        )
+    )
+    draft = _draft_payload()
+    draft.pop("asset_selection")
+
+    response = client.post(
+        "/api/v2/current/experiment-window-choices",
+        json={"draft": draft},
     )
 
     assert response.status_code == 422

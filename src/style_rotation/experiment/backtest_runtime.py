@@ -18,7 +18,10 @@ from style_rotation.experiment.execution_constraints import (
     ExecutionConstraintIndex,
     ExecutionConstraintInvariantError,
     build_execution_constraint_index,
+    can_enter,
+    can_exit,
     has_frozen_evidence,
+    has_trade_restriction_evidence,
     is_tradable,
 )
 from style_rotation.experiment.run_context import (
@@ -26,7 +29,7 @@ from style_rotation.experiment.run_context import (
     ResolvedRunInputs,
 )
 from style_rotation.strategy.defense import RelativeStrengthDefenseResult
-from style_rotation.strategy.runtime import StrategyRuntimeResult
+from style_rotation.strategy.runtime import StrategyRuntimeResult, StrategyTargetDecision
 
 _EPOCH_DAY = date(1970, 1, 1)
 
@@ -117,6 +120,21 @@ class BacktestRuntime:
             and defense.defense_variant_key != strategy.request.defense_variant_key
         ):
             raise BacktestRuntimeError("backtest_defense_identity_differs_from_strategy")
+        methods = current_research_method_registry()
+        environment = methods.market_environment(
+            context.market_execution_environment_key
+        )
+        benchmark_role = environment.benchmark_dataset_role
+        reserve_policy = (
+            None
+            if defense is None
+            else methods.defense_allocation(defense.defense_variant_key).reserve_balance
+        )
+        if reserve_policy is not None and reserve_policy.currency not in context.currencies:
+            raise BacktestRuntimeError("backtest_reserve_currency_differs_from_environment")
+        reserve_role = (
+            None if reserve_policy is None else reserve_policy.accrual_policy.dataset_role
+        )
         cost_bps = _cost_basis_points(request.cost_profile_key)
         identity = {
             "schema": "migratory_bird.backtest_result.v0.24",
@@ -139,12 +157,12 @@ class BacktestRuntime:
             ),
             "decision_schedule_id": strategy.schedule.schedule_id,
             "resolved_window": context.window.identity_document(),
-            "benchmark_data_binding_id": context.binding("benchmark_market").dataset_revision_id,
+            "benchmark_data_binding_id": context.binding(benchmark_role).dataset_revision_id,
             "cost_profile_key": request.cost_profile_key,
             "reserve_rate_data_binding_id": (
                 None
-                if defense is None
-                else context.binding("treasury_3mo").dataset_revision_id
+                if reserve_role is None
+                else context.binding(reserve_role).dataset_revision_id
             ),
             "lifecycle_evidence_fingerprints": tuple(
                 item.evidence_fingerprint for item in context.lifecycle_events
@@ -176,7 +194,7 @@ class BacktestRuntime:
                     "valuation_market"
                 ).dataset_revision_id,
                 "benchmark_revision_id": context.binding(
-                    "benchmark_market"
+                    benchmark_role
                 ).dataset_revision_id,
                 "resolved_window": context.window.identity_document(),
             }
@@ -187,7 +205,7 @@ class BacktestRuntime:
         if market is None or benchmark is None:
             market = _market_panel(inputs._execution_market_view())
             benchmark = _benchmark_panel(
-                inputs._frame_view("benchmark_market"), context=context
+                inputs._frame_view(benchmark_role)
             )
             self._market_panels[panel_key] = market
             self._benchmark_panels[panel_key] = benchmark
@@ -228,9 +246,13 @@ class BacktestRuntime:
                 defense=defense,
                 reserve_rates=(
                     None
-                    if defense is None
-                    else _reserve_rates(inputs._frame_view("treasury_3mo"))
+                    if reserve_policy is None or reserve_role is None
+                    else _reserve_rates(
+                        inputs._frame_view(reserve_role),
+                        series_key=reserve_policy.accrual_policy.series_key,
+                    )
                 ),
+                settlement_currency=context.currencies[0],
             )
             simulation_seconds = perf_counter() - simulation_started
             self._gross_simulations[gross_key] = (
@@ -350,13 +372,13 @@ def _result_sessions(
         session
         for session, count in counts.items()
         if count == len(context.calendar_keys)
-        and strategy.decisions[0].decision_session
+        and context.window.requested_start
         <= session
         <= context.window.result_end_session
     )
     if (
         not common
-        or common[0] != strategy.decisions[0].decision_session
+        or common[0] != context.window.requested_start
         or common[-1] != context.window.result_end_session
     ):
         raise BacktestRuntimeError("backtest_result_window_is_not_covered_by_calendar")
@@ -419,23 +441,12 @@ def _market_panel(frame: pd.DataFrame) -> _MarketPriceIndex:
     return _MarketPriceIndex(by_security)
 
 
-def _benchmark_panel(
-    frame: pd.DataFrame, *, context: ResolvedRunContext
-) -> _SecurityPriceSeries:
+def _benchmark_panel(frame: pd.DataFrame) -> _SecurityPriceSeries:
     panel = _market_panel(frame)
-    candidates = {
-        str(item.security_sid)
-        for item in context.security_eligibility
-        if item.security_key.lower() in {"spy", "v024:spy"}
-    }
     available = set(panel.by_security)
-    matches = candidates & available
-    if len(matches) == 1:
-        selected = matches.pop()
-    elif len(available) == 1:
-        selected = next(iter(available))
-    else:
-        raise BacktestRuntimeError("backtest_spy_benchmark_cannot_be_resolved_exactly_once")
+    if len(available) != 1:
+        raise BacktestRuntimeError("backtest_benchmark_cannot_be_resolved_exactly_once")
+    selected = next(iter(available))
     return panel.by_security[selected]
 
 
@@ -450,6 +461,7 @@ def _simulate(
     experiment_run_id: uuid.UUID,
     defense: RelativeStrengthDefenseResult | None,
     reserve_rates: tuple[AvailableRate, ...] | None,
+    settlement_currency: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     context_index = _index_context(context)
     decision_by_execution = {item.execution_session: item for item in strategy.decisions}
@@ -469,6 +481,7 @@ def _simulate(
     trade_rows: list[dict[str, object]] = []
     rate = cost_bps / 10_000.0
     target_risk_weight = 1.0
+    pending_strategy_decision: StrategyTargetDecision | None = None
     if defense is not None:
         prior_defense = tuple(
             item for item in defense.decisions if item.execution_date <= sessions[0]
@@ -478,6 +491,7 @@ def _simulate(
     for session in sessions:
         prior_gross = gross_nav
         prior_net = net_nav
+        constraint_reasons: list[str] = []
         if previous_session is None:
             open_notionals: dict[str, float] = {}
             reserve_open = reserve_weight
@@ -486,11 +500,25 @@ def _simulate(
             for security_sid, weight in close_weights.items():
                 if weight <= 0:
                     continue
-                if _is_tradable(context, security_sid, session, index=context_index):
+                if _is_tradable(
+                    context, security_sid, session, index=context_index
+                ) and _has_market_price(market, security_sid, session):
                     open_notionals[security_sid] = (
                         weight
                         * _price(market, security_sid, session, "open_adj")
-                        / _price(market, security_sid, previous_session, "close_adj")
+                        / _price_on_or_before(
+                            market,
+                            security_sid,
+                            previous_session,
+                            "close_adj",
+                        )
+                    )
+                elif _is_removed_member_temporary_market_gap(
+                    context_index, market, security_sid, session
+                ):
+                    open_notionals[security_sid] = weight
+                    constraint_reasons.append(
+                        "removed_member_temporary_missing_market_bar"
                     )
                 else:
                     _require_frozen_evidence(
@@ -513,13 +541,17 @@ def _simulate(
             for security_sid, notional in open_notionals.items()
         }
         pretrade_reserve = reserve_open / overnight_factor
-        strategy_decision = decision_by_execution.get(session)
+        new_strategy_decision = decision_by_execution.get(session)
+        if new_strategy_decision is not None:
+            # A new strategy target is the sole expiry event for every unfilled
+            # order belonging to the previous target.
+            pending_strategy_decision = new_strategy_decision
+        strategy_decision = pending_strategy_decision
         defense_decision = defense_by_execution.get(session)
         if defense_decision is not None:
             target_risk_weight = float(defense_decision.target_risk_budget)
         buys = sells = gross_traded = one_way = 0.0
         shortfall_count = 0
-        constraint_reasons: list[str] = []
         event_decision_session: date | None = None
         if strategy_decision is not None:
             target, shortfall_count, reasons = _strategy_execution_target(
@@ -533,9 +565,12 @@ def _simulate(
             )
             constraint_reasons.extend(reasons)
             event_decision_session = strategy_decision.decision_session
+            if not any(reason.startswith("pending_") for reason in reasons):
+                pending_strategy_decision = None
         elif defense_decision is not None:
             target, reasons = _defense_execution_target(
                 context=context,
+                market=market,
                 session=session,
                 pretrade_weights=pretrade_weights,
                 target_risk_weight=target_risk_weight,
@@ -588,25 +623,37 @@ def _simulate(
         else:
             posttrade_weights = pretrade_weights
             posttrade_reserve = pretrade_reserve
-        close_notionals = {
-            security_sid: (
-                weight
-                if not _is_tradable(
+        close_notionals: dict[str, float] = {}
+        for security_sid, weight in posttrade_weights.items():
+            if weight <= 0:
+                continue
+            if _is_tradable(
+                context, security_sid, session, index=context_index
+            ) and _has_market_price(market, security_sid, session):
+                close_notionals[security_sid] = (
+                    weight
+                    * _price(market, security_sid, session, "close_adj")
+                    / _price(market, security_sid, session, "open_adj")
+                )
+            elif _is_removed_member_temporary_market_gap(
+                context_index, market, security_sid, session
+            ):
+                close_notionals[security_sid] = weight
+                constraint_reasons.append(
+                    "removed_member_temporary_missing_market_bar"
+                )
+            else:
+                _require_frozen_evidence(
                     context, security_sid, session, index=context_index
                 )
-                else weight
-                * _price(market, security_sid, session, "close_adj")
-                / _price(market, security_sid, session, "open_adj")
-            )
-            for security_sid, weight in posttrade_weights.items()
-            if weight > 0
-        }
+                close_notionals[security_sid] = weight
         close_notionals, posttrade_reserve, settled = _apply_lifecycle_settlements(
             context=context,
             market=market,
             session=session,
             close_notionals=close_notionals,
             reserve_notional=posttrade_reserve,
+            settlement_currency=settlement_currency,
             context_index=context_index,
         )
         if settled:
@@ -653,6 +700,9 @@ def _simulate(
                     not _is_tradable(
                         context, security_sid, session, index=context_index
                     )
+                    or _is_removed_member_temporary_market_gap(
+                        context_index, market, security_sid, session
+                    )
                     for security_sid in posttrade_weights
                 ),
                 "execution_shortfall_count": shortfall_count,
@@ -695,19 +745,34 @@ def _strategy_execution_target(
         security_sid: weight
         for security_sid, weight in pretrade_weights.items()
         if weight > 0
-        and not _is_tradable(context, security_sid, session, index=context_index)
+        and (
+            not _can_exit(context, security_sid, session, index=context_index)
+            or _is_removed_member_temporary_market_gap(
+                context_index or _index_context(context),
+                market,
+                security_sid,
+                session,
+            )
+        )
     }
     for security_sid in frozen:
-        _require_frozen_evidence(context, security_sid, session, index=context_index)
+        if _is_removed_member_temporary_market_gap(
+            context_index or _index_context(context),
+            market,
+            security_sid,
+            session,
+        ):
+            continue
+        _require_trade_restriction_evidence(
+            context,
+            security_sid,
+            session,
+            side="sell",
+            index=context_index,
+        )
     frozen_count = len(frozen)
     remaining_slots = max(0, decision.target_k - frozen_count)
     desired_tradable_risk = max(0.0, target_risk_weight - sum(frozen.values()))
-
-    def available(security_sid: str) -> bool:
-        tradable = _is_tradable(context, security_sid, session, index=context_index)
-        if not tradable:
-            _require_frozen_evidence(context, security_sid, session, index=context_index)
-        return tradable
 
     declared = {
         str(position.security_sid): position.slot_share
@@ -722,42 +787,90 @@ def _strategy_execution_target(
             rtol=0.0,
             atol=1e-12,
         )
-        and all(available(security_sid) for security_sid in declared)
     ):
-        # The ordinary path consumes the Strategy's declared fractional slots
-        # directly. Candidate priority is consulted only when an execution
-        # constraint makes the declared target impossible.
+        # Consume the Strategy target exactly. Execution availability may
+        # leave one of these orders pending, but never substitutes a lower rank.
         slot_shares = declared
-        skipped = shortfall = 0
+        shortfall = 0
     else:
-        slot_shares, skipped, shortfall = _candidate_execution_slot_shares(
+        slot_shares, _ignored, shortfall = _candidate_execution_slot_shares(
             decision,
             frozen_sids=set(frozen),
-            available=available,
+            available=lambda _security_sid: True,
         )
-    for security_sid in slot_shares:
-        try:
-            _price(market, security_sid, session, "open_adj")
-            _price(market, security_sid, session, "close_adj")
-        except BacktestRuntimeError:
-            # A selectable/tradable candidate with no execution price is an
-            # upstream data-quality defect, never a reason to skip silently.
-            raise
-    target = dict(frozen)
     slot_weight = desired_tradable_risk / remaining_slots if remaining_slots else 0.0
-    target.update(
-        {
-            security_sid: share * slot_weight
-            for security_sid, share in slot_shares.items()
-        }
+    desired = dict(frozen)
+    desired.update(
+        {security_sid: share * slot_weight for security_sid, share in slot_shares.items()}
     )
+    target: dict[str, float] = {}
     reasons: list[str] = []
     if frozen_count:
         reasons.append("frozen_holding_occupies_strategy_slot")
     if sum(frozen.values()) > target_risk_weight + 1e-12:
         reasons.append("frozen_exposure_exceeds_defense_target")
-    if skipped:
-        reasons.append("untradeable_new_candidate_skipped")
+    candidate_rank = {
+        str(candidate.security_sid): candidate.rank for candidate in decision.candidates
+    }
+    blocked_entries = 0
+    blocked_exits = sum(
+        (
+            security_sid not in declared
+            if declared
+            else candidate_rank.get(security_sid, decision.target_k + 1)
+            > decision.target_k
+        )
+        for security_sid in frozen
+    )
+    for security_sid in sorted(set(pretrade_weights) | set(desired)):
+        current_weight = pretrade_weights.get(security_sid, 0.0)
+        desired_weight = desired.get(security_sid, 0.0)
+        removed_member_market_gap = _is_removed_member_temporary_market_gap(
+            context_index or _index_context(context),
+            market,
+            security_sid,
+            session,
+        )
+        if desired_weight > current_weight + 1e-15 and (
+            not _can_enter(context, security_sid, session, index=context_index)
+            or removed_member_market_gap
+        ):
+            if not removed_member_market_gap:
+                _require_trade_restriction_evidence(
+                    context,
+                    security_sid,
+                    session,
+                    side="buy",
+                    index=context_index,
+                )
+            desired_weight = current_weight
+            blocked_entries += 1
+        elif desired_weight < current_weight - 1e-15 and (
+            not _can_exit(context, security_sid, session, index=context_index)
+            or removed_member_market_gap
+        ):
+            if not removed_member_market_gap:
+                _require_trade_restriction_evidence(
+                    context,
+                    security_sid,
+                    session,
+                    side="sell",
+                    index=context_index,
+                )
+            desired_weight = current_weight
+            blocked_exits += 1
+        if desired_weight > 1e-15:
+            target[security_sid] = desired_weight
+            if not np.isclose(desired_weight, current_weight, rtol=0.0, atol=1e-15):
+                # An executable target must have both execution and closing
+                # prices. A blocked target may legally have neither.
+                _price(market, security_sid, session, "open_adj")
+                _price(market, security_sid, session, "close_adj")
+    if blocked_entries:
+        reasons.append("pending_buy_order")
+    if blocked_exits:
+        reasons.append("pending_sell_order")
+    shortfall += blocked_entries
     if shortfall:
         reasons.append("candidate_exhaustion_left_cash")
     return target, shortfall, tuple(reasons)
@@ -766,6 +879,7 @@ def _strategy_execution_target(
 def _defense_execution_target(
     *,
     context: ResolvedRunContext,
+    market: _MarketPriceIndex,
     session: date,
     pretrade_weights: dict[str, float],
     target_risk_weight: float,
@@ -775,9 +889,24 @@ def _defense_execution_target(
         security_sid: weight
         for security_sid, weight in pretrade_weights.items()
         if weight > 0
-        and not _is_tradable(context, security_sid, session, index=context_index)
+        and (
+            not _is_tradable(context, security_sid, session, index=context_index)
+            or _is_removed_member_temporary_market_gap(
+                context_index or _index_context(context),
+                market,
+                security_sid,
+                session,
+            )
+        )
     }
     for security_sid in frozen:
+        if _is_removed_member_temporary_market_gap(
+            context_index or _index_context(context),
+            market,
+            security_sid,
+            session,
+        ):
+            continue
         _require_frozen_evidence(context, security_sid, session, index=context_index)
     tradable = {
         security_sid: weight
@@ -815,6 +944,34 @@ def _is_tradable(
         raise BacktestRuntimeError(f"backtest_{error}") from error
 
 
+def _can_enter(
+    context: ResolvedRunContext,
+    security_sid: str,
+    session: date,
+    *,
+    index: _BacktestContextIndex | None = None,
+) -> bool:
+    lookup = index or _index_context(context)
+    try:
+        return can_enter(lookup, security_sid, session)
+    except ExecutionConstraintInvariantError as error:
+        raise BacktestRuntimeError(f"backtest_{error}") from error
+
+
+def _can_exit(
+    context: ResolvedRunContext,
+    security_sid: str,
+    session: date,
+    *,
+    index: _BacktestContextIndex | None = None,
+) -> bool:
+    lookup = index or _index_context(context)
+    try:
+        return can_exit(lookup, security_sid, session)
+    except ExecutionConstraintInvariantError as error:
+        raise BacktestRuntimeError(f"backtest_{error}") from error
+
+
 def _require_frozen_evidence(
     context: ResolvedRunContext,
     security_sid: str,
@@ -830,6 +987,22 @@ def _require_frozen_evidence(
     )
 
 
+def _require_trade_restriction_evidence(
+    context: ResolvedRunContext,
+    security_sid: str,
+    session: date,
+    *,
+    side: str,
+    index: _BacktestContextIndex | None = None,
+) -> None:
+    lookup = index or _index_context(context)
+    if has_trade_restriction_evidence(lookup, security_sid, session):
+        return
+    raise BacktestRuntimeError(
+        f"backtest_{side}_restriction_lacks_evidence:{security_sid}:{session}"
+    )
+
+
 def _apply_lifecycle_settlements(
     *,
     context: ResolvedRunContext,
@@ -837,6 +1010,7 @@ def _apply_lifecycle_settlements(
     session: date,
     close_notionals: dict[str, float],
     reserve_notional: float,
+    settlement_currency: str,
     context_index: _BacktestContextIndex | None = None,
 ) -> tuple[dict[str, float], float, int]:
     """Apply complete per-share settlement terms at the actual settlement close.
@@ -889,7 +1063,7 @@ def _apply_lifecycle_settlements(
             if kind == "cash":
                 if (
                     leg.get("valuation_policy") != "fixed_cash"
-                    or leg.get("currency") != "USD"
+                    or leg.get("currency") != settlement_currency
                     or leg.get("target_security_id") is not None
                     or leg.get("quantity_per_source_share") is not None
                 ):
@@ -947,11 +1121,15 @@ def _positive_float(value: object, *, error_code: str) -> float:
     return result
 
 
-def _reserve_rates(frame: pd.DataFrame) -> tuple[AvailableRate, ...]:
+def _reserve_rates(
+    frame: pd.DataFrame,
+    *,
+    series_key: str,
+) -> tuple[AvailableRate, ...]:
     required = {"series_key", "observation_date", "available_date", "annual_rate_percent"}
     if not required.issubset(frame.columns):
         raise BacktestRuntimeError("backtest_reserve_rate_schema_is_incomplete")
-    local = frame.loc[frame["series_key"].astype(str).eq("dgs3mo_daily")].copy()
+    local = frame.loc[frame["series_key"].astype(str).eq(series_key)].copy()
     local = local.loc[pd.to_numeric(local["annual_rate_percent"], errors="coerce").notna()]
     if local.empty or local.duplicated(["observation_date"]).any():
         raise BacktestRuntimeError("backtest_reserve_rate_rows_are_empty_or_duplicated")
@@ -1005,6 +1183,84 @@ def _price(
             f"backtest_held_or_traded_security_is_unpriced:{security_sid}:{session}"
         )
     return float(values[index])
+
+
+def _price_on_or_before(
+    panel: _MarketPriceIndex,
+    security_sid: str,
+    session: date,
+    field: str,
+) -> float:
+    """Resolve a held position's last legal valuation through a frozen gap."""
+
+    series = panel.by_security.get(security_sid)
+    if series is None:
+        raise BacktestRuntimeError(
+            f"backtest_held_or_traded_security_is_unpriced:{security_sid}:{session}"
+        )
+    values = _price_values(series, field)
+    index = int(np.searchsorted(series.session_days, _session_day(session), side="right")) - 1
+    if index < 0:
+        raise BacktestRuntimeError(
+            f"backtest_held_or_traded_security_is_unpriced:{security_sid}:{session}"
+        )
+    return float(values[index])
+
+
+def _has_market_price(
+    panel: _MarketPriceIndex,
+    security_sid: str,
+    session: date,
+) -> bool:
+    series = panel.by_security.get(security_sid)
+    if series is None:
+        return False
+    session_day = _session_day(session)
+    index = int(np.searchsorted(series.session_days, session_day))
+    return index < len(series.session_days) and int(series.session_days[index]) == session_day
+
+
+def _is_removed_member_temporary_market_gap(
+    context_index: _BacktestContextIndex,
+    market: _MarketPriceIndex,
+    security_sid: str,
+    session: date,
+) -> bool:
+    """Recognize a temporary execution gap after membership eligibility ended.
+
+    Asset-state intervals intentionally end with selectable membership, while
+    the execution view retains later prices so an existing holding can exit.
+    Freeze such a holding only when prices exist on both sides of the missing
+    session. Current-member and terminal price loss remain fail-closed.
+    """
+
+    series = market.by_security.get(security_sid)
+    if series is None:
+        return False
+    session_day = _session_day(session)
+    position = int(np.searchsorted(series.session_days, session_day))
+    if (
+        position < len(series.session_days)
+        and int(series.session_days[position]) == session_day
+    ):
+        return False
+    if position <= 0 or position >= len(series.session_days):
+        return False
+    states = context_index.asset_states_by_security.get(security_sid, ())
+    active = tuple(
+        item
+        for item in states
+        if (item.effective_from is None or item.effective_from <= session)
+        and (item.effective_to is None or session < item.effective_to)
+    )
+    if active:
+        return False
+    return any(
+        item.is_member
+        and item.effective_to is not None
+        and item.effective_to <= session
+        for item in states
+    )
 
 
 def _price_by_date(panel: _SecurityPriceSeries, session: date, field: str) -> float:

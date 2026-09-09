@@ -264,7 +264,7 @@ do {
             $health.quality.state -eq "ok" -and
             $runtimeStatus.mode -eq "active" -and
             $runtimeStatus.research_editing_allowed -eq $true -and
-            $runtimeStatus.product_operations_allowed -eq $false -and
+            $runtimeStatus.product_operations_allowed -eq $true -and
             $servicesAlive
         ) { break }
     } catch { }

@@ -11,8 +11,8 @@ import pytest
 
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     AssetPoolProfile,
     AssetPoolValuationViews,
     ResolvedAssetPool,
@@ -38,7 +38,18 @@ class FakeAssetPoolBoundary:
         self.pool = pool
         self.repinned_pool = repinned_pool
         self.resolve_calls: list[tuple[AssetPoolProfile, str, uuid.UUID | None]] = []
-        self.load_calls: list[tuple[uuid.UUID, str, Path, bool]] = []
+        self.load_calls: list[
+            tuple[
+                uuid.UUID,
+                str,
+                Path,
+                bool,
+                date | None,
+                date | None,
+                str | None,
+                str | None,
+            ]
+        ] = []
 
     def resolve(
         self,
@@ -58,24 +69,38 @@ class FakeAssetPoolBoundary:
         *,
         role: str,
         data_root: Path,
-        enforce_eligibility: bool = True,
+        enforce_asset_state: bool = True,
         start: date | None = None,
         end: date | None = None,
         columns: tuple[str, ...] | None = None,
+        reference_security_key: str | None = None,
+        dataset_subject_key: str | None = None,
     ) -> pd.DataFrame:
-        del start, end, columns
-        self.load_calls.append((pool.asset_pool_revision_id, role, data_root, enforce_eligibility))
+        del columns
+        self.load_calls.append(
+            (
+                pool.asset_pool_revision_id,
+                role,
+                data_root,
+                enforce_asset_state,
+                start,
+                end,
+                reference_security_key,
+                dataset_subject_key,
+            )
+        )
         common = {
             "session_date": pd.to_datetime(
                 ["2006-12-28", "2006-12-29", "2007-01-03", "2007-01-05", "2007-01-08"]
             )
         }
         if role == "calendar":
-            return pd.DataFrame({**common, "calendar_key": ["XNYS"] * 5})
+            calendar_key = pool.asset_states[0].calendar_key
+            return pd.DataFrame({**common, "calendar_key": [calendar_key] * 5})
         return pd.DataFrame(
             {
                 **common,
-                "security_sid": [str(pool.eligibility[0].security_sid)] * 5,
+                "security_sid": [str(pool.asset_states[0].security_sid)] * 5,
                 "close_adj": [99.0, 100.0, 101.0, 102.0, 103.0],
             }
         )
@@ -94,9 +119,9 @@ class FakeAssetPoolBoundary:
             pool,
             role="valuation_market",
             data_root=data_root,
-            enforce_eligibility=False,
+            enforce_asset_state=False,
         )
-        return AssetPoolValuationViews(selection=frame, execution=frame)
+        return AssetPoolValuationViews(population=frame, execution=frame)
 
 
 def test_resolved_run_context_is_exact_deterministic_and_frequency_independent(
@@ -111,28 +136,86 @@ def test_resolved_run_context_is_exact_deterministic_and_frequency_independent(
     assert first.run_context_id == sha256_hexdigest(first.identity_document())
     assert first.release_key == "MigratoryBird-v0.24"
     assert first.contract_version == "0.24.0"
+    assert first.market_execution_environment_key == "us_sp500_stock_v1"
+    assert first.universe_key == boundary.pool.universe_key
     assert first.asset_pool_revision_id == boundary.pool.asset_pool_revision_id
     assert first.quality_gate_id == boundary.pool.quality_gate_id
     assert first.calendar_revision_id == boundary.pool.binding("calendar").dataset_revision_id
-    assert tuple(item.security_sid for item in first.security_eligibility) == (
-        boundary.pool.eligibility[0].security_sid,
+    assert tuple(item.security_sid for item in first.security_asset_states) == (
+        boundary.pool.asset_states[0].security_sid,
     )
     assert (
-        first.security_eligibility[0].effective_from
-        == boundary.pool.eligibility[0].effective_from
+        first.security_asset_states[0].effective_from
+        == boundary.pool.asset_states[0].effective_from
     )
     assert {item.dataset_role for item in first.dataset_bindings} == {
         "benchmark_market",
         "calendar",
         "valuation_market",
     }
+    assert first.history_dataset_roles == ("calendar", "valuation_market")
+    assert first.result_dataset_roles == (
+        "benchmark_market",
+        "calendar",
+        "valuation_market",
+    )
     assert first.factor_dataset_ids == tuple(sorted(_request().factor_dataset_ids, key=str))
     serialized = json.dumps(first.identity_document(), default=str, sort_keys=True)
     assert "frequency" not in serialized
     assert "schedule" not in serialized
     assert "evaluation_cohort" not in serialized
     assert "frequency" not in RunContextRequest.__dataclass_fields__
+    assert "market_execution_environment_key" not in RunContextRequest.__dataclass_fields__
     assert boundary.load_calls == []
+
+
+def test_run_context_selects_cn_environment_only_from_asset_runtime_identity(
+    tmp_path: Path,
+) -> None:
+    base = _pool()
+    cn_pool = replace(
+        base,
+        activation_channel="research_cn_domestic_equity_etf",
+        universe_key="cn_domestic_equity_etf_research",
+        asset_states=(
+            replace(
+                base.asset_states[0],
+                security_key="cn:xshg:510300",
+                market_key="CN",
+                instrument_family="etf",
+                venue_mic="XSHG",
+                currency="CNY",
+                calendar_key="XSHG",
+            ),
+        ),
+    )
+    boundary = FakeAssetPoolBoundary(cn_pool)
+    service = RunContextService(
+        boundary,
+        project_root=ROOT,
+        data_root=tmp_path,
+    )
+    context = service.resolve(
+        replace(
+            _request(),
+            activation_channel="research_cn_domestic_equity_etf",
+        )
+    )
+
+    assert context.market_execution_environment_key == "cn_domestic_equity_etf_v1"
+    assert context.market_keys == ("CN",)
+    assert context.instrument_families == ("etf",)
+    assert context.currencies == ("CNY",)
+    assert context.calendar_keys == ("XSHG",)
+
+    inputs = service.load_required_inputs(context)
+
+    assert inputs.context.market_execution_environment_key == (
+        "cn_domestic_equity_etf_v1"
+    )
+    benchmark_call = next(item for item in boundary.load_calls if item[1] == "benchmark_market")
+    assert benchmark_call[6] == "cn:xshg:510300"
+    assert benchmark_call[7] is None
 
 
 def test_required_inputs_are_repinned_and_loaded_only_through_asset_pool(
@@ -216,6 +299,53 @@ def test_repin_rejects_any_asset_pool_identity_or_gate_drift(tmp_path: Path) -> 
     assert boundary.load_calls == []
 
 
+def test_subset_run_context_filters_asset_states_and_market_rows(tmp_path: Path) -> None:
+    pool = _pool()
+    second_sid = uuid.uuid5(uuid.NAMESPACE_URL, "security:second-fixture")
+    second_state = replace(
+        pool.asset_states[0],
+        security_sid=second_sid,
+        listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, "listing:second-fixture"),
+        security_key="second-fixture",
+        name="Second Fixture Security",
+    )
+    pool = replace(pool, asset_states=(*pool.asset_states, second_state))
+    selected_sid = pool.asset_states[0].security_sid
+    boundary = FakeAssetPoolBoundary(pool)
+    service = RunContextService(boundary, project_root=ROOT, data_root=tmp_path)
+
+    context = service.resolve(
+        replace(
+            _request(),
+            asset_selection_mode="subset",
+            selected_security_sids=(selected_sid,),
+        )
+    )
+    inputs = service.load_required_inputs(context)
+
+    assert context.asset_selection_mode == "subset"
+    assert context.available_security_sids == (selected_sid,)
+    assert {item.security_sid for item in context.security_asset_states} == {selected_sid}
+    assert set(inputs.frame("valuation_market")["security_sid"]) == {str(selected_sid)}
+
+
+def test_subset_run_context_rejects_an_unknown_security(tmp_path: Path) -> None:
+    service = RunContextService(
+        FakeAssetPoolBoundary(_pool()),
+        project_root=ROOT,
+        data_root=tmp_path,
+    )
+
+    with pytest.raises(RunContextError, match="subset_escapes_asset_pool"):
+        service.resolve(
+            replace(
+                _request(),
+                asset_selection_mode="subset",
+                selected_security_sids=(uuid.uuid4(),),
+            )
+        )
+
+
 def test_resolution_fails_closed_for_incomplete_or_out_of_range_inputs(
     tmp_path: Path,
 ) -> None:
@@ -257,6 +387,90 @@ def test_resolution_fails_closed_for_incomplete_or_out_of_range_inputs(
     with pytest.raises(RunContextError, match="calendar"):
         RunContextService(
             FakeAssetPoolBoundary(missing_calendar),
+            project_root=ROOT,
+            data_root=tmp_path,
+        ).resolve(_request())
+
+
+def test_dataset_roles_use_distinct_history_and_result_coverage_boundaries(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    requested_start = _window().requested_start
+    delayed_benchmark = replace(
+        pool.binding("benchmark_market"),
+        coverage_start=requested_start,
+    )
+    treasury = AssetPoolDatasetBinding(
+        dataset_role="treasury_3mo",
+        data_category="rate_observation",
+        dataset_key="reference_rate_observation",
+        dataset_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "dataset:treasury_3mo"),
+        revision_fingerprint=sha256_hexdigest({"role": "treasury_3mo"}),
+        quality_assessment_id=uuid.uuid5(uuid.NAMESPACE_URL, "quality:treasury_3mo"),
+        coverage_start=pool.coverage_start,
+        coverage_end=pool.coverage_end,
+    )
+    pool = replace(
+        pool,
+        bindings=tuple(
+            delayed_benchmark if item.dataset_role == "benchmark_market" else item
+            for item in pool.bindings
+        )
+        + (treasury,),
+    )
+    boundary = FakeAssetPoolBoundary(pool)
+    service = RunContextService(
+        boundary,
+        project_root=ROOT,
+        data_root=tmp_path,
+    )
+
+    context = service.resolve(
+        replace(
+            _request(),
+            result_dataset_roles=(
+                "benchmark_market",
+                "calendar",
+                "treasury_3mo",
+                "valuation_market",
+            ),
+        )
+    )
+    inputs = service.load_required_inputs(context)
+
+    assert inputs.frame("benchmark_market")["session_date"].dt.date.min() == requested_start
+    assert inputs.frame("calendar")["session_date"].dt.date.min() == date(2006, 12, 29)
+    read_starts = {item[1]: item[4] for item in boundary.load_calls}
+    assert read_starts["benchmark_market"] == requested_start
+    assert read_starts["calendar"] == date(2006, 12, 29)
+    assert read_starts["treasury_3mo"] == pool.coverage_start
+    selectors = {item[1]: item[6:] for item in boundary.load_calls}
+    assert selectors["benchmark_market"] == ("v024:spy", None)
+    assert selectors["treasury_3mo"] == (None, "dgs3mo_daily")
+    with pytest.raises(RunContextError, match="benchmark_market"):
+        service.resolve(
+            replace(
+                _request(),
+                history_dataset_roles=(
+                    "benchmark_market",
+                    "calendar",
+                    "valuation_market",
+                ),
+            )
+        )
+
+    too_late = replace(delayed_benchmark, coverage_start=date(2007, 1, 4))
+    late_pool = replace(
+        pool,
+        bindings=tuple(
+            too_late if item.dataset_role == "benchmark_market" else item
+            for item in pool.bindings
+        ),
+    )
+    with pytest.raises(RunContextError, match="benchmark_market"):
+        RunContextService(
+            FakeAssetPoolBoundary(late_pool),
             project_root=ROOT,
             data_root=tmp_path,
         ).resolve(_request())
@@ -337,21 +551,21 @@ def _pool() -> ResolvedAssetPool:
         coverage_end=end,
         release_fingerprint=sha256_hexdigest({"asset_pool": "fixture"}),
         bindings=bindings,
-        eligibility=(
-            AssetPoolEligibility(
+        asset_states=(
+            AssetPoolAssetState(
                 security_sid=security_sid,
                 listing_sid=listing_sid,
                 security_key="fixture",
                 name="Fixture Security",
-                asset_class="equity",
-                instrument_type="common_stock",
+                market_key="US",
+                instrument_family="stock",
                 venue_mic="XNYS",
                 currency="USD",
                 calendar_key="XNYS",
                 effective_from=start,
                 effective_to=None,
                 observed_at=None,
-                eligible=True,
+                data_admitted=True,
                 reason_codes=(),
             ),
         ),

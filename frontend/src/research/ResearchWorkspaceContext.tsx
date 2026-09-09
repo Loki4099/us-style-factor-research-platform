@@ -126,4 +126,4 @@ export function useResearchWorkspace(): ResearchWorkspaceContextValue {
 }
 
 export type { ResearchWorkspaceState, ScheduleKey } from "./workspaceState";
-export { selectedAssetType } from "./workspaceState";
+export { assetTypeFromInstrumentFamilies } from "./workspaceState";

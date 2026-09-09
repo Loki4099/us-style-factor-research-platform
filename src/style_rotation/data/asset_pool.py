@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -14,6 +15,7 @@ from sqlalchemy import Engine, and_, select
 from sqlalchemy.engine import Connection
 
 from style_rotation.config.current_release import current_contract_component_sha256
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.revision.reader import (
     DatasetReadRequest,
     DatasetRevisionReader,
@@ -27,13 +29,15 @@ _RELEASE = V024_METADATA.tables["data.asset_pool_release"]
 _GATE = V024_METADATA.tables["data.quality_gate_assessment"]
 _UNIVERSE = V024_METADATA.tables["catalog.universe_definition"]
 _MEMBERSHIP_REVISION = V024_METADATA.tables["data.membership_revision"]
+_MEMBERSHIP_INTERVAL = V024_METADATA.tables["data.universe_membership_interval"]
 _BINDING = V024_METADATA.tables["data.asset_pool_data_binding"]
 _REVISION = V024_METADATA.tables["data.dataset_revision"]
 _ASSESSMENT = V024_METADATA.tables["data.dataset_quality_assessment"]
-_RESEARCH_ELIGIBILITY = V024_METADATA.tables["data.research_eligibility_interval"]
+_RESEARCH_ASSET_STATE = V024_METADATA.tables["data.research_asset_state_interval"]
 _PRODUCTION_ELIGIBILITY = V024_METADATA.tables["data.production_eligibility_snapshot"]
 _SECURITY = V024_METADATA.tables["catalog.security"]
 _LISTING = V024_METADATA.tables["catalog.listing"]
+_IDENTIFIER = V024_METADATA.tables["catalog.identifier_interval"]
 _LIFECYCLE = V024_METADATA.tables["catalog.security_lifecycle_event"]
 _DEPENDENCY = V024_METADATA.tables["lineage.artifact_dependency"]
 _IMPORT = V024_METADATA.tables["data.qualified_import_snapshot"]
@@ -52,32 +56,62 @@ class AssetPoolDatasetBinding:
 
 
 @dataclass(frozen=True, slots=True)
-class AssetPoolEligibility:
+class AssetPoolAssetState:
     security_sid: uuid.UUID
     listing_sid: uuid.UUID
     security_key: str
     name: str
-    asset_class: str
-    instrument_type: str
+    market_key: str
+    instrument_family: str
     venue_mic: str
     currency: str
     calendar_key: str
     effective_from: date | None
     effective_to: date | None
     observed_at: datetime | None
-    eligible: bool
+    data_admitted: bool
     reason_codes: tuple[str, ...]
     is_member: bool = True
-    is_warmup_ready: bool = True
-    is_selectable: bool = True
+    has_usable_market_data: bool = True
     is_tradable: bool = True
     valuation_state: str = "system_total_return_close_available"
 
-    @property
-    def selection_eligible(self) -> bool:
-        """Whether this exact interval may enter a new research position."""
+    def __post_init__(self) -> None:
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{1,31}", self.market_key):
+            raise ValueError("Asset Pool market_key is not canonical")
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", self.instrument_family):
+            raise ValueError("Asset Pool instrument_family is not canonical")
+        if not re.fullmatch(r"[A-Z]{3}", self.currency):
+            raise ValueError("Asset Pool currency is not canonical")
 
-        return self.eligible and self.is_member and self.is_warmup_ready and self.is_selectable
+    @property
+    def population_available(self) -> bool:
+        """Whether objective Asset-layer facts admit this population interval."""
+
+        return self.data_admitted and self.is_member and self.has_usable_market_data
+
+
+@dataclass(frozen=True, slots=True)
+class AssetPoolMembershipInterval:
+    security_sid: uuid.UUID
+    effective_from: date
+    effective_to: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class AssetRuntimeScope:
+    """Minimal operational coordinate shared by every downstream layer.
+
+    Economic descriptions such as sector, theme or bond maturity deliberately
+    do not appear here.  Those facts may be documented independently, but they
+    cannot change whether an otherwise valid daily panel is executable.
+    """
+
+    universe_key: str
+    market_keys: tuple[str, ...]
+    instrument_families: tuple[str, ...]
+    currencies: tuple[str, ...]
+    calendar_keys: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,16 +145,22 @@ class ResolvedAssetPool:
     coverage_end: date
     release_fingerprint: str
     bindings: tuple[AssetPoolDatasetBinding, ...]
-    eligibility: tuple[AssetPoolEligibility, ...]
+    asset_states: tuple[AssetPoolAssetState, ...]
+    membership_intervals: tuple[AssetPoolMembershipInterval, ...] = ()
     lifecycle_events: tuple[AssetPoolLifecycleEvent, ...] = ()
+    display_name: str | None = None
 
     @property
-    def eligible_security_sids(self) -> frozenset[uuid.UUID]:
-        return frozenset(item.security_sid for item in self.eligibility if item.eligible)
+    def available_security_sids(self) -> frozenset[uuid.UUID]:
+        return frozenset(
+            item.security_sid for item in self.asset_states if item.population_available
+        )
 
     @property
-    def excluded_security_sids(self) -> frozenset[uuid.UUID]:
-        return frozenset(item.security_sid for item in self.eligibility if not item.eligible)
+    def blocked_security_sids(self) -> frozenset[uuid.UUID]:
+        return frozenset(
+            item.security_sid for item in self.asset_states if not item.population_available
+        )
 
     def binding(self, role: str) -> AssetPoolDatasetBinding:
         matches = tuple(item for item in self.bindings if item.dataset_role == role)
@@ -128,13 +168,45 @@ class ResolvedAssetPool:
             raise LookupError(f"Asset Pool does not bind exactly one Dataset role: {role}")
         return matches[0]
 
+    def runtime_scope(
+        self,
+        *,
+        visible_security_sids: frozenset[uuid.UUID] | None = None,
+    ) -> AssetRuntimeScope:
+        visible = (
+            self.available_security_sids
+            if visible_security_sids is None
+            else visible_security_sids
+        )
+        states = tuple(
+            item
+            for item in self.asset_states
+            if item.population_available and item.security_sid in visible
+        )
+        if not states:
+            raise ValueError("asset_runtime_scope_has_no_available_securities")
+        markets = tuple(sorted({item.market_key for item in states}))
+        families = tuple(sorted({item.instrument_family for item in states}))
+        currencies = tuple(sorted({item.currency for item in states}))
+        calendars = tuple(sorted({item.calendar_key for item in states}))
+        if not currencies or not calendars:
+            raise ValueError("asset_runtime_scope_is_incomplete")
+        return AssetRuntimeScope(
+            universe_key=self.universe_key,
+            market_keys=markets,
+            instrument_families=families,
+            currencies=currencies,
+            calendar_keys=calendars,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AssetPoolValuationViews:
     """Two projections of one quality-passed valuation Dataset revision.
 
-    ``selection`` contains rows inside the exact eligibility intervals and is
-    the only view exposed to Factor, Signal, Model and Strategy computation.
+    ``population`` contains rows inside the objective Asset-state intervals.
+    It expresses membership and usable data, not an experiment's asset choice
+    or configuration-specific readiness.
     ``execution`` contains rows for every Security that is eligible at any
     point in the pinned pool, so an already-held Security can still be valued
     and sold after it leaves the selectable universe. The Model target builder
@@ -142,7 +214,7 @@ class AssetPoolValuationViews:
     post-membership rows into features or selectable observations.
     """
 
-    selection: pd.DataFrame
+    population: pd.DataFrame
     execution: pd.DataFrame
 
 
@@ -157,9 +229,50 @@ class ActiveAssetPool:
     membership_mode: str
     coverage_start: date
     coverage_end: date
-    eligible_security_count: int
+    available_security_count: int
     release_fingerprint: str
     generation: int
+    market_keys: tuple[str, ...]
+    instrument_families: tuple[str, ...]
+    currencies: tuple[str, ...]
+    calendar_keys: tuple[str, ...]
+    display_name: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AssetPoolSelectableAsset:
+    """One Security that can be included in a browser-session experiment."""
+
+    security_sid: uuid.UUID
+    security_key: str
+    symbol: str
+    name: str
+    market_key: str
+    instrument_family: str
+    venue_mic: str
+    currency: str
+    calendar_key: str
+    available_from: date | None
+    available_to: date | None
+    interval_count: int
+    currently_available: bool
+
+
+@dataclass(frozen=True, slots=True)
+class AssetPoolSelectableCatalog:
+    asset_pool_revision_id: uuid.UUID
+    activation_channel: str
+    release_fingerprint: str
+    items: tuple[AssetPoolSelectableAsset, ...]
+
+
+def _display_symbol(security_key: str, *, market_key: str) -> str:
+    """Project a stable internal Security key into a user-facing local symbol."""
+
+    value = security_key.removeprefix("v024:")
+    if market_key == "CN" and value.startswith("cn:"):
+        return value.rsplit(":", 1)[-1].upper()
+    return value.upper()
 
 
 class AssetPoolService:
@@ -203,6 +316,7 @@ class AssetPoolService:
             )
             if resolved.head_generation is None:
                 raise ValueError("active Asset Pool is missing its head generation")
+            runtime_scope = resolved.runtime_scope()
             active.append(
                 ActiveAssetPool(
                     asset_pool_revision_id=resolved.asset_pool_revision_id,
@@ -212,13 +326,95 @@ class AssetPoolService:
                     membership_mode=resolved.membership_mode,
                     coverage_start=resolved.coverage_start,
                     coverage_end=resolved.coverage_end,
-                    eligible_security_count=len(resolved.eligible_security_sids),
+                    available_security_count=len(resolved.available_security_sids),
                     release_fingerprint=resolved.release_fingerprint,
                     generation=resolved.head_generation,
+                    market_keys=runtime_scope.market_keys,
+                    instrument_families=runtime_scope.instrument_families,
+                    currencies=runtime_scope.currencies,
+                    calendar_keys=runtime_scope.calendar_keys,
+                    display_name=resolved.display_name,
                 )
             )
         return tuple(active)
 
+    def list_selectable_assets(
+        self,
+        *,
+        profile: AssetPoolProfile,
+        activation_channel: str,
+    ) -> AssetPoolSelectableCatalog:
+        """Publish the exact quality-admitted Security catalog for one active pool.
+
+        Historical intervals are collapsed only for display.  The experiment
+        compiler and run context continue to use every time-local interval.
+        """
+
+        pool = self.resolve(profile=profile, activation_channel=activation_channel)
+        grouped: dict[uuid.UUID, list[AssetPoolAssetState]] = {}
+        for state in pool.asset_states:
+            if state.population_available:
+                grouped.setdefault(state.security_sid, []).append(state)
+        items: list[AssetPoolSelectableAsset] = []
+        for security_sid, states in grouped.items():
+            states.sort(
+                key=lambda item: (
+                    item.effective_from or date.min,
+                    item.effective_to or date.max,
+                    str(item.listing_sid),
+                )
+            )
+            representative = states[-1]
+            stable_identity = {
+                (
+                    item.security_key,
+                    item.market_key,
+                    item.instrument_family,
+                    item.currency,
+                    item.calendar_key,
+                )
+                for item in states
+            }
+            if len(stable_identity) != 1:
+                raise ValueError("Asset Pool selectable Security identity is inconsistent")
+            starts = [item.effective_from for item in states if item.effective_from is not None]
+            finite_ends = [item.effective_to for item in states if item.effective_to is not None]
+            currently_available = any(
+                item.effective_from is None
+                or item.effective_from <= pool.coverage_end
+                for item in states
+                if item.effective_to is None or pool.coverage_end < item.effective_to
+            )
+            symbol = _display_symbol(
+                representative.security_key,
+                market_key=representative.market_key,
+            )
+            items.append(
+                AssetPoolSelectableAsset(
+                    security_sid=security_sid,
+                    security_key=representative.security_key,
+                    symbol=symbol,
+                    name=representative.name,
+                    market_key=representative.market_key,
+                    instrument_family=representative.instrument_family,
+                    venue_mic=representative.venue_mic,
+                    currency=representative.currency,
+                    calendar_key=representative.calendar_key,
+                    available_from=min(starts) if starts else None,
+                    available_to=None if len(finite_ends) < len(states) else max(finite_ends),
+                    interval_count=len(states),
+                    currently_available=currently_available,
+                )
+            )
+        items.sort(key=lambda item: (item.symbol.casefold(), str(item.security_sid)))
+        if not items:
+            raise ValueError("Asset Pool has no selectable Securities")
+        return AssetPoolSelectableCatalog(
+            asset_pool_revision_id=pool.asset_pool_revision_id,
+            activation_channel=pool.activation_channel,
+            release_fingerprint=pool.release_fingerprint,
+            items=tuple(items),
+        )
     def resolve(
         self,
         *,
@@ -282,6 +478,17 @@ class AssetPoolService:
                 or int(gate["blocker_count"]) != 0
             ):
                 raise ValueError("Asset Pool release does not have an exact passing profile gate")
+            disclosure = gate["disclosure_document"]
+            display_name_value = (
+                disclosure.get("pool_display_name")
+                if isinstance(disclosure, dict)
+                else None
+            )
+            display_name = (
+                display_name_value.strip()
+                if isinstance(display_name_value, str) and display_name_value.strip()
+                else None
+            )
             universe = (
                 connection.execute(
                     select(
@@ -353,12 +560,36 @@ class AssetPoolService:
             ]
             if invalid_bindings:
                 raise ValueError("Asset Pool binding does not have exact passing profile quality")
-            eligibility = self._eligibility(
+            asset_states = self._asset_states(
                 connection,
                 profile=profile,
                 release_id=release_id,
                 quality_gate_id=release["quality_gate_id"],
             )
+            membership_intervals = tuple(
+                AssetPoolMembershipInterval(
+                    security_sid=row["security_sid"],
+                    effective_from=row["effective_from"],
+                    effective_to=row["effective_to"],
+                )
+                for row in connection.execute(
+                    select(
+                        _MEMBERSHIP_INTERVAL.c.security_sid,
+                        _MEMBERSHIP_INTERVAL.c.effective_from,
+                        _MEMBERSHIP_INTERVAL.c.effective_to,
+                    )
+                    .where(
+                        _MEMBERSHIP_INTERVAL.c.membership_revision_id
+                        == release["membership_revision_id"]
+                    )
+                    .order_by(
+                        _MEMBERSHIP_INTERVAL.c.security_sid,
+                        _MEMBERSHIP_INTERVAL.c.effective_from,
+                    )
+                ).mappings()
+            )
+            if not membership_intervals:
+                raise ValueError("Asset Pool membership revision has no intervals")
             lifecycle_events = (
                 self._lifecycle_events(
                     connection,
@@ -395,8 +626,10 @@ class AssetPoolService:
                 )
                 for row in bindings
             ),
-            eligibility=eligibility,
+            asset_states=asset_states,
+            membership_intervals=membership_intervals,
             lifecycle_events=lifecycle_events,
+            display_name=display_name,
         )
 
     def load_dataset(
@@ -405,13 +638,17 @@ class AssetPoolService:
         *,
         role: str,
         data_root: Path,
-        enforce_eligibility: bool = True,
+        enforce_asset_state: bool = True,
         start: date | None = None,
         end: date | None = None,
         columns: tuple[str, ...] | None = None,
+        reference_security_key: str | None = None,
+        dataset_subject_key: str | None = None,
     ) -> pd.DataFrame:
         """Read one bounded slice of an exact revision through the Asset Pool."""
 
+        if reference_security_key is not None and dataset_subject_key is not None:
+            raise ValueError("Asset Pool Dataset read has conflicting subject selectors")
         binding = pool.binding(role)
         requested_start = start or binding.coverage_start
         requested_end = end or binding.coverage_end
@@ -423,17 +660,16 @@ class AssetPoolService:
         bounded_request = start is not None or end is not None or columns is not None
         subject_keys: tuple[str, ...] = ()
         if bounded_request and role == "valuation_market":
-            subject_keys = tuple(sorted({str(item.listing_sid) for item in pool.eligibility}))
+            subject_keys = tuple(sorted({str(item.listing_sid) for item in pool.asset_states}))
         elif bounded_request and role == "calendar":
-            subject_keys = tuple(sorted({item.calendar_key for item in pool.eligibility}))
+            subject_keys = tuple(sorted({item.calendar_key for item in pool.asset_states}))
         reference_security_sid: uuid.UUID | None = None
-        if role in {"benchmark_market", "equal_weight_benchmark"}:
-            security_key = "v024:spy" if role == "benchmark_market" else "v024:rsp"
+        if reference_security_key is not None:
             with self._engine.connect() as connection:
                 security_sids = tuple(
                     connection.scalars(
                         select(_SECURITY.c.security_sid).where(
-                            _SECURITY.c.security_key == security_key
+                            _SECURITY.c.security_key == reference_security_key
                         )
                     )
                 )
@@ -445,13 +681,19 @@ class AssetPoolService:
                     )
                 )
             if len(security_sids) != 1 or len(listing_sids) != 1:
-                raise ValueError(f"Asset Pool reference role cannot resolve once: {role}")
+                raise ValueError(
+                    "Asset Pool reference Security cannot resolve exactly once: "
+                    f"{role}:{reference_security_key}"
+                )
             reference_security_sid = security_sids[0]
             subject_keys = (str(listing_sids[0]),)
+        elif dataset_subject_key is not None:
+            subject_keys = (dataset_subject_key,)
         projected_columns = columns
         if columns is not None and (
-            enforce_eligibility
-            or role in {"benchmark_market", "equal_weight_benchmark", "valuation_market"}
+            enforce_asset_state
+            or reference_security_key is not None
+            or role == "valuation_market"
         ):
             projected_columns = tuple(dict.fromkeys((*columns, "security_sid")))
         frame = self._dataset_reader.read(
@@ -465,17 +707,21 @@ class AssetPoolService:
                 columns=projected_columns,
             ),
         ).frame
-        if role in {"benchmark_market", "equal_weight_benchmark"}:
+        if reference_security_key is not None:
             if reference_security_sid is None or "security_sid" not in frame.columns:
-                raise ValueError(f"Asset Pool reference role cannot resolve once: {role}")
+                raise ValueError(
+                    f"Asset Pool reference Security has no identity column: {role}"
+                )
             frame = frame.loc[
                 frame["security_sid"].astype(str).eq(str(reference_security_sid))
             ].copy()
             if frame.empty:
-                raise ValueError(f"Asset Pool reference role has no rows: {role}")
-        if not enforce_eligibility or role != "valuation_market":
+                raise ValueError(f"Asset Pool reference Security has no rows: {role}")
+        elif dataset_subject_key is not None and frame.empty:
+            raise ValueError(f"Asset Pool Dataset subject has no rows: {role}")
+        if not enforce_asset_state or role != "valuation_market":
             return frame
-        return _apply_eligibility(pool, frame)
+        return _apply_asset_state(pool, frame)
 
     def load_valuation_views(
         self,
@@ -492,27 +738,27 @@ class AssetPoolService:
             pool,
             role="valuation_market",
             data_root=data_root,
-            enforce_eligibility=False,
+            enforce_asset_state=False,
             start=start,
             end=end,
             columns=columns,
         )
         execution = _apply_pool_population(pool, frame)
         return AssetPoolValuationViews(
-            selection=_apply_eligibility(pool, execution),
+            population=_apply_asset_state(pool, execution),
             execution=execution,
         )
 
     @staticmethod
-    def _eligibility(
+    def _asset_states(
         connection: Connection,
         *,
         profile: AssetPoolProfile,
         release_id: uuid.UUID,
         quality_gate_id: uuid.UUID,
-    ) -> tuple[AssetPoolEligibility, ...]:
+    ) -> tuple[AssetPoolAssetState, ...]:
         table = (
-            _RESEARCH_ELIGIBILITY
+            _RESEARCH_ASSET_STATE
             if profile == "research_backtest"
             else _PRODUCTION_ELIGIBILITY
         )
@@ -526,15 +772,15 @@ class AssetPoolService:
             ).mappings()
         )
         if not rows or any(row["quality_gate_id"] != quality_gate_id for row in rows):
-            raise ValueError("Asset Pool eligibility does not bind its exact quality gate")
+            raise ValueError("Asset Pool state does not bind its exact quality gate")
         return tuple(
-            AssetPoolEligibility(
+            AssetPoolAssetState(
                 security_sid=row["security_sid"],
                 listing_sid=row["listing_sid"],
                 security_key=str(row["security_key"]),
                 name=str(row["name"]),
-                asset_class=str(row["asset_class"]),
-                instrument_type=str(row["instrument_type"]),
+                market_key=str(row["market_key"]),
+                instrument_family=str(row["instrument_family"]),
                 venue_mic=str(row["venue_mic"]),
                 currency=str(row["currency"]),
                 calendar_key=str(row["calendar_key"]),
@@ -547,8 +793,8 @@ class AssetPoolService:
                 observed_at=(
                     None if profile == "research_backtest" else row["observed_at"]
                 ),
-                eligible=(
-                    bool(row["is_selectable"] and row["is_tradable"])
+                data_admitted=(
+                    bool(row["has_usable_market_data"])
                     if profile == "research_backtest"
                     else bool(
                         row["is_current_member"]
@@ -563,18 +809,11 @@ class AssetPoolService:
                     if profile == "research_backtest"
                     else bool(row["is_current_member"])
                 ),
-                is_warmup_ready=(
-                    bool(row["is_warmup_ready"])
-                    if profile == "research_backtest"
-                    else True
-                ),
-                is_selectable=(
-                    bool(row["is_selectable"])
+                has_usable_market_data=(
+                    bool(row["has_usable_market_data"])
                     if profile == "research_backtest"
                     else bool(
-                        row["is_current_member"]
-                        and row["is_quotable"]
-                        and row["is_tradable"]
+                        row["is_quotable"]
                         and row["freshness_state"] != "blocked"
                     )
                 ),
@@ -635,31 +874,135 @@ class AssetPoolService:
                 .order_by(_LIFECYCLE.c.security_sid, _LIFECYCLE.c.effective_session)
             ).mappings()
         )
-        return tuple(
-            AssetPoolLifecycleEvent(
-                lifecycle_event_id=row["lifecycle_event_id"],
-                lifecycle_revision_id=row["lifecycle_revision_id"],
-                security_sid=row["security_sid"],
-                event_type=str(row["event_type"]),
-                known_at=row["known_at"],
-                effective_session=row["effective_session"],
-                last_trading_session=row["last_trading_session"],
-                settlement_session=row["settlement_session"],
-                settlement_document=(
-                    None if row["settlement_document"] is None else dict(row["settlement_document"])
-                ),
-                evidence_fingerprint=str(row["evidence_fingerprint"]),
+        legacy_targets = tuple(
+            sorted(
+                {
+                    target
+                    for row in rows
+                    for target in _lifecycle_successor_targets(row["settlement_document"])
+                }
             )
-            for row in rows
         )
+        alias_rows = (
+            ()
+            if not legacy_targets
+            else tuple(
+                connection.execute(
+                    select(
+                        _IDENTIFIER.c.identifier_value,
+                        _IDENTIFIER.c.security_sid,
+                        _IDENTIFIER.c.evidence_fingerprint,
+                    ).where(
+                        _IDENTIFIER.c.provider_key
+                        == "migratorybird_v022_lifecycle_evidence",
+                        _IDENTIFIER.c.identifier_type == "legacy_security_sid",
+                        _IDENTIFIER.c.identifier_value.in_(legacy_targets),
+                    )
+                ).mappings()
+            )
+        )
+        if len({str(row["identifier_value"]) for row in alias_rows}) != len(alias_rows):
+            raise ValueError("Lifecycle successor alias is not unique")
+        aliases = {
+            str(row["identifier_value"]): (
+                row["security_sid"],
+                str(row["evidence_fingerprint"]),
+            )
+            for row in alias_rows
+        }
+        result: list[AssetPoolLifecycleEvent] = []
+        for row in rows:
+            document, evidence_fingerprint = _canonical_lifecycle_settlement(
+                row["settlement_document"],
+                evidence_fingerprint=str(row["evidence_fingerprint"]),
+                aliases=aliases,
+            )
+            result.append(
+                AssetPoolLifecycleEvent(
+                    lifecycle_event_id=row["lifecycle_event_id"],
+                    lifecycle_revision_id=row["lifecycle_revision_id"],
+                    security_sid=row["security_sid"],
+                    event_type=str(row["event_type"]),
+                    known_at=row["known_at"],
+                    effective_session=row["effective_session"],
+                    last_trading_session=row["last_trading_session"],
+                    settlement_session=row["settlement_session"],
+                    settlement_document=document,
+                    evidence_fingerprint=evidence_fingerprint,
+                )
+            )
+        return tuple(result)
 
 
-def _apply_eligibility(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataFrame:
+def _lifecycle_successor_targets(document: object) -> tuple[str, ...]:
+    if not isinstance(document, dict):
+        return ()
+    legs = document.get("settlement_legs")
+    if not isinstance(legs, list):
+        return ()
+    return tuple(
+        str(leg["target_security_id"])
+        for leg in legs
+        if isinstance(leg, dict) and leg.get("target_security_id") is not None
+    )
+
+
+def _canonical_lifecycle_settlement(
+    document: object,
+    *,
+    evidence_fingerprint: str,
+    aliases: dict[str, tuple[uuid.UUID, str]],
+) -> tuple[dict[str, object] | None, str]:
+    if not isinstance(document, dict):
+        return None, evidence_fingerprint
+    result = dict(document)
+    source_legs = result.get("settlement_legs")
+    if not isinstance(source_legs, list):
+        return result, evidence_fingerprint
+    legs: list[object] = []
+    resolutions: list[dict[str, str]] = []
+    for source_leg in source_legs:
+        if not isinstance(source_leg, dict):
+            legs.append(source_leg)
+            continue
+        leg = dict(source_leg)
+        source_target = leg.get("target_security_id")
+        alias = None if source_target is None else aliases.get(str(source_target))
+        if alias is not None:
+            canonical_security_sid, alias_evidence = alias
+            leg["target_security_id"] = str(canonical_security_sid)
+            resolutions.append(
+                {
+                    "source_target_security_id": str(source_target),
+                    "canonical_target_security_id": str(canonical_security_sid),
+                    "alias_evidence_fingerprint": alias_evidence,
+                }
+            )
+        legs.append(leg)
+    result["settlement_legs"] = legs
+    if not resolutions:
+        return result, evidence_fingerprint
+    ordered = tuple(
+        sorted(resolutions, key=lambda item: item["source_target_security_id"])
+    )
+    result["v024_successor_identity_resolution"] = list(ordered)
+    return (
+        result,
+        sha256_hexdigest(
+            {
+                "lifecycle_evidence_fingerprint": evidence_fingerprint,
+                "successor_identity_resolution": ordered,
+            }
+        ),
+    )
+
+
+def _apply_asset_state(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataFrame:
     if "security_sid" not in frame.columns:
         raise ValueError("valuation Dataset lacks Security identity")
     if pool.profile == "production_current":
-        eligible = {str(value) for value in pool.eligible_security_sids}
-        return frame.loc[frame["security_sid"].astype(str).isin(eligible)].sort_index()
+        available = {str(value) for value in pool.available_security_sids}
+        return frame.loc[frame["security_sid"].astype(str).isin(available)].sort_index()
     if "session_date" in frame.columns:
         session_source = frame["session_date"]
     elif "session_date" in frame.index.names:
@@ -681,8 +1024,8 @@ def _apply_eligibility(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataF
         copy=False,
     ).groupby(security, sort=False).indices
     mask = np.zeros(len(frame), dtype=bool)
-    for item in pool.eligibility:
-        if not item.selection_eligible or item.effective_from is None:
+    for item in pool.asset_states:
+        if not item.population_available or item.effective_from is None:
             continue
         security_positions = positions.get(str(item.security_sid))
         if security_positions is None:
@@ -700,9 +1043,9 @@ def _apply_pool_population(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.D
 
     if "security_sid" not in frame.columns:
         raise ValueError("valuation Dataset lacks Security identity")
-    eligible = {str(value) for value in pool.eligible_security_sids}
+    available = {str(value) for value in pool.available_security_sids}
     for event in pool.lifecycle_events:
-        if str(event.security_sid) not in eligible:
+        if str(event.security_sid) not in available:
             continue
         document = event.settlement_document
         if not isinstance(document, dict):
@@ -710,9 +1053,9 @@ def _apply_pool_population(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.D
         legs = document.get("settlement_legs")
         if not isinstance(legs, list):
             continue
-        eligible.update(
+        available.update(
             str(leg["target_security_id"])
             for leg in legs
             if isinstance(leg, dict) and leg.get("target_security_id") is not None
         )
-    return frame.loc[frame["security_sid"].astype(str).isin(eligible)].sort_index()
+    return frame.loc[frame["security_sid"].astype(str).isin(available)].sort_index()

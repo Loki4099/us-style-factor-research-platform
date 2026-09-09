@@ -1,8 +1,8 @@
 {
   "schema": "migratory_bird.active-runtime-inventory.v0.24",
-  "generated_at": "2026-09-06T12:40:25.169600+00:00",
-  "source_commit": "5e498218304580df2a5840d4cb7bd46382a302bc",
-  "source_tree_fingerprint": "de111746e94ebfcf6201277aec62df78acbd9e05bdffc00a3b2b94d93e224951",
+  "generated_at": "2026-09-09T03:40:16.494876+00:00",
+  "source_commit": "3dc4b7b6423ced175bc9be48b3c50900a822eda1",
+  "source_tree_fingerprint": "74a03a007909762e19d69e9faaaabd16466d4b5a0a0f43493faa93358d86ac7f",
   "scope": {
     "python_root": "src/style_rotation",
     "frontend_root": "frontend/src",
@@ -13,7 +13,7 @@
       "api": {
         "module": "style_rotation.api.app",
         "source": "src/style_rotation/api/app.py",
-        "reachable_module_count": 59,
+        "reachable_module_count": 73,
         "reachable_modules": [
           "style_rotation",
           "style_rotation.api.actor_context",
@@ -22,9 +22,11 @@
           "style_rotation.api.experiment_compilation",
           "style_rotation.api.experiment_results",
           "style_rotation.api.experiment_tasks",
+          "style_rotation.api.products",
           "style_rotation.api.schemas",
           "style_rotation.architecture",
           "style_rotation.catalog.asset_contract",
+          "style_rotation.catalog.asset_information",
           "style_rotation.catalog.products",
           "style_rotation.catalog.research_contract_types",
           "style_rotation.catalog.research_methods",
@@ -35,14 +37,22 @@
           "style_rotation.core.contract_types",
           "style_rotation.data.asset_pool",
           "style_rotation.data.baseline",
+          "style_rotation.data.calendar",
           "style_rotation.data.contracts",
+          "style_rotation.data.production",
+          "style_rotation.data.refresh.production_current",
           "style_rotation.data.reserve",
           "style_rotation.data.revision.contracts",
+          "style_rotation.data.revision.quality",
           "style_rotation.data.revision.reader",
+          "style_rotation.data.total_return",
+          "style_rotation.experiment.asset_eligibility",
           "style_rotation.experiment.backtest_runtime",
           "style_rotation.experiment.compilation",
           "style_rotation.experiment.evaluation_runtime",
           "style_rotation.experiment.execution_constraints",
+          "style_rotation.experiment.market",
+          "style_rotation.experiment.market_environment",
           "style_rotation.experiment.run_context",
           "style_rotation.experiment.runtime",
           "style_rotation.experiment.schedule",
@@ -64,6 +74,10 @@
           "style_rotation.persistence.database",
           "style_rotation.persistence.session",
           "style_rotation.persistence.v024_schema",
+          "style_rotation.product.management",
+          "style_rotation.product.persistence",
+          "style_rotation.product.promotion",
+          "style_rotation.product.runtime",
           "style_rotation.runtime.current_state",
           "style_rotation.runtime.lightgbm_trainable_aggregation",
           "style_rotation.runtime.linear_trainable_aggregation",
@@ -82,20 +96,28 @@
           "style_rotation.runtime.xgboost_trainable_aggregation"
         ],
         "database_tables": [
+          "catalog.activation_channel",
           "catalog.asset_contract",
+          "catalog.asset_information",
+          "catalog.asset_pool_revision_id",
           "catalog.datasets",
+          "catalog.identifier_interval",
+          "catalog.items",
           "catalog.listing",
           "catalog.products",
+          "catalog.release_fingerprint",
           "catalog.research_contract_types",
           "catalog.research_methods",
           "catalog.security",
           "catalog.security_lifecycle_event",
+          "catalog.seed",
           "catalog.universe_definition",
           "data.asset_pool",
           "data.asset_pool_data_binding",
           "data.asset_pool_head",
           "data.asset_pool_release",
           "data.baseline",
+          "data.calendar",
           "data.contracts",
           "data.dataset_contract_attestation",
           "data.dataset_definition",
@@ -109,18 +131,24 @@
           "data.factor_series_revision",
           "data.factor_series_revision_input",
           "data.membership_revision",
+          "data.production",
           "data.production_eligibility_snapshot",
           "data.qualified_import_snapshot",
           "data.quality_gate_assessment",
-          "data.research_eligibility_interval",
+          "data.refresh",
+          "data.research_asset_state_interval",
           "data.reserve",
           "data.revision",
           "data.source_snapshot",
+          "data.total_return",
           "data.universe_membership_interval",
+          "experiment.asset_eligibility",
           "experiment.backtest_runtime",
           "experiment.compilation",
           "experiment.evaluation_runtime",
           "experiment.execution_constraints",
+          "experiment.market",
+          "experiment.market_environment",
           "experiment.run_context",
           "experiment.runtime",
           "experiment.schedule",
@@ -142,12 +170,28 @@
           "lineage.artifact",
           "lineage.artifact_dependency",
           "ops.data_refresh_run",
+          "ops.product_run",
+          "product.deployment",
+          "product.management",
+          "product.model_state",
+          "product.persistence",
+          "product.product_definition",
+          "product.product_version",
+          "product.promotion",
+          "product.recommendation",
+          "product.recommendation_head",
+          "product.recommendation_member",
+          "product.research_evidence",
+          "product.research_evidence_partition",
+          "product.runtime",
           "strategy.cagr",
           "strategy.decision_schedule_keys",
           "strategy.decisions",
           "strategy.defense",
           "strategy.maximum_drawdown",
+          "strategy.name",
           "strategy.request",
+          "strategy.research_hypothesis",
           "strategy.run_context_id",
           "strategy.runtime",
           "strategy.schedule",
@@ -227,6 +271,31 @@
         ]
       },
       {
+        "method": "GET",
+        "path": "/api/v2/current/asset-pools/{activation_channel}/assets",
+        "handler": "current_asset_pool_assets",
+        "direct_call_symbols": [
+          "CurrentAssetPoolSelectableCatalogResponse",
+          "HTTPException",
+          "QualitySummary",
+          "Query",
+          "context"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/asset-pools/{activation_channel}/assets/{security_sid}/information",
+        "handler": "current_asset_information",
+        "direct_call_symbols": [
+          "CurrentAssetInformationResponse",
+          "HTTPException",
+          "QualitySummary",
+          "Query",
+          "context",
+          "next"
+        ]
+      },
+      {
         "method": "POST",
         "path": "/api/v2/current/experiment-compilations",
         "handler": "compile_current_experiment",
@@ -293,6 +362,23 @@
           "context",
           "experiment_task_response",
           "require_actor_role",
+          "task_control"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/experiment-tasks/{task_id}/promote-product",
+        "handler": "promote_current_experiment_to_product",
+        "direct_call_symbols": [
+          "CurrentProductPromotionResponse",
+          "ProductDefinitionSeed",
+          "ProductPromotionRequest",
+          "QualitySummary",
+          "context",
+          "list",
+          "promotion_service",
+          "require_actor_role",
+          "require_product_mutation",
           "task_control"
         ]
       },
@@ -416,14 +502,106 @@
       },
       {
         "method": "GET",
+        "path": "/api/v2/current/products",
+        "handler": "current_products",
+        "direct_call_symbols": [
+          "context",
+          "management_service",
+          "product_catalog_response",
+          "require_actor_role"
+        ]
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v2/current/products/{product_key}",
+        "handler": "retire_current_product",
+        "direct_call_symbols": [
+          "Response",
+          "management_service",
+          "require_actor_role",
+          "require_product_mutation"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v2/current/products/{product_key}",
+        "handler": "current_product_detail",
+        "direct_call_symbols": [
+          "Query",
+          "context",
+          "management_service",
+          "product_detail_response",
+          "require_actor_role"
+        ]
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/v2/current/products/{product_key}",
+        "handler": "update_current_product",
+        "direct_call_symbols": [
+          "ProductDefinitionSeed",
+          "context",
+          "management_service",
+          "product_detail_response",
+          "require_actor_role",
+          "require_product_mutation"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/products/{product_key}/activate",
+        "handler": "activate_current_product",
+        "direct_call_symbols": [
+          "context",
+          "management_service",
+          "product_lifecycle_response",
+          "require_actor_role",
+          "require_product_mutation"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/products/{product_key}/run",
+        "handler": "run_current_product",
+        "direct_call_symbols": [
+          "context",
+          "product_run_response",
+          "recommendation_service",
+          "require_actor_role",
+          "require_product_mutation"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v2/current/products/{product_key}/suspend",
+        "handler": "suspend_current_product",
+        "direct_call_symbols": [
+          "ProductManagementError",
+          "context",
+          "management_service",
+          "product_lifecycle_response",
+          "require_actor_role",
+          "require_product_mutation"
+        ]
+      },
+      {
+        "method": "GET",
         "path": "/api/v2/current/research-methods",
         "handler": "current_research_methods",
         "direct_call_symbols": [
           "CurrentResearchMethodCatalogResponse",
+          "CurrentResearchMethodScope",
           "CurrentResearchMethods",
+          "HTTPException",
           "QualitySummary",
+          "Query",
+          "_public_strategy_preset",
           "context",
-          "current_research_method_registry"
+          "current_research_method_registry",
+          "list",
+          "resolve_market_execution_environment",
+          "str",
+          "tuple"
         ]
       },
       {
@@ -503,9 +681,11 @@
       "style_rotation.api.experiment_compilation",
       "style_rotation.api.experiment_results",
       "style_rotation.api.experiment_tasks",
+      "style_rotation.api.products",
       "style_rotation.api.schemas",
       "style_rotation.architecture",
       "style_rotation.catalog.asset_contract",
+      "style_rotation.catalog.asset_information",
       "style_rotation.catalog.products",
       "style_rotation.catalog.research_contract_types",
       "style_rotation.catalog.research_methods",
@@ -517,14 +697,22 @@
       "style_rotation.core.contract_types",
       "style_rotation.data.asset_pool",
       "style_rotation.data.baseline",
+      "style_rotation.data.calendar",
       "style_rotation.data.contracts",
+      "style_rotation.data.production",
+      "style_rotation.data.refresh.production_current",
       "style_rotation.data.reserve",
       "style_rotation.data.revision.contracts",
+      "style_rotation.data.revision.quality",
       "style_rotation.data.revision.reader",
+      "style_rotation.data.total_return",
+      "style_rotation.experiment.asset_eligibility",
       "style_rotation.experiment.backtest_runtime",
       "style_rotation.experiment.compilation",
       "style_rotation.experiment.evaluation_runtime",
       "style_rotation.experiment.execution_constraints",
+      "style_rotation.experiment.market",
+      "style_rotation.experiment.market_environment",
       "style_rotation.experiment.run_context",
       "style_rotation.experiment.runtime",
       "style_rotation.experiment.schedule",
@@ -546,6 +734,10 @@
       "style_rotation.persistence.database",
       "style_rotation.persistence.session",
       "style_rotation.persistence.v024_schema",
+      "style_rotation.product.management",
+      "style_rotation.product.persistence",
+      "style_rotation.product.promotion",
+      "style_rotation.product.runtime",
       "style_rotation.runtime.current_state",
       "style_rotation.runtime.lightgbm_trainable_aggregation",
       "style_rotation.runtime.linear_trainable_aggregation",
@@ -560,34 +752,17 @@
     "unreachable_candidates": [
       "style_rotation.api",
       "style_rotation.catalog",
-      "style_rotation.catalog.asset_repository",
-      "style_rotation.catalog.dynamic_universe",
-      "style_rotation.catalog.eligibility",
-      "style_rotation.catalog.models",
-      "style_rotation.catalog.versioning",
       "style_rotation.cli",
-      "style_rotation.cli.web",
       "style_rotation.config",
       "style_rotation.config.result_evaluation",
       "style_rotation.core",
-      "style_rotation.core.runtime_errors",
       "style_rotation.data",
       "style_rotation.data.acceptance",
-      "style_rotation.data.acquisition",
-      "style_rotation.data.bundle",
-      "style_rotation.data.calendar",
-      "style_rotation.data.canonical",
       "style_rotation.data.current_contract",
       "style_rotation.data.current_membership",
       "style_rotation.data.etf",
       "style_rotation.data.etf.acquisition",
       "style_rotation.data.etf.canonical",
-      "style_rotation.data.etf.quality",
-      "style_rotation.data.forward_return_calculator",
-      "style_rotation.data.forward_return_engine",
-      "style_rotation.data.forward_return_types",
-      "style_rotation.data.models",
-      "style_rotation.data.production",
       "style_rotation.data.production_repository",
       "style_rotation.data.providers",
       "style_rotation.data.providers.snapshots",
@@ -596,42 +771,22 @@
       "style_rotation.data.references",
       "style_rotation.data.refresh",
       "style_rotation.data.refresh.cleaning",
+      "style_rotation.data.refresh.cn_sina",
       "style_rotation.data.refresh.contracts",
       "style_rotation.data.refresh.planning",
       "style_rotation.data.refresh.providers",
       "style_rotation.data.refresh.raw_snapshot",
-      "style_rotation.data.refresh.status",
       "style_rotation.data.revision",
-      "style_rotation.data.revision.quality",
-      "style_rotation.data.service",
-      "style_rotation.data.total_return",
       "style_rotation.experiment",
-      "style_rotation.experiment.accounting",
-      "style_rotation.experiment.contracts",
-      "style_rotation.experiment.cost_accounting",
-      "style_rotation.experiment.intervals",
-      "style_rotation.experiment.performance",
       "style_rotation.factor",
-      "style_rotation.factor.calculator",
-      "style_rotation.factor.context_input_audit",
-      "style_rotation.factor.payload_adapter",
-      "style_rotation.lineage",
-      "style_rotation.lineage.models",
-      "style_rotation.lineage.service",
-      "style_rotation.metrics",
-      "style_rotation.metrics.calculator",
-      "style_rotation.metrics.types",
       "style_rotation.model",
-      "style_rotation.ops",
-      "style_rotation.ops.environment",
       "style_rotation.persistence",
+      "style_rotation.product",
       "style_rotation.runtime",
       "style_rotation.runtime.aggregation_runtime",
       "style_rotation.runtime.database_failure",
       "style_rotation.signal",
-      "style_rotation.signal.calculator",
-      "style_rotation.strategy",
-      "style_rotation.strategy.cross_section_topk"
+      "style_rotation.strategy"
     ],
     "import_edges": {
       "style_rotation": [
@@ -645,13 +800,18 @@
         "style_rotation.api.experiment_compilation",
         "style_rotation.api.experiment_results",
         "style_rotation.api.experiment_tasks",
+        "style_rotation.api.products",
         "style_rotation.api.schemas",
         "style_rotation.architecture",
+        "style_rotation.catalog.asset_information",
+        "style_rotation.catalog.research_contract_types",
         "style_rotation.catalog.research_methods",
         "style_rotation.config.current_release",
         "style_rotation.config.settings",
         "style_rotation.data.asset_pool",
+        "style_rotation.data.refresh.production_current",
         "style_rotation.experiment.compilation",
+        "style_rotation.experiment.market_environment",
         "style_rotation.experiment.run_context",
         "style_rotation.experiment.runtime",
         "style_rotation.experiment.session",
@@ -661,6 +821,10 @@
         "style_rotation.factor.materialization",
         "style_rotation.persistence.database",
         "style_rotation.persistence.session",
+        "style_rotation.product.management",
+        "style_rotation.product.persistence",
+        "style_rotation.product.promotion",
+        "style_rotation.product.runtime",
         "style_rotation.runtime.current_state",
         "style_rotation.signal.materialization",
         "style_rotation.signal.views"
@@ -682,6 +846,11 @@
         "style_rotation.api.schemas",
         "style_rotation.experiment.runtime"
       ],
+      "style_rotation.api.products": [
+        "style_rotation.api.schemas",
+        "style_rotation.product.management",
+        "style_rotation.product.runtime"
+      ],
       "style_rotation.api.schemas": [
         "style_rotation.config.current_release",
         "style_rotation.signal.views"
@@ -689,6 +858,10 @@
       "style_rotation.architecture": [],
       "style_rotation.catalog.asset_contract": [
         "style_rotation.core.canonical"
+      ],
+      "style_rotation.catalog.asset_information": [
+        "style_rotation.core.canonical",
+        "style_rotation.persistence.v024_schema"
       ],
       "style_rotation.catalog.products": [],
       "style_rotation.catalog.research_contract_types": [
@@ -721,6 +894,7 @@
       "style_rotation.core.contract_types": [],
       "style_rotation.data.asset_pool": [
         "style_rotation.config.current_release",
+        "style_rotation.core.canonical",
         "style_rotation.data.revision.reader",
         "style_rotation.persistence.v024_schema"
       ],
@@ -730,17 +904,36 @@
         "style_rotation.data.revision.contracts",
         "style_rotation.persistence.v024_schema"
       ],
+      "style_rotation.data.calendar": [],
       "style_rotation.data.contracts": [],
+      "style_rotation.data.production": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.data.revision.quality",
+        "style_rotation.factor.library_contracts"
+      ],
+      "style_rotation.data.refresh.production_current": [
+        "style_rotation.data.production"
+      ],
       "style_rotation.data.reserve": [],
       "style_rotation.data.revision.contracts": [
         "style_rotation.core.canonical",
         "style_rotation.data.revision.reader",
         "style_rotation.factor.library_contracts"
       ],
+      "style_rotation.data.revision.quality": [
+        "style_rotation.core.canonical",
+        "style_rotation.data.revision.contracts",
+        "style_rotation.data.total_return"
+      ],
       "style_rotation.data.revision.reader": [
         "style_rotation.core.canonical",
         "style_rotation.data.revision.contracts",
         "style_rotation.persistence.v024_schema"
+      ],
+      "style_rotation.data.total_return": [],
+      "style_rotation.experiment.asset_eligibility": [
+        "style_rotation.data.asset_pool"
       ],
       "style_rotation.experiment.backtest_runtime": [
         "style_rotation.catalog.research_methods",
@@ -755,6 +948,8 @@
         "style_rotation.catalog.research_methods",
         "style_rotation.core.canonical",
         "style_rotation.data.asset_pool",
+        "style_rotation.experiment.asset_eligibility",
+        "style_rotation.experiment.market_environment",
         "style_rotation.experiment.run_context",
         "style_rotation.experiment.runtime",
         "style_rotation.experiment.session",
@@ -765,7 +960,6 @@
         "style_rotation.factor.materialization",
         "style_rotation.model.runtime",
         "style_rotation.signal.views",
-        "style_rotation.strategy.defense",
         "style_rotation.strategy.runtime"
       ],
       "style_rotation.experiment.evaluation_runtime": [
@@ -775,12 +969,24 @@
         "style_rotation.experiment.run_context"
       ],
       "style_rotation.experiment.execution_constraints": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.experiment.market",
+        "style_rotation.experiment.market_environment",
         "style_rotation.experiment.run_context"
       ],
+      "style_rotation.experiment.market": [],
+      "style_rotation.experiment.market_environment": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.data.asset_pool",
+        "style_rotation.experiment.market"
+      ],
       "style_rotation.experiment.run_context": [
+        "style_rotation.catalog.research_methods",
         "style_rotation.config.current_release",
         "style_rotation.core.canonical",
-        "style_rotation.data.asset_pool"
+        "style_rotation.data.asset_pool",
+        "style_rotation.experiment.market_environment",
+        "style_rotation.factor.library_catalog"
       ],
       "style_rotation.experiment.runtime": [
         "style_rotation.catalog.research_methods",
@@ -799,6 +1005,7 @@
       "style_rotation.experiment.schedule": [
         "style_rotation.catalog.research_methods",
         "style_rotation.core.canonical",
+        "style_rotation.data.calendar",
         "style_rotation.experiment.run_context"
       ],
       "style_rotation.experiment.session": [
@@ -889,6 +1096,44 @@
       "style_rotation.persistence.v024_schema": [
         "style_rotation.persistence.base"
       ],
+      "style_rotation.product.management": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.factor.library_catalog",
+        "style_rotation.persistence.v024_schema",
+        "style_rotation.product.persistence"
+      ],
+      "style_rotation.product.persistence": [
+        "style_rotation.catalog.products",
+        "style_rotation.core.canonical"
+      ],
+      "style_rotation.product.promotion": [
+        "style_rotation.catalog.products",
+        "style_rotation.catalog.research_methods",
+        "style_rotation.config.current_release",
+        "style_rotation.data.production",
+        "style_rotation.experiment.runtime",
+        "style_rotation.model.runtime",
+        "style_rotation.persistence.v024_schema",
+        "style_rotation.product.persistence"
+      ],
+      "style_rotation.product.runtime": [
+        "style_rotation.catalog.research_methods",
+        "style_rotation.core.canonical",
+        "style_rotation.data.production",
+        "style_rotation.data.refresh.production_current",
+        "style_rotation.experiment.compilation",
+        "style_rotation.experiment.run_context",
+        "style_rotation.experiment.runtime",
+        "style_rotation.experiment.schedule",
+        "style_rotation.factor.materialization",
+        "style_rotation.model.runtime",
+        "style_rotation.persistence.v024_schema",
+        "style_rotation.product.persistence",
+        "style_rotation.signal.materialization",
+        "style_rotation.signal.views",
+        "style_rotation.strategy.defense",
+        "style_rotation.strategy.runtime"
+      ],
       "style_rotation.runtime.current_state": [],
       "style_rotation.runtime.lightgbm_trainable_aggregation": [
         "style_rotation.core.canonical",
@@ -944,17 +1189,22 @@
       "*",
       "api",
       "experiments",
-      "products"
+      "products",
+      "products/:productKey"
     ],
     "api_endpoint_literals": [
       "/api/v2/current/asset-pools",
+      "/api/v2/current/asset-pools/",
       "/api/v2/current/experiment-compilations",
       "/api/v2/current/experiment-tasks",
       "/api/v2/current/experiment-tasks/",
       "/api/v2/current/experiment-window-choices",
       "/api/v2/current/factor-library",
+      "/api/v2/current/factor-library/",
       "/api/v2/current/factor-library/facets",
       "/api/v2/current/factor-selections/resolve",
+      "/api/v2/current/products",
+      "/api/v2/current/products/",
       "/api/v2/current/research-methods",
       "/api/v2/docs",
       "/api/v2/openapi.json",
@@ -971,6 +1221,7 @@
       "frontend/src/pages/ApiPage.tsx",
       "frontend/src/pages/ExperimentsPage.tsx",
       "frontend/src/pages/PlannedPage.tsx",
+      "frontend/src/pages/ProductsPage.tsx",
       "frontend/src/pages/ResearchWorkspacePage.tsx",
       "frontend/src/research/FactorCatalog.tsx",
       "frontend/src/research/ResearchWorkspaceContext.tsx",
@@ -989,6 +1240,7 @@
       "frontend/src/test/ExperimentSession.test.ts",
       "frontend/src/test/ExperimentTaskRecovery.test.tsx",
       "frontend/src/test/FactorCatalogFlow.test.tsx",
+      "frontend/src/test/ProductsPage.test.tsx",
       "frontend/src/test/ResearchLaunchFlow.test.tsx",
       "frontend/src/test/ResearchWorkspaceState.test.ts",
       "frontend/src/test/setup.ts",

@@ -1,0 +1,265 @@
+{
+  "schema": "migratory_bird.asset_information.v0.24",
+  "document_role": "research_information_not_runtime_contract",
+  "information_version": "0.24.0",
+  "policy": {
+    "runtime_effect": "none",
+    "missing_information_effect": "show_identity_only_never_block_research",
+    "classification_role": "descriptive_only",
+    "source_rule": "curated_profiles_require_a_reviewed_or_primary_reference"
+  },
+  "templates": {
+    "US:stock": {
+      "summary_zh": "{name}（{symbol}）是候鸟资产目录中的美国上市个股。此资料页记录其研究身份、上市环境与可用数据区间。",
+      "summary_en": "{name} ({symbol}) is a US-listed stock identity in the MigratoryBird Asset catalog. This page records its research identity, listing environment, and available-data interval.",
+      "research_notes_zh": "该资产可作为合法资产池成员参与研究；公司业务和行业说明尚未经过 v0.24 专门复核时，不应从本页作进一步推断。",
+      "research_notes_en": "The Security may participate when admitted by an Asset Pool. Do not infer unreviewed company business or sector facts from this identity-only page."
+    },
+    "US:etf": {
+      "summary_zh": "{name}（{symbol}）是候鸟资产目录中的美国上市 ETF。此资料页记录其研究身份、上市环境与可用数据区间。",
+      "summary_en": "{name} ({symbol}) is a US-listed ETF identity in the MigratoryBird Asset catalog. This page records its research identity, listing environment, and available-data interval.",
+      "research_notes_zh": "若未提供专项说明，请在使用前另行核对基金目标、指数方法、费用和流动性。",
+      "research_notes_en": "When no curated profile is present, verify the fund objective, index methodology, fees, and liquidity before use."
+    },
+    "CN:etf": {
+      "summary_zh": "{name}（{symbol}）是候鸟资产目录中的 A 股市场 ETF。此资料页记录其研究身份、上市环境与可用数据区间。",
+      "summary_en": "{name} ({symbol}) is a mainland-China ETF identity in the MigratoryBird Asset catalog. This page records its research identity, listing environment, and available-data interval.",
+      "research_notes_zh": "若未提供专项说明，请在使用前另行核对基金目标、跟踪指数、费用和流动性。",
+      "research_notes_en": "When no curated profile is present, verify the fund objective, tracked index, fees, and liquidity before use."
+    },
+    "default": {
+      "summary_zh": "{name}（{symbol}）是候鸟资产目录中的研究资产。此资料页记录其可信身份和可用数据区间。",
+      "summary_en": "{name} ({symbol}) is a research Asset identity in the MigratoryBird catalog. This page records its supported identity and available-data interval.",
+      "research_notes_zh": "当前只有身份级说明；缺少说明资料不会改变数据质量或实验资格。",
+      "research_notes_en": "Only identity-level information is currently available. Missing descriptive information never changes data quality or experiment eligibility."
+    }
+  },
+  "stock_references": [
+    {
+      "market_key": "US",
+      "instrument_family": "stock",
+      "file": "evidence/v0.24/sp500_company_reference.2026-08-24.csv",
+      "as_of": "2026-08-24",
+      "source_name": "datasets/s-and-p-500-companies",
+      "source_snapshot_sha256": "3c102bb1c000463e3702e922e1d389f0f806314cf904d39ff8713bd9d07e9736",
+      "imported_content_sha256": "29300545fd3845b420f2a362f0bee4b479804d9f337451fa6a9e69260ba8f056",
+      "evidence_role": "dated_company_description_only_not_membership_or_pit_authority"
+    }
+  ],
+  "profiles": [
+    {
+      "market_key": "US", "symbol": "SPY", "classification_key": "broad_market_cap_weighted",
+      "summary_zh": "SPY 是跟踪标普 500 指数的大盘市值加权 ETF，代表美国大型上市公司整体表现。",
+      "summary_en": "SPY tracks the market-cap-weighted S&P 500 Index and represents US large-cap equities.",
+      "research_notes_zh": "候鸟把 SPY 用作美股研究的市场基准；其基准收益不扣策略交易成本。",
+      "research_notes_en": "MigratoryBird uses SPY as the US research benchmark; benchmark returns are frictionless.",
+      "sources": [{"source_type": "issuer", "label": "State Street SPY product page", "uri": "https://www.ssga.com/us/en/individual/etfs/state-street-spdr-sp-500-etf-trust-spy"}]
+    },
+    {
+      "market_key": "US", "symbol": "RSP", "classification_key": "broad_market_equal_weight",
+      "summary_zh": "RSP 跟踪标普 500 等权指数，让每个成分股在定期再平衡时获得近似相同权重。",
+      "summary_en": "RSP tracks the S&P 500 Equal Weight Index, assigning approximately equal weights at rebalance.",
+      "research_notes_zh": "它适合观察大盘内部广度，也用于候鸟 RSP/SPY63 择时防御方法。",
+      "research_notes_en": "It is useful for market-breadth research and is an input to MigratoryBird's RSP/SPY63 defense method.",
+      "sources": [{"source_type": "issuer", "label": "Invesco RSP product page", "uri": "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=Investor&ticker=RSP"}]
+    },
+    {
+      "market_key": "US", "symbol": "QQQ", "classification_key": "large_cap_growth_nasdaq100",
+      "summary_zh": "QQQ 跟踪纳斯达克 100 指数，覆盖纳斯达克上市的最大型非金融公司。",
+      "summary_en": "QQQ tracks the Nasdaq-100 Index of the largest non-financial companies listed on Nasdaq.",
+      "research_notes_zh": "其科技与成长暴露通常较高，不能视为完整美国股票市场的替代品。",
+      "research_notes_en": "Its technology and growth exposure is typically high, so it is not a total-US-market substitute.",
+      "sources": [{"source_type": "issuer", "label": "Invesco QQQ product page", "uri": "https://www.invesco.com/us/financial-products/etfs/product-detail?audienceType=investors&productId=QQQ&ticker=QQQ"}]
+    },
+    {
+      "market_key": "US", "symbol": "VTI", "classification_key": "total_us_equity",
+      "summary_zh": "VTI 提供覆盖美国大、中、小盘股票的全市场暴露。",
+      "summary_en": "VTI provides broad exposure across US large-, mid-, and small-cap equities.",
+      "research_notes_zh": "适合作为美国股票整体风险资产或广义市场比较对象。",
+      "research_notes_en": "It can represent broad US equity risk or serve as a total-market comparator.",
+      "sources": [{"source_type": "issuer", "label": "Vanguard VTI product profile", "uri": "https://investor.vanguard.com/investment-products/etfs/profile/vti"}]
+    },
+    {
+      "market_key": "US", "symbol": "IWM", "classification_key": "small_cap_blend",
+      "summary_zh": "IWM 跟踪 Russell 2000 指数，代表美国小盘股票。",
+      "summary_en": "IWM tracks the Russell 2000 Index and represents US small-cap equities.",
+      "research_notes_zh": "可用于规模轮动和小盘风险偏好研究。",
+      "research_notes_en": "It is useful for size rotation and small-cap risk-appetite research.",
+      "sources": [{"source_type": "issuer", "label": "iShares IWM product page", "uri": "https://www.ishares.com/us/products/239710/IWM"}]
+    },
+    {
+      "market_key": "US", "symbol": "IWF", "classification_key": "large_cap_growth",
+      "summary_zh": "IWF 提供 Russell 1000 成长股暴露。", "summary_en": "IWF provides exposure to Russell 1000 growth stocks.",
+      "research_notes_zh": "用于美国大盘成长风格研究。", "research_notes_en": "It is used for US large-cap growth-style research.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "IWD", "classification_key": "large_cap_value",
+      "summary_zh": "IWD 提供 Russell 1000 价值股暴露。", "summary_en": "IWD provides exposure to Russell 1000 value stocks.",
+      "research_notes_zh": "用于美国大盘价值风格研究。", "research_notes_en": "It is used for US large-cap value-style research.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "IWO", "classification_key": "small_cap_growth",
+      "summary_zh": "IWO 提供 Russell 2000 成长股暴露。", "summary_en": "IWO provides exposure to Russell 2000 growth stocks.",
+      "research_notes_zh": "用于美国小盘成长风格研究。", "research_notes_en": "It is used for US small-cap growth-style research.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "IWN", "classification_key": "small_cap_value",
+      "summary_zh": "IWN 提供 Russell 2000 价值股暴露。", "summary_en": "IWN provides exposure to Russell 2000 value stocks.",
+      "research_notes_zh": "用于美国小盘价值风格研究。", "research_notes_en": "It is used for US small-cap value-style research.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLK", "classification_key": "sector_information_technology",
+      "summary_zh": "XLK 提供标普 500 信息技术板块暴露。", "summary_en": "XLK provides exposure to the information-technology sector of the S&P 500.",
+      "research_notes_zh": "用于美股科技行业轮动。", "research_notes_en": "It is used for US technology-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLF", "classification_key": "sector_financials",
+      "summary_zh": "XLF 提供标普 500 金融板块暴露。", "summary_en": "XLF provides exposure to the financials sector of the S&P 500.",
+      "research_notes_zh": "用于美股金融行业轮动。", "research_notes_en": "It is used for US financial-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLV", "classification_key": "sector_health_care",
+      "summary_zh": "XLV 提供标普 500 医疗保健板块暴露。", "summary_en": "XLV provides exposure to the health-care sector of the S&P 500.",
+      "research_notes_zh": "用于美股医疗行业轮动。", "research_notes_en": "It is used for US health-care-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLY", "classification_key": "sector_consumer_discretionary",
+      "summary_zh": "XLY 提供标普 500 非必需消费板块暴露。", "summary_en": "XLY provides exposure to the consumer-discretionary sector of the S&P 500.",
+      "research_notes_zh": "用于美股可选消费行业轮动。", "research_notes_en": "It is used for US consumer-discretionary-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLP", "classification_key": "sector_consumer_staples",
+      "summary_zh": "XLP 提供标普 500 必需消费板块暴露。", "summary_en": "XLP provides exposure to the consumer-staples sector of the S&P 500.",
+      "research_notes_zh": "用于美股必需消费行业轮动。", "research_notes_en": "It is used for US consumer-staples-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLI", "classification_key": "sector_industrials",
+      "summary_zh": "XLI 提供标普 500 工业板块暴露。", "summary_en": "XLI provides exposure to the industrials sector of the S&P 500.",
+      "research_notes_zh": "用于美股工业行业轮动。", "research_notes_en": "It is used for US industrial-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLE", "classification_key": "sector_energy",
+      "summary_zh": "XLE 提供标普 500 能源板块暴露。", "summary_en": "XLE provides exposure to the energy sector of the S&P 500.",
+      "research_notes_zh": "用于美股能源行业轮动。", "research_notes_en": "It is used for US energy-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "XLU", "classification_key": "sector_utilities",
+      "summary_zh": "XLU 提供标普 500 公用事业板块暴露。", "summary_en": "XLU provides exposure to the utilities sector of the S&P 500.",
+      "research_notes_zh": "用于美股公用事业行业轮动。", "research_notes_en": "It is used for US utilities-sector rotation.",
+      "sources": [{"source_type": "issuer", "label": "Select Sector SPDR product catalog", "uri": "https://www.sectorspdrs.com/"}]
+    },
+    {
+      "market_key": "US", "symbol": "SHY", "classification_key": "us_treasury_1_3y",
+      "summary_zh": "SHY 提供 1 至 3 年期美国国债暴露。", "summary_en": "SHY provides exposure to 1-3 year US Treasury bonds.",
+      "research_notes_zh": "久期相对较短，可用于防御资产和利率敏感度比较。", "research_notes_en": "Its relatively short duration is useful for defensive allocation and rate-sensitivity comparisons.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "IEF", "classification_key": "us_treasury_7_10y",
+      "summary_zh": "IEF 提供 7 至 10 年期美国国债暴露。", "summary_en": "IEF provides exposure to 7-10 year US Treasury bonds.",
+      "research_notes_zh": "用于中期国债、防御配置和利率敏感度研究。", "research_notes_en": "It is used for intermediate-Treasury, defensive-allocation, and rate-sensitivity research.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "US", "symbol": "TLT", "classification_key": "us_treasury_20y_plus",
+      "summary_zh": "TLT 提供 20 年以上美国国债暴露。", "summary_en": "TLT provides exposure to US Treasury bonds with remaining maturities above 20 years.",
+      "research_notes_zh": "久期较长，对利率变化通常更敏感。", "research_notes_en": "Its long duration generally makes it more sensitive to interest-rate changes.",
+      "sources": [{"source_type": "issuer", "label": "iShares ETF product catalog", "uri": "https://www.ishares.com/us/products/etf-investments"}]
+    },
+    {
+      "market_key": "CN", "symbol": "510050", "classification_key": "large_cap",
+      "summary_zh": "510050（50ETF）提供上证 50 大盘蓝筹风格暴露。", "summary_en": "510050 (50ETF) provides large-cap blue-chip exposure represented by the SSE 50.",
+      "research_notes_zh": "属于 A 股风格池的大盘资产。", "research_notes_en": "It is the large-cap member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510300", "classification_key": "core_broad",
+      "summary_zh": "510300（300ETF）提供沪深 300 核心宽基暴露。", "summary_en": "510300 (300ETF) provides core broad-market exposure represented by the CSI 300.",
+      "research_notes_zh": "同时是 A 股风格池成员与候鸟 A 股实验基准。", "research_notes_en": "It is both a style-pool member and MigratoryBird's mainland-China research benchmark."
+    },
+    {
+      "market_key": "CN", "symbol": "510500", "classification_key": "mid_cap",
+      "summary_zh": "510500（500ETF）提供中证 500 中盘风格暴露。", "summary_en": "510500 (500ETF) provides mid-cap exposure represented by the CSI 500.",
+      "research_notes_zh": "属于 A 股风格池的中盘资产。", "research_notes_en": "It is the mid-cap member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "512100", "classification_key": "small_cap",
+      "summary_zh": "512100（1000ETF）提供中证 1000 小盘风格暴露。", "summary_en": "512100 (1000ETF) provides small-cap exposure represented by the CSI 1000.",
+      "research_notes_zh": "属于 A 股风格池的小盘资产。", "research_notes_en": "It is the small-cap member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "159915", "classification_key": "growth",
+      "summary_zh": "159915（创业板ETF）提供创业板成长风格暴露。", "summary_en": "159915 provides ChiNext growth-oriented equity exposure.",
+      "research_notes_zh": "属于 A 股风格池的成长资产。", "research_notes_en": "It is the growth member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "512040", "classification_key": "value",
+      "summary_zh": "512040（价值ETF）提供 A 股价值风格暴露。", "summary_en": "512040 provides mainland-China value-style equity exposure.",
+      "research_notes_zh": "属于 A 股风格池的价值资产。", "research_notes_en": "It is the value member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510880", "classification_key": "dividend",
+      "summary_zh": "510880（红利ETF）提供 A 股高股息风格暴露。", "summary_en": "510880 provides mainland-China high-dividend equity exposure.",
+      "research_notes_zh": "属于 A 股风格池的红利资产。", "research_notes_en": "It is the dividend member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "512260", "classification_key": "low_volatility",
+      "summary_zh": "512260（500低波ETF）提供中证 500 低波动风格暴露。", "summary_en": "512260 provides low-volatility exposure within the CSI 500 universe.",
+      "research_notes_zh": "属于 A 股风格池的低波动资产。", "research_notes_en": "It is the low-volatility member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "515910", "classification_key": "quality",
+      "summary_zh": "515910（质量ETF）提供 A 股质量风格暴露。", "summary_en": "515910 provides mainland-China quality-style equity exposure.",
+      "research_notes_zh": "属于 A 股风格池的质量资产。", "research_notes_en": "It is the quality member of the mainland-China style pool."
+    },
+    {
+      "market_key": "CN", "symbol": "588000", "classification_key": "star_market",
+      "summary_zh": "588000（科创50ETF）提供科创板 50 指数暴露。", "summary_en": "588000 provides exposure to the STAR 50 Index.",
+      "research_notes_zh": "它是可选风格成员；选择后，严格子集的合法起点会受其较短历史限制。", "research_notes_en": "It is optional; selecting it can move a strict subset's legal start later because of its shorter history."
+    },
+    {
+      "market_key": "CN", "symbol": "510160", "classification_key": "industry_upgrade",
+      "summary_zh": "510160（产业升级ETF）用于表达 A 股产业升级主题暴露。", "summary_en": "510160 represents a mainland-China industrial-upgrade theme.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510150", "classification_key": "consumer",
+      "summary_zh": "510150（消费ETF）提供 A 股消费行业暴露。", "summary_en": "510150 provides mainland-China consumer-sector exposure.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510230", "classification_key": "financial",
+      "summary_zh": "510230（金融ETF）提供 A 股金融行业暴露。", "summary_en": "510230 provides mainland-China financial-sector exposure.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    },
+    {
+      "market_key": "CN", "symbol": "159909", "classification_key": "tmt",
+      "summary_zh": "159909（TMT50ETF）提供科技、媒体与通信相关暴露。", "summary_en": "159909 provides technology, media, and telecommunications-related exposure.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510410", "classification_key": "natural_resources",
+      "summary_zh": "510410（资源ETF）提供 A 股自然资源相关行业暴露。", "summary_en": "510410 provides mainland-China natural-resources-related exposure.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    },
+    {
+      "market_key": "CN", "symbol": "510660", "classification_key": "health_care",
+      "summary_zh": "510660（医药ETF）提供 A 股医药与医疗保健行业暴露。", "summary_en": "510660 provides mainland-China pharmaceutical and health-care exposure.",
+      "research_notes_zh": "属于 A 股行业轮动池。", "research_notes_en": "It is a member of the mainland-China industry-rotation pool."
+    }
+  ],
+  "shared_sources": {
+    "CN": [{"source_type": "reviewed_internal", "label": "v0.24 A股 ETF 研究选择清单", "uri": "evidence/v0.24/cn_etf_research_selection.v0.24.0.json", "as_of": "2026-08-27"}],
+    "US": [{"source_type": "reviewed_internal", "label": "v0.24 已迁移资产身份与上市证据", "uri": "catalog.security/catalog.listing"}]
+  }
+}

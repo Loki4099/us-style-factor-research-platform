@@ -1,0 +1,70 @@
+{
+  "schema_version": "v0.24.cn_etf_research_selection.v1",
+  "document_role": "reviewed_publication_input_not_data_contract",
+  "selection_key": "cn_etf_style9_plus_star1_and_industry6",
+  "approved_scope": {
+    "market_key": "CN",
+    "instrument_family": "etf",
+    "currency": "CNY",
+    "benchmark_security_key": "cn:xshg:510300"
+  },
+  "source_evidence_policy": {
+    "primary_history": "user_curated_akshare_sina_ohlcv_with_official_exchange_identity_and_corporate_action_evidence",
+    "wind_validation_scope": "limited_representative_close_price_cross_check_only",
+    "wind_validated_research_categories": [
+      "large_cap",
+      "small_cap",
+      "growth",
+      "dividend"
+    ],
+    "wind_does_not_validate": [
+      "all_selected_etfs",
+      "open_high_low_volume_amount",
+      "daily_trading_status",
+      "complete_corporate_action_adjustment",
+      "full_history_continuity"
+    ],
+    "forbidden_publication_sources": [
+      "yahoo_cn_etf_history",
+      "baostock_limited_history_probe"
+    ],
+    "publication_rule": "pass_each_asset_with_primary_source_lineage_official_evidence_and_v0.24_quality_gates; never infer full validation from the limited Wind comparison"
+  },
+  "pools": [
+    {
+      "pool_key": "cn_etf_style9_plus_star1",
+      "display_name": "A股风格 ETF 9+1",
+      "members": [
+        {"code": "510050", "mic": "XSHG", "name": "50ETF", "research_label": "large_cap", "optional": false},
+        {"code": "510300", "mic": "XSHG", "name": "300ETF", "research_label": "core_broad", "optional": false},
+        {"code": "510500", "mic": "XSHG", "name": "500ETF", "research_label": "mid_cap", "optional": false},
+        {"code": "512100", "mic": "XSHG", "name": "1000ETF", "research_label": "small_cap", "optional": false},
+        {"code": "159915", "mic": "XSHE", "name": "创业板ETF易方达", "research_label": "growth", "optional": false},
+        {"code": "512040", "mic": "XSHG", "name": "价值ETF富国", "research_label": "value", "optional": false},
+        {"code": "510880", "mic": "XSHG", "name": "红利ETF", "research_label": "dividend", "optional": false},
+        {"code": "512260", "mic": "XSHG", "name": "500低波ETF", "research_label": "low_volatility", "optional": false},
+        {"code": "515910", "mic": "XSHG", "name": "质量ETF", "research_label": "quality", "optional": false},
+        {"code": "588000", "mic": "XSHG", "name": "科创50ETF", "research_label": "star_market", "optional": true}
+      ]
+    },
+    {
+      "pool_key": "cn_etf_industry6",
+      "display_name": "A股行业 ETF 6",
+      "members": [
+        {"code": "510160", "mic": "XSHG", "name": "产业升级ETF南方", "research_label": "industry_upgrade", "optional": false},
+        {"code": "510150", "mic": "XSHG", "name": "消费ETF招商", "research_label": "consumer", "optional": false},
+        {"code": "510230", "mic": "XSHG", "name": "金融ETF", "research_label": "financial", "optional": false},
+        {"code": "159909", "mic": "XSHE", "name": "TMT50ETF招商", "research_label": "tmt", "optional": false},
+        {"code": "510410", "mic": "XSHG", "name": "资源ETF博时", "research_label": "natural_resources", "optional": false},
+        {"code": "510660", "mic": "XSHG", "name": "医药ETF华夏", "research_label": "health_care", "optional": false}
+      ]
+    }
+  ],
+  "runtime_policy": {
+    "research_labels_are_descriptive_only": true,
+    "market_environment_is_resolved_only_from_market_and_instrument_identity": true,
+    "optional_star_member_can_be_deselected_by_user": true,
+    "strict_selected_subset_window_includes_every_selected_member": true,
+    "benchmark_may_also_be_a_tradable_pool_member": true
+  }
+}

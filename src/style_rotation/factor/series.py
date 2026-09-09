@@ -542,29 +542,35 @@ def factor_dependency_roles(
     registry: FactorRegistry,
     definition: FactorDefinition,
 ) -> tuple[str, ...]:
-    field_keys = _field_keys(definition.raw_expression)
+    field_keys = _expanded_input_keys(registry, definition)
+    bindings_by_key = {
+        item.input_key: item for item in registry.input_contract.input_bindings
+    }
     roles = {"calendar"}
     for key in field_keys:
-        if key.startswith("SPY."):
-            roles.add("benchmark_market")
-        elif key.startswith("RSP."):
-            roles.add("equal_weight_benchmark")
-        elif key.startswith("vix."):
-            roles.add("implied_volatility")
-        elif key.startswith("dgs10."):
-            roles.add("treasury_10y")
-        elif key.startswith("dgs2."):
-            roles.add("treasury_2y")
-        elif key.startswith("dgs3mo."):
-            roles.add("treasury_3mo")
-        else:
-            roles.add("valuation_market")
-    known_inputs = {item.input_key for item in registry.input_contract.input_bindings}
-    if not field_keys.issubset(known_inputs):
-        raise ValueError(
-            f"Factor definition has unbound dependency fields: {sorted(field_keys - known_inputs)}"
-        )
+        binding = bindings_by_key.get(key)
+        if binding is None:
+            raise ValueError(f"Factor definition has unbound dependency field: {key}")
+        roles.add(binding.dataset_role)
     return tuple(sorted(roles))
+
+
+def _expanded_input_keys(
+    registry: FactorRegistry,
+    definition: FactorDefinition,
+) -> set[str]:
+    derived = {
+        item.derived_key: item for item in registry.input_contract.derived_inputs
+    }
+    discovered = _field_keys(definition.raw_expression)
+    pending = list(discovered & set(derived))
+    while pending:
+        key = pending.pop()
+        reached = _field_keys(derived[key].expression)
+        fresh = reached - discovered
+        discovered.update(fresh)
+        pending.extend(fresh & set(derived))
+    return discovered - set(derived)
 
 
 def canonical_dependencies(

@@ -64,14 +64,19 @@ class EvaluationRuntime:
         inputs: ResolvedRunInputs,
         backtest: BacktestRuntimeResult,
     ) -> EvaluationRuntimeResult:
-        policy = current_research_method_registry().result_evaluation
-        rate_role = next(
-            (
-                item.dataset_role
-                for item in inputs.context.dataset_bindings
-                if item.data_category == "rate_observation"
-            ),
-            None,
+        methods = current_research_method_registry()
+        policy = methods.result_evaluation
+        environment = methods.market_environment(
+            inputs.context.market_execution_environment_key
+        )
+        defense_variant_key = backtest.strategy.request.defense_variant_key
+        reserve_policy = (
+            None
+            if defense_variant_key == "none"
+            else methods.defense_allocation(defense_variant_key).reserve_balance
+        )
+        rate_role = (
+            None if reserve_policy is None else reserve_policy.accrual_policy.dataset_role
         )
         rate_frame = inputs._frame_view(rate_role) if rate_role is not None else None
         identity = {
@@ -105,7 +110,14 @@ class EvaluationRuntime:
             if rate_curve is None:
                 if rate_frame is None:
                     raise EvaluationRuntimeError("evaluation_risk_free_binding_is_unavailable")
-                rate_curve = _rate_curve(rate_frame)
+                if reserve_policy is None:
+                    raise EvaluationRuntimeError(
+                        "evaluation_reserve_policy_is_unavailable"
+                    )
+                rate_curve = _rate_curve(
+                    rate_frame,
+                    series_key=reserve_policy.accrual_policy.series_key,
+                )
                 self._rate_curves[rate_key] = rate_curve
             self._rate_keys_by_context.setdefault(context_id, set()).add(rate_key)
         path_started = perf_counter()
@@ -132,6 +144,11 @@ class EvaluationRuntime:
                 sliced,
                 baseline_date=baseline_date,
                 rate_curve=rate_curve,
+                constant_cash_nav=(
+                    reserve_policy is None
+                    and environment.uninvested_cash_policy_key
+                    == "constant_nav_one_v1"
+                ),
             )
             metric_rows.extend(
                 {
@@ -147,10 +164,8 @@ class EvaluationRuntime:
         metric_seconds = perf_counter() - metric_started
         windows = pd.DataFrame(window_rows)
         metrics = pd.DataFrame(metric_rows)
-        quality = (
+        quality = "passed" if reserve_policy is None or rate_frame is not None else (
             "warning_risk_free_not_bound"
-            if rate_frame is None
-            else "passed"
         )
         result = EvaluationRuntimeResult(
             evaluation_id=uuid.uuid5(
@@ -271,6 +286,7 @@ def _metrics(
     *,
     baseline_date: date,
     rate_curve: _RateCurve | None,
+    constant_cash_nav: bool = False,
 ) -> tuple[tuple[str, str, float | None, str | None], ...]:
     net_returns = _returns(path["net_nav"].to_numpy(dtype=np.float64))
     elapsed = (path["session_date"].iloc[-1] - baseline_date).days / _CALENDAR_DAYS
@@ -281,6 +297,7 @@ def _metrics(
         path["session_date"],
         rate_curve,
         baseline_date=baseline_date,
+        constant_cash_nav=constant_cash_nav,
     )
     if risk_free is None:
         sharpe = None
@@ -320,12 +337,12 @@ def _maximum_drawdown(nav: np.ndarray) -> float:
     return float(np.min(wealth / peaks - 1.0))
 
 
-def _rate_curve(frame: pd.DataFrame) -> _RateCurve:
+def _rate_curve(frame: pd.DataFrame, *, series_key: str) -> _RateCurve:
     required = {"series_key", "observation_date", "available_date", "annual_rate_percent"}
     if not required.issubset(frame.columns):
         raise EvaluationRuntimeError("evaluation_risk_free_schema_is_incomplete")
     rates = frame.loc[
-        frame["series_key"].astype(str).eq("dgs3mo_daily"),
+        frame["series_key"].astype(str).eq(series_key),
         ["observation_date", "available_date", "annual_rate_percent"],
     ].copy()
     rates["observation_date"] = pd.to_datetime(
@@ -356,8 +373,11 @@ def _risk_free_returns(
     curve: _RateCurve | None,
     *,
     baseline_date: date,
+    constant_cash_nav: bool = False,
 ) -> tuple[np.ndarray | None, str | None]:
     if curve is None:
+        if constant_cash_nav:
+            return np.zeros(len(sessions), dtype=np.float64), None
         return None, "risk_free_dataset_not_bound"
     if not len(curve.available_days):
         return None, "risk_free_observation_not_available"

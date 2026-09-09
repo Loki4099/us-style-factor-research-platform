@@ -27,9 +27,10 @@ from style_rotation.data.baseline import (
     RevisionInput,
     V024BaselineRepository,
 )
-from style_rotation.data.calendar import XNYSCalendarGenerator
+from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.current_membership import (
+    CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS,
     NASDAQ_LISTED_URL,
     OTHER_LISTED_URL,
     STATE_STREET_SPY_HOLDINGS_URL,
@@ -47,12 +48,16 @@ from style_rotation.data.production import (
     assess_production_market_revision,
     build_production_refresh_plan,
     latest_safe_completed_session,
-    resolve_v024_production_history_requirement,
 )
 from style_rotation.data.production_repository import V024ProductionRefreshRepository
 from style_rotation.data.refresh.cleaning import (
+    build_total_return_panel,
     clean_yahoo_chart_payload,
     merge_canonical_increment,
+)
+from style_rotation.data.refresh.cn_sina import (
+    AkshareSinaDailySeriesProvider,
+    clean_akshare_sina_payload,
 )
 from style_rotation.data.refresh.contracts import load_daily_refresh_policy
 from style_rotation.data.refresh.planning import (
@@ -97,6 +102,18 @@ _MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
         "increment": "ten_session_overlap_with_full_window_rebase_fallback",
     }
 )
+_CN_MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
+    {
+        "contract": "MigratoryBird-v0.24.system_forward_total_return_ohlc",
+        "provider": "akshare_sina",
+        "provider_coordinate": "sina_raw_ohlcv_plus_hfq_action_evidence",
+        "split_normalization": "raw_price_times_s; raw_volume_divided_by_s",
+        "cash_distribution": "positive_increment_of_cumulative_u",
+        "provider_hfq_price": "never_published",
+        "source_range": "capture_full_history_then_publish_completed_bound_sessions",
+        "publication_coordinate": "rebase_after_bound_window_selection",
+    }
+)
 
 
 def main() -> int:
@@ -107,7 +124,11 @@ def main() -> int:
     engine = create_postgres_engine(arguments.database_url)
     lane = PRODUCTION_LANES[arguments.lane]
     output_root = (arguments.object_root / arguments.lane).resolve()
+    calendar_root = (
+        arguments.object_root / "shared" / f"{lane.market_key.lower()}-calendar"
+    ).resolve()
     output_root.mkdir(parents=True, exist_ok=True)
+    calendar_root.mkdir(parents=True, exist_ok=True)
     repository = V024BaselineRepository(engine)
     operations = V024ProductionRefreshRepository(engine)
     try:
@@ -120,7 +141,11 @@ def main() -> int:
             contract_release_sha256=_CONTRACT_RELEASE_SHA256,
             data_contract_sha256=_DATA_CONTRACT_SHA256,
         )
-        target_session, generated_calendar = _target_calendar(now, arguments.target_session)
+        target_session, generated_calendar = _target_calendar(
+            now,
+            arguments.target_session,
+            market_key=lane.market_key,
+        )
         context = _resolve_lane_context(engine, arguments.lane)
         if context.get("production_coverage_end") is not None and (
             context["production_coverage_end"] >= target_session
@@ -152,7 +177,11 @@ def main() -> int:
                 )
             if current_membership is not None:
                 _bind_current_membership(context, current_membership)
-        preflight = _preflight_context(context, target_session=target_session)
+        preflight = _preflight_context(
+            context,
+            lane_key=arguments.lane,
+            target_session=target_session,
+        )
         if preflight:
             result = {
                 "status": "blocked_before_network",
@@ -164,25 +193,28 @@ def main() -> int:
             }
             print(json.dumps(result, sort_keys=True))
             return 2
-        required_history = resolve_v024_production_history_requirement(
-            Path("v0.24/registries/factors.v0.24.0.json")
-        )
+        refresh_policy = load_daily_refresh_policy(lane.market_key)
+        asset_history_retention = refresh_policy.production_history_retention_sessions
         calendar_manifest, calendar_revision_id, calendar_assessment = _publish_calendar(
             repository,
             context=context,
             generated=generated_calendar,
             target_session=target_session,
-            required_history_sessions=required_history,
-            output_root=output_root,
+            asset_history_retention_sessions=asset_history_retention,
+            output_root=calendar_root,
         )
         subjects = _subjects(
             engine,
             context=context,
             lane_key=arguments.lane,
             target_session=target_session,
-            required_history_sessions=required_history,
         )
-        provider = YahooDailySeriesProvider(DirectYahooChartAdapter())
+        provider = _provider(lane.market_key)
+        cleaning_fingerprint = (
+            _CN_MARKET_CLEANING_FINGERPRINT
+            if lane.market_key == "CN"
+            else _MARKET_CLEANING_FINGERPRINT
+        )
         plan = build_production_refresh_plan(
             lane=arguments.lane,
             universe_definition_id=context["universe_definition_id"],
@@ -191,9 +223,10 @@ def main() -> int:
             calendar_sessions=tuple(
                 item.session_date for item in generated_calendar.sessions
             ),
+            asset_history_retention_sessions=asset_history_retention,
             subjects=subjects,
             provider_contract_fingerprint=provider.contract_fingerprint,
-            cleaning_fingerprint=_MARKET_CLEANING_FINGERPRINT,
+            cleaning_fingerprint=cleaning_fingerprint,
             calendar_revision_fingerprint=calendar_manifest.revision_fingerprint,
             parent_market_revision_fingerprint=context.get("parent_market_fingerprint"),
             expected_head_generation=context.get("production_head_generation"),
@@ -206,7 +239,7 @@ def main() -> int:
                 "activation_channel": plan.activation_channel,
                 "target_session": plan.target_session.isoformat(),
                 "subject_count": len(plan.subjects),
-                "required_history_sessions": len(plan.required_sessions),
+                "asset_history_retention_sessions": len(plan.asset_history_sessions),
                 "acquisition_start": plan.acquisition_start.isoformat(),
                 "plan_fingerprint": plan.fingerprint,
                 "network_request_count": 0,
@@ -252,7 +285,7 @@ def main() -> int:
                     next(item for item in catalog.datasets if item.key == "market_daily_bar")
                     .model_dump(mode="json")
                 ),
-                cleaning_version_fingerprint=_MARKET_CLEANING_FINGERPRINT,
+                cleaning_version_fingerprint=plan.cleaning_fingerprint,
                 source_identity_by_subject=source_by_listing,
                 parent=parent_manifest,
             )
@@ -324,22 +357,35 @@ def main() -> int:
                     run,
                     security_sid=item["security_sid"],
                     listing_sid=item["listing_sid"],
+                    provider_key=plan.subjects[0].provider_key,
                     provider_symbol=item["provider_symbol"],
                     first_evidenced_session=plan.acquisition_start,
                     through_session=plan.target_session,
                     source_payload_hash=item["payload_hash"],
                 )
+            lane_contains_benchmark = plan.lane in {
+                "us_etf_exact20",
+                "cn_etf_style9_plus_star1",
+            }
             benchmark_revision_id = (
                 market_revision_id
-                if plan.lane == "us_etf_exact20"
+                if lane_contains_benchmark
                 else context["benchmark_market_revision_id"]
             )
             benchmark_assessment_id = (
                 market_assessment.quality_assessment_id
-                if plan.lane == "us_etf_exact20"
+                if lane_contains_benchmark
                 else context["benchmark_quality_assessment_id"]
             )
-            bindings = (
+            shared_rate_assessment_id: uuid.UUID | None = None
+            if plan.market_key == "US":
+                shared_rate_assessment_id = _assess_shared_production_rate(
+                    repository,
+                    context["shared_research_bindings"]["treasury_3mo"],
+                    target_session=plan.target_session,
+                    assessed_at=knowledge_cutoff,
+                )
+            bindings = [
                 ResearchAssetBinding(
                     dataset_role="calendar",
                     data_category="trading_calendar_session",
@@ -361,11 +407,31 @@ def main() -> int:
                     dataset_revision_id=benchmark_revision_id,
                     quality_assessment_id=benchmark_assessment_id,
                 ),
-            )
+            ]
+            if plan.market_key == "US":
+                shared_rates = context["shared_research_bindings"]["treasury_3mo"]
+                bindings.extend(
+                    (
+                        ResearchAssetBinding(
+                            dataset_role="equal_weight_benchmark",
+                            data_category="daily_ohlcv_market_bar",
+                            dataset_key="market_daily_bar",
+                            dataset_revision_id=benchmark_revision_id,
+                            quality_assessment_id=benchmark_assessment_id,
+                        ),
+                        ResearchAssetBinding(
+                            dataset_role="treasury_3mo",
+                            data_category="rate_observation",
+                            dataset_key="reference_rate_observation",
+                            dataset_revision_id=shared_rates["dataset_revision_id"],
+                            quality_assessment_id=shared_rate_assessment_id,
+                        ),
+                    )
+                )
             publication = repository.publish_production_asset_pool(
                 universe_definition_id=plan.universe_definition_id,
                 membership_revision_id=plan.membership_revision_id,
-                bindings=bindings,
+                bindings=tuple(bindings),
                 eligibility=tuple(
                     ProductionEligibilityRow(**asdict(item))
                     for item in quality_report.eligibility
@@ -376,11 +442,12 @@ def main() -> int:
                 coverage_end=plan.target_session,
                 disclosure_document={
                     "lane": plan.lane,
-                    "market_region": plan.market_region,
-                    "asset_class": plan.asset_class,
-                    "instrument_scope": plan.instrument_scope,
-                    "required_history_sessions": len(plan.required_sessions),
-                    "provider_adjusted_close": "evidence_only",
+                    "market_key": plan.market_key,
+                    "instrument_family": plan.instrument_family,
+                    "asset_history_retention_sessions": len(plan.asset_history_sessions),
+                    "provider_adjusted_close": (
+                        "evidence_only" if plan.market_key == "US" else "not_used"
+                    ),
                     "price_semantics": "system_forward_cumulative_total_return_ohlc",
                     "refresh": acquisition_stats,
                     "eligibility": _eligibility_disclosure(quality_report.eligibility),
@@ -409,7 +476,7 @@ def main() -> int:
                 "asset_pool_revision_id": str(publication.asset_pool_revision_id),
                 "quality_gate_id": str(publication.quality_gate_id),
                 "head_generation": generation,
-                "required_history_sessions": len(plan.required_sessions),
+                "asset_history_retention_sessions": len(plan.asset_history_sessions),
                 "refresh": acquisition_stats,
                 "membership_count": context.get("current_membership_count"),
                 "eligibility": _eligibility_disclosure(quality_report.eligibility),
@@ -419,11 +486,7 @@ def main() -> int:
                 summary_document=result,
                 knowledge_cutoff_at=knowledge_cutoff,
             )
-            acceptance_name = (
-                "wp2.4-acceptance.json"
-                if plan.lane == "us_stock_sp500"
-                else "wp2.3-acceptance.json"
-            )
+            acceptance_name = f"{plan.lane}-production-acceptance.v0.24.json"
             _write_json(output_root / acceptance_name, result)
             print(json.dumps(result, sort_keys=True))
             return 0
@@ -647,7 +710,10 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
             select(
                 _BINDING.c.dataset_role,
                 _BINDING.c.dataset_revision_id,
+                _BINDING.c.quality_assessment_id,
                 _REVISION.c.revision_fingerprint,
+                _REVISION.c.coverage_start,
+                _REVISION.c.coverage_end,
             )
             .select_from(
                 _HEAD.join(
@@ -671,7 +737,41 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
             )
         ).mappings()
         bindings = {str(item["dataset_role"]): dict(item) for item in binding_rows}
+        shared_research_rows = connection.execute(
+            select(
+                _BINDING.c.dataset_role,
+                _BINDING.c.dataset_revision_id,
+                _BINDING.c.quality_assessment_id,
+                _REVISION.c.revision_fingerprint,
+                _REVISION.c.coverage_start,
+                _REVISION.c.coverage_end,
+            )
+            .select_from(
+                _HEAD.join(
+                    _RELEASE,
+                    _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
+                )
+                .join(
+                    _BINDING,
+                    _BINDING.c.data_binding_set_id == _RELEASE.c.data_binding_set_id,
+                )
+                .join(
+                    _REVISION,
+                    _REVISION.c.dataset_revision_id == _BINDING.c.dataset_revision_id,
+                )
+            )
+            .where(
+                and_(
+                    _HEAD.c.usage_profile == "research_backtest",
+                    _HEAD.c.activation_channel == lane.research_source_channel,
+                    _BINDING.c.dataset_role.in_(("treasury_3mo",)),
+                )
+            )
+        ).mappings()
     context = dict(research)
+    context["shared_research_bindings"] = {
+        str(item["dataset_role"]): dict(item) for item in shared_research_rows
+    }
     if production is not None:
         context.update(
             {
@@ -689,7 +789,20 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
         )
     context["calendar_parent_revision_id"] = bindings["calendar"]["dataset_revision_id"]
     context["calendar_parent_fingerprint"] = bindings["calendar"]["revision_fingerprint"]
-    if lane_key == "us_stock_sp500":
+    context["benchmark_market_revision_id"] = bindings["benchmark_market"][
+        "dataset_revision_id"
+    ]
+    context["benchmark_quality_assessment_id"] = bindings["benchmark_market"][
+        "quality_assessment_id"
+    ]
+    context["benchmark_coverage_end"] = production[
+        "coverage_end"
+    ] if production is not None else research["membership_coverage_end"]
+    benchmark_lane = {
+        "us_stock_sp500": "us_etf_exact20",
+        "cn_etf_industry6": "cn_etf_style9_plus_star1",
+    }.get(lane_key)
+    if benchmark_lane is not None:
         with engine.connect() as connection:
             benchmark = (
                 connection.execute(
@@ -713,7 +826,7 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                         and_(
                             _HEAD.c.usage_profile == "production_current",
                             _HEAD.c.activation_channel
-                            == PRODUCTION_LANES["us_etf_exact20"].activation_channel,
+                            == PRODUCTION_LANES[benchmark_lane].activation_channel,
                             _BINDING.c.dataset_role == "benchmark_market",
                         )
                     )
@@ -736,26 +849,46 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
     return context
 
 
-def _preflight_context(context: dict[str, Any], *, target_session: date) -> list[str]:
+def _preflight_context(
+    context: dict[str, Any],
+    *,
+    lane_key: ProductionLane,
+    target_session: date,
+) -> list[str]:
     blockers: list[str] = []
     if (
         context["membership_mode"] != "fixed_research_selection"
-        and context["membership_coverage_end"] < target_session
+        and (
+            target_session - context["membership_coverage_end"]
+        ).days > CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS
     ):
         blockers.append("current_membership_evidence_stale")
-    if context.get("membership_mode") != "fixed_research_selection" and (
+    if lane_key == "us_stock_sp500" and (
         context.get("benchmark_coverage_end") is None
         or context["benchmark_coverage_end"] < target_session
     ):
         blockers.append("current_spy_benchmark_not_available")
+    if lane_key in {"us_stock_sp500", "us_etf_exact20"} and (
+        "treasury_3mo" not in context["shared_research_bindings"]
+    ):
+        blockers.append("shared_treasury_3mo_binding_not_available")
+    if lane_key == "cn_etf_industry6" and (
+        context.get("benchmark_coverage_end") is None
+        or context["benchmark_coverage_end"] < target_session
+    ):
+        blockers.append("current_cn_510300_benchmark_not_available")
     return blockers
 
 
 def _target_calendar(
-    now: datetime, explicit_target: date | None
+    now: datetime,
+    explicit_target: date | None,
+    *,
+    market_key: str,
 ) -> tuple[date, Any]:
-    generated = XNYSCalendarGenerator().generate(now.date() - timedelta(days=2700), now.date())
-    policy = load_daily_refresh_policy()
+    generator = XSHGCalendarGenerator() if market_key == "CN" else XNYSCalendarGenerator()
+    generated = generator.generate(now.date() - timedelta(days=2700), now.date())
+    policy = load_daily_refresh_policy("CN" if market_key == "CN" else "US")
     safe_target = latest_safe_completed_session(
         session_closes=tuple(
             (item.session_date, item.close_at_utc) for item in generated.sessions
@@ -767,8 +900,14 @@ def _target_calendar(
         raise ValueError("requested production target is not safely complete")
     target = explicit_target or safe_target
     if target not in {item.session_date for item in generated.sessions}:
-        raise ValueError("requested production target is not an XNYS session")
+        raise ValueError("requested production target is not in the bound market calendar")
     return target, generated
+
+
+def _provider(market_key: str) -> Any:
+    if market_key == "CN":
+        return AkshareSinaDailySeriesProvider()
+    return YahooDailySeriesProvider(DirectYahooChartAdapter())
 
 
 def _subjects(
@@ -777,21 +916,26 @@ def _subjects(
     context: dict[str, Any],
     lane_key: ProductionLane,
     target_session: date,
-    required_history_sessions: int,
 ) -> tuple[ProductionRefreshSubject, ...]:
     lane = PRODUCTION_LANES[lane_key]
+    provider_key = "akshare_sina" if lane.market_key == "CN" else "yahoo_yfinance"
     identifier_type = (
         "acquisition_symbol_current"
         if context["membership_mode"] == "current_snapshot"
         else "acquisition_symbol_hint"
     )
+    identifier_session = (
+        context["membership_coverage_end"]
+        if context["membership_mode"] == "current_snapshot"
+        else target_session
+    )
     with engine.connect() as connection:
         rows = connection.execute(
             select(
                 _SECURITY.c.security_sid,
-                _SECURITY.c.asset_class,
-                _SECURITY.c.instrument_type,
+                _SECURITY.c.instrument_family,
                 _LISTING.c.listing_sid,
+                _LISTING.c.market_key,
                 _LISTING.c.venue_mic,
                 _LISTING.c.currency,
                 _LISTING.c.calendar_key,
@@ -813,7 +957,7 @@ def _subjects(
                     and_(
                         _IDENTIFIER.c.security_sid == _SECURITY.c.security_sid,
                         _IDENTIFIER.c.listing_sid == _LISTING.c.listing_sid,
-                        _IDENTIFIER.c.provider_key == "yahoo_yfinance",
+                        _IDENTIFIER.c.provider_key == provider_key,
                         _IDENTIFIER.c.identifier_type == identifier_type,
                     ),
                 )
@@ -828,9 +972,9 @@ def _subjects(
                     (_LISTING.c.valid_from.is_(None)) | (_LISTING.c.valid_from <= target_session),
                     (_LISTING.c.valid_to.is_(None)) | (_LISTING.c.valid_to > target_session),
                     (_IDENTIFIER.c.valid_from.is_(None))
-                    | (_IDENTIFIER.c.valid_from <= target_session),
+                    | (_IDENTIFIER.c.valid_from <= identifier_session),
                     (_IDENTIFIER.c.valid_to.is_(None))
-                    | (_IDENTIFIER.c.valid_to > target_session),
+                    | (_IDENTIFIER.c.valid_to > identifier_session),
                 )
             )
         ).mappings().all()
@@ -839,8 +983,8 @@ def _subjects(
     by_security: dict[uuid.UUID, dict[str, Any]] = {}
     for row in rows:
         if (
-            str(row["asset_class"]).lower() != lane.asset_class
-            or str(row["instrument_type"]).lower() != lane.instrument_scope
+            str(row["market_key"]) != lane.market_key
+            or str(row["instrument_family"]) != lane.instrument_family
         ):
             raise ValueError("production membership crosses its market/instrument lane")
         security_sid = row["security_sid"]
@@ -852,12 +996,13 @@ def _subjects(
             security_sid=item["security_sid"],
             listing_sid=item["listing_sid"],
             provider_symbol=str(item["provider_symbol"]).upper(),
+            provider_key=provider_key,
+            market_key=str(item["market_key"]),
             venue_mic=str(item["venue_mic"]),
             currency=str(item["currency"]),
             calendar_key=str(item["calendar_key"]),
             listing_valid_from=item["valid_from"] or date(1900, 1, 1),
             listing_valid_to=item["valid_to"],
-            required_history_sessions=required_history_sessions,
         )
         for item in sorted(by_security.values(), key=lambda row: str(row["security_sid"]))
     )
@@ -869,13 +1014,21 @@ def _publish_calendar(
     context: dict[str, Any],
     generated: Any,
     target_session: date,
-    required_history_sessions: int,
+    asset_history_retention_sessions: int,
     output_root: Path,
 ) -> tuple[DatasetRevisionManifest, uuid.UUID, DatasetAssessment]:
     sessions = [item for item in generated.sessions if item.session_date <= target_session]
-    sessions = sessions[-required_history_sessions:]
-    frame = pd.DataFrame([asdict(item) for item in sessions])
-    frame["calendar_key"] = "XNYS"
+    sessions = sessions[-asset_history_retention_sessions:]
+    calendar_keys = (
+        ("XSHG", "XSHE") if generated.calendar_key == "XSHG" else (generated.calendar_key,)
+    )
+    frame = pd.concat(
+        [
+            pd.DataFrame([asdict(item) for item in sessions]).assign(calendar_key=calendar_key)
+            for calendar_key in calendar_keys
+        ],
+        ignore_index=True,
+    )
     frame = frame.set_index(["calendar_key", "session_date"])
     generation_fingerprint = sha256_hexdigest(
         {
@@ -897,13 +1050,15 @@ def _publish_calendar(
         schema_fingerprint=sha256_hexdigest(
             {
                 "fields": ["calendar_key", "session_date", "open_at_utc", "close_at_utc"],
-                "calendar": "XNYS",
+                "calendars": calendar_keys,
             }
         ),
         cleaning_version_fingerprint=sha256_hexdigest(
             {"library": generated.library_name, "version": generated.library_version}
         ),
-        source_identity_by_subject={"XNYS": (context["calendar_parent_fingerprint"],)},
+        source_identity_by_subject={
+            key: (context["calendar_parent_fingerprint"],) for key in calendar_keys
+        },
     )
     revision_id = repository.publish_dataset_revision(
         manifest,
@@ -922,6 +1077,7 @@ def _publish_calendar(
         frame.reset_index().duplicated(["calendar_key", "session_date"]).any()
         or (frame["close_at_utc"] <= frame["open_at_utc"]).any()
         or sessions[-1].session_date != target_session
+        or set(frame.reset_index()["calendar_key"]) != set(calendar_keys)
     )
     policy_fingerprint = sha256_hexdigest(
         {"policy": "calendar_session_production_v0.24", "target": target_session}
@@ -969,7 +1125,7 @@ def _acquire_and_clean(
     plan: ProductionRefreshPlan,
     *,
     engine: Any,
-    provider: YahooDailySeriesProvider,
+    provider: Any,
     operations: V024ProductionRefreshRepository,
     run: Any,
     raw_root: Path,
@@ -977,7 +1133,7 @@ def _acquire_and_clean(
     max_workers: int,
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
     snapshots = DailyRawSnapshotService(engine, object_root=raw_root)
-    policy = load_daily_refresh_policy()
+    policy = load_daily_refresh_policy(plan.market_key)
     requests: dict[
         Any, tuple[ProductionRefreshSubject, uuid.UUID, date, ProviderFetchRequest, Any]
     ] = {}
@@ -1040,15 +1196,10 @@ def _acquire_and_clean(
                     response=response,
                     scope_artifact_id=run.plan_artifact_id,
                 )
-                update_frame = clean_yahoo_chart_payload(
-                    response.payload,
-                    symbol=subject.provider_symbol,
-                    listing_sid=str(subject.listing_sid),
-                    security_sid=str(subject.security_sid),
-                    as_of_at=response.as_of_at,
-                    exclude_incomplete_observations=True,
-                    exclude_invalid_observations=True,
-                    coordinate_required_start=plan.required_sessions[0],
+                update_frame = _clean_provider_payload(
+                    subject,
+                    response,
+                    plan=plan,
                 )
                 operations.finish_subject(
                     run,
@@ -1097,15 +1248,10 @@ def _acquire_and_clean(
                         response=full_response,
                         scope_artifact_id=run.plan_artifact_id,
                     )
-                    update_frame = clean_yahoo_chart_payload(
-                        full_response.payload,
-                        symbol=subject.provider_symbol,
-                        listing_sid=str(subject.listing_sid),
-                        security_sid=str(subject.security_sid),
-                        as_of_at=full_response.as_of_at,
-                        exclude_incomplete_observations=True,
-                        exclude_invalid_observations=True,
-                        coordinate_required_start=plan.required_sessions[0],
+                    update_frame = _clean_provider_payload(
+                        subject,
+                        full_response,
+                        plan=plan,
                     )
                     operations.finish_subject(
                         run,
@@ -1157,7 +1303,7 @@ def _acquire_and_clean(
     selector = merged.index.get_level_values("listing_sid").astype(str).isin(subjects) & pd.Index(
         session_values
     ).isin(required)
-    canonical = merged.loc[selector].sort_index()
+    canonical = _rebase_publication_window(merged.loc[selector].sort_index())
     incremental_count = sum(
         item["request_start"] > plan.acquisition_start for item in snapshot_rows
     )
@@ -1180,6 +1326,43 @@ def _acquire_and_clean(
             {str(item["symbol"]) for item in cleaning_findings if item.get("symbol")}
         ),
     }
+
+
+def _rebase_publication_window(frame: pd.DataFrame) -> pd.DataFrame:
+    """Anchor each Listing at the first actually published buffer session."""
+
+    rebased = frame.copy()
+    first_rows = rebased.groupby(level="listing_sid", sort=True).head(1).index
+    rebased.loc[first_rows, "cash_dividend"] = 0.0
+    rebased.loc[first_rows, "capital_gain_distribution"] = 0.0
+    return build_total_return_panel(rebased)
+
+
+def _clean_provider_payload(
+    subject: ProductionRefreshSubject,
+    response: ProviderRawResponse,
+    *,
+    plan: ProductionRefreshPlan,
+) -> pd.DataFrame:
+    if subject.provider_key == "akshare_sina":
+        return clean_akshare_sina_payload(
+            response.payload,
+            symbol=subject.provider_symbol,
+            listing_sid=str(subject.listing_sid),
+            security_sid=str(subject.security_sid),
+            as_of_at=response.as_of_at,
+            end_exclusive=plan.acquisition_end_exclusive,
+        )
+    return clean_yahoo_chart_payload(
+        response.payload,
+        symbol=subject.provider_symbol,
+        listing_sid=str(subject.listing_sid),
+        security_sid=str(subject.security_sid),
+        as_of_at=response.as_of_at,
+        exclude_incomplete_observations=True,
+        exclude_invalid_observations=True,
+        coordinate_required_start=plan.asset_history_sessions[0],
+    )
 
 
 def _slice(
@@ -1221,7 +1404,7 @@ def _incremental_start(
     if listing.empty:
         return plan.acquisition_start
     watermark = pd.Timestamp(listing.index.get_level_values("session_date").max()).date()
-    sessions = list(plan.required_sessions)
+    sessions = list(plan.asset_history_sessions)
     before = [ordinal for ordinal, session in enumerate(sessions) if session <= watermark]
     if not before:
         return plan.acquisition_start
@@ -1275,7 +1458,7 @@ def _market_assessment(
         {
             "policy": "daily_ohlcv_production_current_v0.24",
             "plan": plan.fingerprint,
-            "history_requirement": len(plan.required_sessions),
+            "asset_history_retention": len(plan.asset_history_sessions),
         }
     )
     return DatasetAssessment(
@@ -1298,11 +1481,64 @@ def _market_assessment(
         },
         disclosure_document={
             "target_session": plan.target_session.isoformat(),
-            "required_history_sessions": len(plan.required_sessions),
+            "asset_history_retention_sessions": len(plan.asset_history_sessions),
             "population_count": len(plan.subjects),
         },
         assessed_at=assessed_at,
     )
+
+
+def _assess_shared_production_rate(
+    repository: V024BaselineRepository,
+    binding: dict[str, Any],
+    *,
+    target_session: date,
+    assessed_at: datetime,
+) -> uuid.UUID:
+    """Assess one shared immutable rate revision for production use without copying it."""
+
+    coverage_end = binding["coverage_end"]
+    if not isinstance(coverage_end, date):
+        raise ValueError("shared production rate coverage is invalid")
+    staleness_days = (target_session - coverage_end).days
+    policy_document = {
+        "policy": "dgs3mo_production_available_rate_v1",
+        "series_key": "dgs3mo_daily",
+        "warning_after_calendar_days": 5,
+        "block_after_calendar_days": 10,
+        "target_session": target_session,
+    }
+    policy_fingerprint = sha256_hexdigest(policy_document)
+    blocked = staleness_days > 10
+    assessment = DatasetAssessment(
+        quality_assessment_id=uuid.uuid5(
+            uuid.NAMESPACE_URL,
+            "MigratoryBird-v0.24:dataset-assessment:"
+            f"{binding['dataset_revision_id']}:production_current:{policy_fingerprint}",
+        ),
+        dataset_revision_id=binding["dataset_revision_id"],
+        usage_profile="production_current",
+        policy_key="dgs3mo_production_available_rate_v1",
+        policy_fingerprint=policy_fingerprint,
+        admission_status="blocked" if blocked else "passed",
+        blocker_count=int(blocked),
+        finding_document={
+            "source_research_quality_assessment_id": str(binding["quality_assessment_id"]),
+            "coverage_end": coverage_end.isoformat(),
+            "staleness_calendar_days": staleness_days,
+            "warning": staleness_days > 5,
+        },
+        disclosure_document={
+            "storage": "shared_immutable_dataset_revision",
+            "profile_assessment": "production_current",
+            "no_data_copy": True,
+        },
+        assessed_at=assessed_at,
+    )
+    repository.record_dataset_assessment(assessment)
+    if blocked:
+        raise ValueError("shared production DGS3MO revision is stale")
+    return assessment.quality_assessment_id
 
 
 def _eligibility_disclosure(eligibility: tuple[Any, ...]) -> dict[str, Any]:

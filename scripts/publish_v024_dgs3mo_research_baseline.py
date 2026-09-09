@@ -19,7 +19,7 @@ from style_rotation.data.baseline import (
     DatasetAssessment,
     QualifiedImportManifest,
     ResearchAssetBinding,
-    ResearchEligibilityRow,
+    ResearchAssetStateRow,
     RevisionInput,
     V024BaselineRepository,
 )
@@ -202,20 +202,19 @@ def main() -> int:
                 ),
             )
         )
-        eligibility = tuple(
-            ResearchEligibilityRow(
+        asset_states = tuple(
+            ResearchAssetStateRow(
                 security_sid=item.security_sid,
                 listing_sid=item.listing_sid,
                 effective_from=item.effective_from,
                 effective_to=item.effective_to,
                 reason_codes=item.reason_codes,
                 is_member=item.is_member,
-                is_warmup_ready=item.is_warmup_ready,
-                is_selectable=item.is_selectable,
+                has_usable_market_data=item.has_usable_market_data,
                 is_tradable=item.is_tradable,
                 valuation_state=item.valuation_state,
             )
-            for item in pool.eligibility
+            for item in pool.asset_states
             if item.effective_from is not None and item.effective_to is not None
         )
         with engine.connect() as connection:
@@ -228,7 +227,7 @@ def main() -> int:
             universe_definition_id=pool.universe_definition_id,
             membership_revision_id=pool.membership_revision_id,
             bindings=tuple(bindings),
-            eligibility=eligibility,
+            asset_states=asset_states,
             knowledge_cutoff_at=now,
             coverage_start=pool.coverage_start,
             coverage_end=pool.coverage_end,

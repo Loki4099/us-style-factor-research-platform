@@ -2,10 +2,9 @@ import type {
   CurrentExperimentDraft,
   ResearchMethods,
 } from "../api/client";
-import {
-  selectedAssetType,
-  strategyAssetType,
-  type ResearchWorkspaceState,
+import type {
+  ResearchAssetType,
+  ResearchWorkspaceState,
 } from "../research/workspaceState";
 
 export interface ExperimentFactorChoice {
@@ -18,6 +17,7 @@ export function buildCurrentExperimentDraft(
   state: ResearchWorkspaceState,
   methods: ResearchMethods,
   factorChoices: ExperimentFactorChoice[],
+  assetType: ResearchAssetType,
 ): CurrentExperimentDraft {
   const model = methods.models.find((item) => item.family_key === state.modelFamilyKey);
   if (!model) throw new Error("current_experiment_model_is_unknown");
@@ -51,14 +51,21 @@ export function buildCurrentExperimentDraft(
     (item) => item.variant_key === state.strategyVariantKey,
   );
   if (!strategy) throw new Error("current_experiment_strategy_is_unknown");
-  if (strategyAssetType(strategy.variant_key) !== selectedAssetType(state.activationChannel)) {
+  if (!strategy.applicable_instrument_families.includes(assetType)) {
     throw new Error("current_experiment_strategy_asset_type_is_not_supported");
   }
-  if (!methods.strategy_presets.some((item) => (
+  const strategyPreset = methods.strategy_presets.find((item) => (
     item.strategy_variant_key === strategy.variant_key
     && item.preset_key === state.strategyPresetKey
-  ))) {
+  ));
+  if (!strategyPreset) {
     throw new Error("current_experiment_strategy_preset_is_not_supported");
+  }
+  if (
+    state.assetSelectionMode === "subset"
+    && state.selectedSecuritySids.length < strategyPreset.target_k
+  ) {
+    throw new Error("current_experiment_asset_subset_is_smaller_than_strategy");
   }
   const unsupportedSchedules = state.schedules.filter(
     (key) => !strategy.decision_schedule_keys.includes(key),
@@ -76,6 +83,12 @@ export function buildCurrentExperimentDraft(
   return {
     profile: "research_backtest",
     activation_channel: state.activationChannel,
+    asset_selection: {
+      mode: state.assetSelectionMode,
+      security_sids: state.assetSelectionMode === "subset"
+        ? [...state.selectedSecuritySids].sort()
+        : [],
+    },
     signals: factors.map((factor, index) => ({
       selection_key: signalKeys[index],
       definition_id: factor.definition_id,

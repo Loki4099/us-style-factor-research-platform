@@ -7,15 +7,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from scripts.refresh_v024_production_asset_pool import _assess_shared_production_rate
 from style_rotation.data.production import (
     ProductionRefreshPlan,
     ProductionRefreshSubject,
     assess_production_market_revision,
     build_production_refresh_plan,
     latest_safe_completed_session,
-    resolve_v024_production_history_requirement,
 )
 from style_rotation.data.refresh.cleaning import build_total_return_panel
+from style_rotation.data.refresh.contracts import load_daily_refresh_policy
 from style_rotation.data.revision.contracts import publish_market_daily_revision
 
 
@@ -24,11 +25,11 @@ def _subject(*, venue_mic: str = "ARCX") -> ProductionRefreshSubject:
         security_sid=uuid.uuid5(uuid.NAMESPACE_URL, "v024-production-security"),
         listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, "v024-production-listing"),
         provider_symbol="SPY",
+        market_key="US",
         venue_mic=venue_mic,
         currency="USD",
         calendar_key="XNYS",
         listing_valid_from=date(1993, 1, 29),
-        required_history_sessions=3,
     )
 
 
@@ -41,6 +42,7 @@ def _plan(subject: ProductionRefreshSubject | None = None):
         calendar_sessions=tuple(
             item.date() for item in pd.bdate_range("2026-08-17", "2026-09-02")
         ),
+        asset_history_retention_sessions=3,
         subjects=(subject or _subject(),),
         provider_contract_fingerprint="a" * 64,
         cleaning_fingerprint="b" * 64,
@@ -77,7 +79,7 @@ def _canonical(subject: ProductionRefreshSubject) -> pd.DataFrame:
 
 def test_production_plan_and_quality_pass_only_complete_current_history(tmp_path: Path) -> None:
     plan = _plan()
-    assert plan.required_sessions == (
+    assert plan.asset_history_sessions == (
         date(2026, 8, 31),
         date(2026, 9, 1),
         date(2026, 9, 2),
@@ -145,13 +147,40 @@ def test_production_plan_rejects_ambiguous_lane_and_unresolved_venue(tmp_path: P
     assert report.eligibility[0].reason_codes == ("current_venue_unresolved",)
 
 
-def test_history_requirement_and_safe_close_are_contract_derived() -> None:
-    assert (
-        resolve_v024_production_history_requirement(
-            Path("v0.24/registries/factors.v0.24.0.json")
+def test_new_listing_is_complete_from_its_own_start_not_a_downstream_lookback(
+    tmp_path: Path,
+) -> None:
+    subject = _subject().model_copy(update={"listing_valid_from": date(2026, 9, 1)})
+    plan = _plan(subject)
+    frame = _canonical(subject).reset_index()
+    frame = build_total_return_panel(
+        frame.loc[frame["session_date"] >= pd.Timestamp("2026-09-01")].set_index(
+            ["listing_sid", "session_date"]
         )
-        == 1262
     )
+    manifest = publish_market_daily_revision(
+        object_root=tmp_path / "objects",
+        manifest_root=tmp_path / "manifests",
+        dataset_key="market_daily_bar",
+        frame=frame,
+        generation_fingerprint=plan.fingerprint,
+        schema_fingerprint="e" * 64,
+        cleaning_version_fingerprint=plan.cleaning_fingerprint,
+        source_identity_by_subject={str(subject.listing_sid): ("f" * 64,)},
+    )
+
+    report = assess_production_market_revision(
+        plan=plan,
+        manifest=manifest,
+        frame=frame.reset_index(),
+    )
+
+    assert report.status == "passed"
+    assert report.eligibility[0].freshness_state == "fresh"
+
+
+def test_asset_history_retention_and_safe_close_are_asset_owned() -> None:
+    assert load_daily_refresh_policy().production_history_retention_sessions == 1262
     closes = (
         (date(2026, 7, 2), datetime(2026, 7, 2, 17, tzinfo=UTC)),
         (date(2026, 7, 6), datetime(2026, 7, 6, 20, tzinfo=UTC)),
@@ -164,3 +193,43 @@ def test_history_requirement_and_safe_close_are_contract_derived() -> None:
         )
         == date(2026, 7, 2)
     )
+
+
+def test_shared_rate_revision_gets_a_separate_production_assessment_without_copying() -> None:
+    class _Repository:
+        recorded = None
+
+        def record_dataset_assessment(self, assessment):
+            self.recorded = assessment
+            return assessment.quality_assessment_id
+
+    repository = _Repository()
+    revision_id = uuid.uuid4()
+    assessment_id = _assess_shared_production_rate(
+        repository,  # type: ignore[arg-type]
+        {
+            "dataset_revision_id": revision_id,
+            "quality_assessment_id": uuid.uuid4(),
+            "coverage_end": date(2026, 9, 3),
+        },
+        target_session=date(2026, 9, 4),
+        assessed_at=datetime(2026, 9, 5, tzinfo=UTC),
+    )
+
+    assert repository.recorded.dataset_revision_id == revision_id
+    assert repository.recorded.usage_profile == "production_current"
+    assert repository.recorded.admission_status == "passed"
+    assert repository.recorded.disclosure_document["no_data_copy"] is True
+    assert assessment_id == repository.recorded.quality_assessment_id
+
+    with pytest.raises(ValueError, match="DGS3MO revision is stale"):
+        _assess_shared_production_rate(
+            repository,  # type: ignore[arg-type]
+            {
+                "dataset_revision_id": revision_id,
+                "quality_assessment_id": uuid.uuid4(),
+                "coverage_end": date(2026, 8, 1),
+            },
+            target_session=date(2026, 9, 4),
+            assessed_at=datetime(2026, 9, 5, tzinfo=UTC),
+        )

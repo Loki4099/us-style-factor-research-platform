@@ -19,14 +19,6 @@ from style_rotation.factor.library_contracts import (
     walk_expression,
 )
 
-_REFERENCE_ROLE_BY_INPUT_PREFIX = {
-    "SPY.": "benchmark_market",
-    "RSP.": "equal_weight_benchmark",
-    "vix.": "implied_volatility",
-    "dgs10.": "treasury_10y",
-    "dgs2.": "treasury_2y",
-    "dgs3mo.": "treasury_3mo",
-}
 _RECURSIVE_HISTORY_OPERATORS = frozenset({"EMAWithSMASeed", "WilderRSI"})
 
 
@@ -129,7 +121,7 @@ def build_factor_runtime_inputs(
             values[key] = _numeric_series(market[column], key=key)
             availability[key] = market_availability.copy()
             continue
-        role = _reference_role(key)
+        role = binding.dataset_role
         if role not in workspace.bundle.roles:
             raise FactorInputError(f"factor_input_role_not_bound:{role}:{key}")
         reference_key = (role, binding.field_name, calendar[0].date(), calendar[-1].date())
@@ -333,13 +325,12 @@ def _security_market(
     security_parts: list[np.ndarray] = []
     session_parts: list[np.ndarray] = []
     by_security: dict[str, list[tuple[pd.Timestamp, pd.Timestamp, bool]]] = {}
-    for item in context.security_eligibility:
-        if not item.selection_eligible:
+    for item in context.security_asset_states:
+        if not item.population_available:
             continue
-        factor_asset_type = _factor_asset_type(item.instrument_type)
         if (
             applicable_asset_types is not None
-            and factor_asset_type not in applicable_asset_types
+            and item.instrument_family not in applicable_asset_types
         ):
             continue
         start = pd.Timestamp(item.effective_from or context.window.input_history_start)
@@ -375,19 +366,6 @@ def _security_market(
     if known.isna().any():
         raise FactorInputError("factor_calendar_close_does_not_cover_market_grid")
     return local, known
-
-
-def _factor_asset_type(instrument_type: str) -> TradableAssetType | None:
-    normalized = instrument_type.casefold().replace("-", " ").replace("_", " ").strip()
-    if "adr" in normalized or "depositary" in normalized:
-        return "adr"
-    if "etf" in normalized or "exchange traded fund" in normalized:
-        return "etf"
-    if "etp" in normalized or "exchange traded product" in normalized:
-        return "etp"
-    if normalized in {"stock", "common stock", "ordinary share"}:
-        return "stock"
-    return None
 
 
 def _reference_series(
@@ -458,13 +436,6 @@ def _reference_series(
         ),
     ).reindex(index)
     return values, availability
-
-
-def _reference_role(key: str) -> str:
-    for prefix, role in _REFERENCE_ROLE_BY_INPUT_PREFIX.items():
-        if key.startswith(prefix):
-            return role
-    raise FactorInputError(f"factor_input_role_is_undefined:{key}")
 
 
 def _field_keys(node: ExpressionNode) -> set[str]:

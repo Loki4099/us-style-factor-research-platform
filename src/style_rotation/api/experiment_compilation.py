@@ -12,6 +12,7 @@ from style_rotation.api.schemas import (
     QualitySummary,
 )
 from style_rotation.experiment.compilation import (
+    DraftAssetSelection,
     DraftModelSelection,
     DraftSignalSelection,
     DraftStrategySelection,
@@ -25,6 +26,10 @@ def experiment_draft_selection(value: CurrentExperimentDraft) -> ExperimentDraft
     return ExperimentDraftSelection(
         profile=value.profile,
         activation_channel=value.activation_channel,
+        asset_selection=DraftAssetSelection(
+            mode=value.asset_selection.mode,
+            security_sids=tuple(value.asset_selection.security_sids),
+        ),
         signals=tuple(
             DraftSignalSelection(
                 selection_key=item.selection_key,
@@ -85,6 +90,7 @@ def experiment_compilation_response(
         compiled_at=value.compiled_at,
         window_choice_id=value.window_choice_id,
         asset_pool_revision_id=value.asset_pool_revision_id,
+        market_execution_environment_key=value.market_execution_environment_key,
         signal_count=value.signal_count,
         model_count=value.model_count,
         branch_count=value.branch_count,
@@ -100,6 +106,23 @@ def _window_choice(value: ExperimentWindowChoice) -> CurrentExperimentWindowChoi
         is_default=value.is_default,
         asset_pool_revision_id=value.asset_pool_revision_id,
         asset_pool_release_fingerprint=value.asset_pool_release_fingerprint,
+        asset_selection_mode=value.asset_selection_mode,
+        eligibility_algorithm_key=value.eligibility_algorithm_key,
+        selected_security_count=value.selected_security_count,
+        required_factor_history_sessions=value.required_factor_history_sessions,
+        required_model_readiness_sessions=value.required_model_readiness_sessions,
+        minimum_strategy_population=value.minimum_strategy_population,
+        required_start_population=value.required_start_population,
+        active_start_population=value.active_start_population,
+        factor_ready_start_population=value.factor_ready_start_population,
+        expected_member_start_population=value.expected_member_start_population,
+        minimum_member_coverage_ratio=value.minimum_member_coverage_ratio,
+        minimum_factor_coverage_ratio=value.minimum_factor_coverage_ratio,
+        history_dataset_roles=list(value.history_dataset_roles),
+        result_dataset_roles=list(value.result_dataset_roles),
+        history_coverage_start=value.history_coverage_start,
+        result_coverage_start=value.result_coverage_start,
+        configuration_coverage_end=value.configuration_coverage_end,
         window=CurrentExperimentResolvedWindow(**value.window.identity_document()),
     )
 

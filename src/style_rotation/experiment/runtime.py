@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import uuid
 from collections.abc import Callable
@@ -51,8 +52,6 @@ from style_rotation.signal.materialization import (
 )
 from style_rotation.signal.views import CompiledSignalView
 from style_rotation.strategy.defense import (
-    DEFENSE_VARIANT_KEY,
-    SOURCE_FACTOR_DEFINITION_ID,
     RelativeStrengthDefenseResult,
     build_relative_strength_defense,
 )
@@ -63,6 +62,8 @@ from style_rotation.strategy.runtime import (
     StrategyRuntime,
     StrategyRuntimeResult,
 )
+
+LOGGER = logging.getLogger(__name__)
 
 StageKey = Literal[
     "resolve_inputs",
@@ -433,8 +434,20 @@ class ExperimentRuntime:
             _check_cancelled(cancelled)
             _emit(callback, None, current_stage, 0, 1, "running")
             required_factor_ids = set(plan.factor_request.definition_ids)
-            if any(item.defense_variant_key == DEFENSE_VARIANT_KEY for item in plan.branches):
-                required_factor_ids.add(SOURCE_FACTOR_DEFINITION_ID)
+            defense_variant_keys = tuple(
+                sorted(
+                    {
+                        item.defense_variant_key
+                        for item in plan.branches
+                        if item.defense_variant_key != "none"
+                    }
+                )
+            )
+            required_factor_ids.update(
+                current_research_method_registry()
+                .defense_source_factor_definition_id(variant_key)
+                for variant_key in defense_variant_keys
+            )
             factor_request = replace(
                 plan.factor_request,
                 definition_ids=tuple(sorted(required_factor_ids)),
@@ -525,16 +538,27 @@ class ExperimentRuntime:
             _emit(callback, None, current_stage, 0, branch_total, "running")
             failures_before = len(branch_failures)
             defense_result: RelativeStrengthDefenseResult | None = None
-            if any(item.defense_variant_key == DEFENSE_VARIANT_KEY for item in plan.branches):
+            if defense_variant_keys:
                 try:
+                    if len(defense_variant_keys) != 1:
+                        raise ExperimentRuntimeError(
+                            "experiment_runtime_supports_one_defense_policy_per_plan"
+                        )
+                    defense_variant_key = defense_variant_keys[0]
+                    source_factor_definition_id = (
+                        current_research_method_registry()
+                        .defense_source_factor_definition_id(defense_variant_key)
+                    )
                     defense_result = build_relative_strength_defense(
                         load_factor_dataset(factor_result, "factor_context_value_daily"),
                         schedule_by_key["weekly"],
+                        defense_variant_key=defense_variant_key,
+                        source_factor_definition_id=source_factor_definition_id,
                         source_factor_materialization_id=factor_result.materialization_id,
                     )
                 except Exception as error:
                     for branch in plan.branches:
-                        if branch.defense_variant_key == DEFENSE_VARIANT_KEY:
+                        if branch.defense_variant_key != "none":
                             fail_branch(branch, "build_strategy_targets", error)
 
             strategy_results: dict[uuid.UUID, StrategyRuntimeResult] = {}
@@ -594,7 +618,7 @@ class ExperimentRuntime:
                         strategy=strategy_results[branch.cell_request_id],
                         defense=(
                             defense_result
-                            if branch.defense_variant_key == DEFENSE_VARIANT_KEY
+                            if branch.defense_variant_key != "none"
                             else None
                         ),
                     )
@@ -623,7 +647,7 @@ class ExperimentRuntime:
                         ),
                         (
                             defense_result
-                            if branch.defense_variant_key == DEFENSE_VARIANT_KEY
+                            if branch.defense_variant_key != "none"
                             else None
                         ),
                     )
@@ -912,6 +936,7 @@ class ExperimentTaskScheduler:
         except ExperimentCancelled:
             self._set_status(plan.task_id, "cancelled")
         except Exception as error:
+            LOGGER.exception("Experiment task %s failed", plan.task_id)
             failure = _classify_task_failure(error)
             self._set_status(
                 plan.task_id,
@@ -1029,9 +1054,20 @@ def _resolve_experiment_branch(
 ) -> ResolvedExperimentBranch:
     """Late-bind the final Run identity from every exact execution input."""
 
-    policy = current_research_method_registry().backtest_policy
+    methods = current_research_method_registry()
+    policy = methods.backtest_policy
+    environment = methods.market_environment(
+        context.market_execution_environment_key
+    )
+    reserve_role = (
+        None
+        if branch.defense_variant_key == "none"
+        else methods.defense_allocation(branch.defense_variant_key)
+        .reserve_balance.accrual_policy.dataset_role
+    )
     identity = {
         "contract_release_sha256": context.contract_release_sha256,
+        "market_execution_environment_key": context.market_execution_environment_key,
         "asset_pool_revision_id": context.asset_pool_revision_id,
         "factor_dataset_ids": context.factor_dataset_ids,
         "signal_fingerprints": tuple(
@@ -1063,14 +1099,14 @@ def _resolve_experiment_branch(
         "resolved_window": context.window.identity_document(),
         "backtest_policy_key": policy.policy_key,
         "benchmark_data_binding_id": context.binding(
-            "benchmark_market"
+            environment.benchmark_dataset_role
         ).dataset_revision_id,
         "cost_profile_key": branch.cost_profile_key,
         "reserve_rate_data_binding_id": next(
             (
                 item.dataset_revision_id
                 for item in context.dataset_bindings
-                if item.dataset_role == "treasury_3mo"
+                if item.dataset_role == reserve_role
             ),
             None,
         ),

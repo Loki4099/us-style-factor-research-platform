@@ -137,9 +137,12 @@ def run_acceptance() -> dict[str, object]:
     if generated_openapi != runtime_openapi:
         raise RuntimeError("Generated OpenAPI differs from the current runtime contract")
 
-    app = create_app(_Reader())
+    app = create_app()
     with TestClient(app) as client:
-        methods_response = client.get("/api/v2/current/research-methods")
+        methods_response = client.get(
+            "/api/v2/current/research-methods",
+            params={"activation_channel": "research_us_stock_sp500_historical"},
+        )
         favicon_response = client.get("/favicon.ico")
         runtime_response = client.get("/api/v2/runtime-status")
         capabilities_response = client.get("/api/v2/capabilities")
@@ -169,11 +172,11 @@ def run_acceptance() -> dict[str, object]:
     capabilities = capabilities_response.json()
     product = next(item for item in capabilities["domains"] if item["key"] == "product")
     if (
-        runtime["product_operations_allowed"] is not False
-        or product["availability"] != "planned"
-        or product["delivery_milestone"] != "not_scheduled"
+        runtime["product_operations_allowed"] is not True
+        or product["availability"] != "available"
+        or product["delivery_milestone"] != "P4"
     ):
-        raise RuntimeError("Product is not explicitly unavailable and unscheduled")
+        raise RuntimeError("Product promotion is not explicitly available")
 
     improvement = (baseline_bytes - current_bytes) / baseline_bytes
     baseline_bundle_bytes = int(
@@ -207,7 +210,10 @@ def run_acceptance() -> dict[str, object]:
             "client_actor_assertion_fields_absent": True,
         },
         "payload": {
-            "endpoint": "/api/v2/current/research-methods",
+            "endpoint": (
+                "/api/v2/current/research-methods?activation_channel="
+                "research_us_stock_sp500_historical"
+            ),
             "baseline_byte_count": baseline_bytes,
             "accepted_byte_count": current_bytes,
             "reduction_percent": round(improvement * 100.0, 3),

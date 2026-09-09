@@ -1,5 +1,5 @@
 {
-  "schema_version": "v0.24.products.v2",
+  "schema_version": "v0.24.products.v3",
   "contract_kind": "products",
   "contract_version": "0.24.0",
   "scope": {
@@ -21,6 +21,7 @@
     "version_mutation": "forbidden_new_semantics_require_a_new_version",
     "active_version_rule": "at_most_one_active_version_per_product",
     "semantic_identity_fields": [
+      "stable_product_key",
       "contract_release_sha256",
       "product_research_evidence_fingerprint",
       "research_asset_pool_revision_id",
@@ -30,7 +31,12 @@
       "strategy_and_defense_preset_keys",
       "decision_schedule_key",
       "backtest_policy_key",
-      "production_usage_profile_key"
+      "market_execution_environment_key",
+      "benchmark_policy_key",
+      "research_asset_selection_identity",
+      "production_usage_profile_key",
+      "production_activation_channel",
+      "production_asset_selection_identity"
     ]
   },
   "runtime_identity_policy": {
@@ -59,12 +65,14 @@
     ]
   },
   "promotion": {
-    "source": "completed_quality_passed_ephemeral_experiment_result",
+    "source": "completed_ephemeral_experiment_result_with_no_failed_branches",
     "user_confirmation": "required",
     "transaction": "atomically_create_product_version_and_product_owned_research_evidence",
     "evidence_transfer": "copy_and_verify_never_retain_a_required_experiment_fk",
     "experiment_after_success": "may_expire_without_affecting_the_product",
-    "membership_admission": "passed_research_gate_allows_evidence_backed_reconstruction_with_permanent_disclosure",
+    "branch_cohort": "exactly_one_decision_schedule_with_both_required_cost_profiles",
+    "membership_admission": "source_experiment_membership_evidence_and_warnings_are_preserved_without_product_requalification",
+    "quality_warning_permission": "warnings_are_copied_and_displayed_but_never_block_product_creation",
     "warning_propagation": "copy_all_source_quality_warnings_losslessly_into_product_evidence",
     "recognized_reconstruction_warning_codes": [
       "historical_membership_retrospective",
@@ -95,12 +103,18 @@
       "standard_10bps_per_side",
       "stress_20bps_per_side"
     ],
-    "benchmark_key": "spy_total_return",
+    "benchmark_source": "source_market_execution_environment",
+    "benchmark_identity_fields": [
+      "market_execution_environment_key",
+      "benchmark_policy_key",
+      "benchmark_subject_security_key",
+      "benchmark_dataset_revision_id"
+    ],
     "required_contents": [
       "resolved_research_configuration",
       "contract_release_sha256",
-      "exact_research_asset_pool_and_dataset_revisions",
-      "factor_signal_model_strategy_and_schedule_identities",
+      "exact_research_asset_pool_selection_and_dataset_revisions",
+      "factor_signal_model_strategy_schedule_and_market_environment_identities",
       "daily_gross_net_and_benchmark_paths",
       "transaction_cost_and_turnover_paths",
       "result_metrics_and_evaluation_windows",
@@ -112,8 +126,13 @@
     "usage_profile": "production_current",
     "lifecycle_states": ["active", "suspended"],
     "activation": "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version",
+    "activation_permission": "user_controlled_and_never_blocked_by_quality_warnings",
     "schedule_source": "research_methods_decision_schedule",
-    "current_input": "latest_independently_passed_production_head_resolved_and_pinned_per_decision",
+    "production_binding": "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version",
+    "asset_selection_mapping": "research_all_pool_maps_to_bound_production_channel_current_membership_and_research_subset_maps_to_the_exact_security_sid_subset",
+    "environment_compatibility": "production_scope_must_match_the_source_market_instrument_family_currency_and_calendar_environment",
+    "current_input": "latest_active_production_head_resolved_and_pinned_per_decision_without_a_second_product_admission_gate",
+    "input_unavailability": "attempt_the_due_run_and_publish_no_new_recommendation_when_required_inputs_are_objectively_unavailable",
     "research_input_substitution": "forbidden",
     "retirement_command": "retired_means_verified_physical_purge_not_a_persisted_lifecycle_state"
   },
@@ -199,7 +218,8 @@
     ],
     "allocation_semantics": "strategy_target_weights_including_defense_and_reserve_not_trade_quantities",
     "current_price_semantics": "as_traded_close_may_be_joined_for_display_only_and_never_changes_the_recommendation",
-    "candidate_population": "full_rankable_and_unrankable_production_population_with_explicit_missing_reasons"
+    "candidate_population": "full_rankable_and_unrankable_production_population_with_explicit_missing_reasons",
+    "quality_warning_permission": "warnings_are_visible_and_never_block_creation_activation_or_a_run_attempt"
   },
   "retention": {
     "retained_while_product_exists": [

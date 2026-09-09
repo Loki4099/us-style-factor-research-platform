@@ -21,7 +21,7 @@ export type ExperimentTaskSessionStatus =
   | "cancelled";
 
 export interface CurrentExperimentSessionDraft {
-  schemaVersion: 1;
+  schemaVersion: 2;
   draft: CurrentExperimentDraft;
   windowChoiceId: string | null;
   compiledExperimentId: string | null;
@@ -137,7 +137,7 @@ export function storeCurrentExperimentDraft(
   state: { windowChoiceId?: string | null; compiledExperimentId?: string | null } = {},
 ): CurrentExperimentSessionDraft {
   const value: CurrentExperimentSessionDraft = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     draft,
     windowChoiceId: state.windowChoiceId ?? null,
     compiledExperimentId: state.compiledExperimentId ?? null,
@@ -246,7 +246,7 @@ function isCurrentBrowserSession(value: Partial<CurrentBrowserSession>): value i
 function isExperimentSessionDraft(value: unknown): value is CurrentExperimentSessionDraft {
   if (!value || typeof value !== "object") return false;
   const sessionDraft = value as Partial<CurrentExperimentSessionDraft>;
-  return sessionDraft.schemaVersion === 1
+  return sessionDraft.schemaVersion === 2
     && isExperimentDraft(sessionDraft.draft)
     && (sessionDraft.windowChoiceId === null
       || SHA256_PATTERN.test(sessionDraft.windowChoiceId ?? ""))
@@ -280,8 +280,11 @@ function isSubmissionKeys(value: unknown): value is Record<string, string> {
 function isResearchWorkspaceState(value: unknown): value is ResearchWorkspaceState {
   if (!value || typeof value !== "object") return false;
   const state = value as Partial<ResearchWorkspaceState>;
-  return state.schemaVersion === 1
+  return state.schemaVersion === 2
     && typeof state.activationChannel === "string"
+    && (state.assetSelectionMode === "all_pool" || state.assetSelectionMode === "subset")
+    && Array.isArray(state.selectedSecuritySids)
+    && state.selectedSecuritySids.every((item) => typeof item === "string")
     && Array.isArray(state.selectedFactorIds)
     && state.selectedFactorIds.every((item) => typeof item === "string")
     && typeof state.modelFamilyKey === "string"
@@ -301,6 +304,9 @@ function isExperimentDraft(value: unknown): value is CurrentExperimentDraft {
   return draft.profile === "research_backtest"
     && typeof draft.activation_channel === "string"
     && draft.activation_channel.length > 0
+    && !!draft.asset_selection
+    && (draft.asset_selection.mode === "all_pool" || draft.asset_selection.mode === "subset")
+    && Array.isArray(draft.asset_selection.security_sids)
     && Array.isArray(draft.signals)
     && draft.signals.length > 0
     && Array.isArray(draft.models)

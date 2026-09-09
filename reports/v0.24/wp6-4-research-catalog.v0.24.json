@@ -8,13 +8,13 @@
     "search_namespace_and_scope_filters_are_server_owned": true,
     "selected_factors_do_not_depend_on_visible_page": true
   },
-  "accepted_at": "2026-09-06T10:09:54.079079+00:00",
+  "accepted_at": "2026-09-08T01:08:56.204346+00:00",
   "catalog": {
     "baseline_single_factor_response_bytes": 236671,
     "first_page_item_count": 40,
-    "initial_factor_route_catalog_bytes": 55314,
+    "initial_factor_route_catalog_bytes": 55210,
     "page_size": 40,
-    "reduction_percent": 76.628,
+    "reduction_percent": 76.672,
     "selected_resolution_bytes": 1398,
     "stock_asset_definition_count": 196,
     "stock_context_definition_count": 20
@@ -41,22 +41,22 @@
   },
   "schema": "migratory_bird.wp6_4_research_catalog_acceptance.v0.24",
   "source_sha256": {
-    "frontend/src/api/client.ts": "21c463f64b669f9325539206ebdf895c7c20ebfc426840e300e18f5f789da770",
-    "frontend/src/pages/ResearchWorkspacePage.tsx": "b68ff4e339abc099a643bd05fb4446142720a4d77fb1233ca6eb59d35fe619aa",
-    "frontend/src/research/FactorCatalog.tsx": "4b1f4af6e1f65c4f2ea03414941f3223a3904e980724ea693f544fb9374eb34a",
-    "frontend/src/test/FactorCatalogFlow.test.tsx": "5c239b4a66e737f75885cf1c19a5a1f0755325041823426e968160a02ae2be8c",
-    "src/style_rotation/api/app.py": "6fe06163cc0963230a00d367385ec12689f739c52c3434f3073b420272f6596e",
+    "frontend/src/api/client.ts": "a91f932b2c1b3740f8970c7ea97e83406c5043c492968714bfbef97404e93098",
+    "frontend/src/pages/ResearchWorkspacePage.tsx": "fb09942485595e0eab0d867136d8f7b21a2ffc6b0571b98c075ad9a8cfefe4e9",
+    "frontend/src/research/FactorCatalog.tsx": "f66c2f115f2981ba095628d8d7e86c49b6d6005cb5665fbc067970e86d8dde4e",
+    "frontend/src/test/FactorCatalogFlow.test.tsx": "7cb7e0e3c65bae144939886c9243bdfd5cec996283b0a9f050be0cbde8e2288c",
+    "src/style_rotation/api/app.py": "54fd4954a34c5da9bd0b457434ff1c60b36b8e9ad9c34cf59756e23675e84410",
     "src/style_rotation/factor/library_api.py": "eb86d06d34d64d65d0c640c66ca9abda78277f35258f6e8811c4f0779d063c83",
     "tests/unit/test_v024_wp6_factor_catalog.py": "ba94e1ae93330626a11a920eb29766f2e01efb79fcf301067f91db2bcb673611"
   },
   "status": "passed",
   "verification": {
     "eslint": "passed",
-    "openapi_sha256": "d70ae33fac980c6e0ae472bedcb5ce9bfd40375188f8ddfc966daf191d5e98d0",
-    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-DF5NktkC.css  122.36 kB \u2502 gzip:  20.76 kB\nfrontend/dist/assets/index-D_1zEpVa.js   406.02 kB \u2502 gzip: 128.17 kB\n\n\u2713 built in 152ms",
-    "pytest": ".........                                                                [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n9 passed, 1 warning in 2.29s",
+    "openapi_sha256": "de7f2dafff5e000878d8a9066be0667aa224569f3716c0d948a4a1d6499db5b2",
+    "production_build": "vite v8.2.0 building client environment for production...\n\u001b[2K\ntransforming...\u2713 114 modules transformed.\nrendering chunks...\ncomputing gzip size...\nfrontend/dist/index.html                   0.51 kB \u2502 gzip:   0.32 kB\nfrontend/dist/assets/index-BRhu_irV.css   23.37 kB \u2502 gzip:   5.35 kB\nfrontend/dist/assets/index-BViLftAi.js   398.99 kB \u2502 gzip: 123.29 kB\n\n\u2713 built in 145ms",
+    "pytest": "..........                                                               [100%]\n============================== warnings summary ===============================\n.venv\\Lib\\site-packages\\fastapi\\testclient.py:1\n  C:\\Users\\17866\\OneDrive\\\ufffd\ufffd\ufffd\ufffd\\Ltq\\\ufffd\ufffd\u05b0\\\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\u05b0\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.venv\\Lib\\site-packages\\fastapi\\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.\n    from starlette.testclient import TestClient as TestClient  # noqa\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n10 passed, 1 warning in 2.50s",
     "typescript": "passed",
-    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  6 passed (6)\n      Tests  22 passed (22)\n   Start at  18:09:45\n   Duration  3.04s (transform 544ms, setup 1.69s, import 1.08s, tests 2.23s, environment 5.54s)"
+    "vitest": "RUN  v4.1.10 C:/Users/17866/OneDrive/\u684c\u9762/Ltq/\u6c42\u804c/\u6fb3\u6d32\u6c42\u804c/quantanalysis_intelligence_system/SignalAnalysis(American)/frontend\n\n\n Test Files  7 passed (7)\n      Tests  28 passed (28)\n   Start at  09:08:46\n   Duration  3.07s (transform 733ms, setup 2.01s, import 1.37s, tests 3.10s, environment 7.02s)"
   },
   "work_package": "WP6.4"
 }

@@ -17,6 +17,7 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -33,7 +34,7 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 
 from style_rotation.persistence.base import NAMING_CONVENTION
 
-V024_SCHEMA_NAMES = ("lineage", "catalog", "data", "ops")
+V024_SCHEMA_NAMES = ("lineage", "catalog", "data", "product", "ops")
 V024_METADATA = MetaData(naming_convention=NAMING_CONVENTION)
 
 HASH_CHECK = "{column} ~ '^[0-9a-f]{{64}}$'"
@@ -116,12 +117,44 @@ security = Table(
     _uuid("security_sid"),
     Column("security_key", String(160), nullable=False),
     Column("name", Text, nullable=False),
-    Column("asset_class", String(64), nullable=False),
-    Column("instrument_type", String(64), nullable=False),
+    Column("instrument_family", String(64), nullable=False),
     Column("status", String(32), nullable=False),
     _created_at(),
     PrimaryKeyConstraint("security_sid"),
     UniqueConstraint("security_key"),
+    CheckConstraint(
+        "instrument_family ~ '^[a-z][a-z0-9_]{1,63}$'",
+        name="instrument_family_key",
+    ),
+    schema="catalog",
+)
+
+asset_information = Table(
+    "asset_information",
+    V024_METADATA,
+    _uuid("security_sid"),
+    Column("information_version", String(32), nullable=False),
+    Column("information_quality", String(32), nullable=False),
+    Column("summary_zh", Text, nullable=False),
+    Column("summary_en", Text, nullable=False),
+    Column("research_notes_zh", Text, nullable=False),
+    Column("research_notes_en", Text, nullable=False),
+    Column("classification_document", JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    Column("source_document", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("information_fingerprint", String(64), nullable=False),
+    Column(
+        "updated_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    ),
+    PrimaryKeyConstraint("security_sid"),
+    ForeignKeyConstraint(["security_sid"], ["catalog.security.security_sid"], ondelete="RESTRICT"),
+    CheckConstraint(
+        "information_quality IN ('curated','identity_only')",
+        name="information_quality",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="information_fingerprint"), name="fingerprint"),
     schema="catalog",
 )
 
@@ -130,6 +163,7 @@ listing = Table(
     V024_METADATA,
     _uuid("listing_sid"),
     _uuid("security_sid"),
+    Column("market_key", String(32), nullable=False),
     Column("venue_mic", String(16), nullable=False),
     Column("currency", String(3), nullable=False),
     Column("calendar_key", String(64), nullable=False),
@@ -138,6 +172,8 @@ listing = Table(
     _created_at(),
     PrimaryKeyConstraint("listing_sid"),
     ForeignKeyConstraint(["security_sid"], ["catalog.security.security_sid"], ondelete="RESTRICT"),
+    CheckConstraint("market_key ~ '^[A-Z][A-Z0-9_]{1,31}$'", name="market_key"),
+    CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency"),
     CheckConstraint(
         "valid_to IS NULL OR valid_from IS NULL OR valid_to > valid_from", name="valid_interval"
     ),
@@ -560,7 +596,7 @@ asset_pool_release = Table(
     _uuid("universe_definition_id"),
     _uuid("membership_revision_id"),
     _uuid("data_binding_set_id"),
-    _uuid("eligibility_revision_id"),
+    _uuid("profile_state_revision_id"),
     _uuid("quality_gate_id"),
     Column("knowledge_cutoff_at", DateTime(timezone=True), nullable=False),
     Column("coverage_start", Date, nullable=False),
@@ -581,7 +617,7 @@ asset_pool_release = Table(
     UniqueConstraint("usage_profile", "release_fingerprint"),
     CheckConstraint(USAGE_PROFILE_CHECK, name="usage_profile"),
     CheckConstraint(
-        "eligibility_revision_id = asset_pool_revision_id", name="eligibility_identity"
+        "profile_state_revision_id = asset_pool_revision_id", name="profile_state_identity"
     ),
     CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
     CheckConstraint(HASH_CHECK.format(column="release_fingerprint"), name="release_hash"),
@@ -635,8 +671,8 @@ asset_pool_release.append_constraint(
     )
 )
 
-research_eligibility_interval = Table(
-    "research_eligibility_interval",
+research_asset_state_interval = Table(
+    "research_asset_state_interval",
     V024_METADATA,
     _uuid("asset_pool_revision_id"),
     _uuid("quality_gate_id"),
@@ -645,8 +681,7 @@ research_eligibility_interval = Table(
     Column("effective_from", Date, nullable=False),
     Column("effective_to", Date, nullable=True),
     Column("is_member", Boolean, nullable=False),
-    Column("is_warmup_ready", Boolean, nullable=False),
-    Column("is_selectable", Boolean, nullable=False),
+    Column("has_usable_market_data", Boolean, nullable=False),
     Column("is_tradable", Boolean, nullable=False),
     Column("valuation_state", String(64), nullable=False),
     Column("reason_codes", JSONB, nullable=False),
@@ -666,10 +701,7 @@ research_eligibility_interval = Table(
     CheckConstraint(
         "effective_to IS NULL OR effective_to > effective_from", name="effective_interval"
     ),
-    CheckConstraint(
-        "NOT is_selectable OR (is_member AND is_warmup_ready AND is_tradable)",
-        name="selectable_prerequisites",
-    ),
+    CheckConstraint("NOT has_usable_market_data OR is_member", name="usable_data_requires_member"),
     schema="data",
 )
 
@@ -888,6 +920,480 @@ factor_series_head = Table(
     CheckConstraint(USAGE_PROFILE_CHECK, name="usage_profile"),
     CheckConstraint("generation >= 1", name="generation_positive"),
     schema="data",
+)
+
+product_definition = Table(
+    "product_definition",
+    V024_METADATA,
+    _uuid("product_definition_id"),
+    Column("product_key", String(96), nullable=False),
+    Column("display_name", Text, nullable=False),
+    Column("description", Text, nullable=True),
+    Column(
+        "updated_at",
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    ),
+    _created_at(),
+    PrimaryKeyConstraint("product_definition_id"),
+    UniqueConstraint("product_key"),
+    CheckConstraint("product_key ~ '^[a-z][a-z0-9_-]{2,95}$'", name="product_key"),
+    CheckConstraint("length(btrim(display_name)) > 0", name="display_name_nonempty"),
+    schema="product",
+)
+
+product_version = Table(
+    "product_version",
+    V024_METADATA,
+    _uuid("product_version_id"),
+    _uuid("product_definition_id"),
+    Column("version_number", Integer, nullable=False),
+    Column("stable_product_key", String(96), nullable=False),
+    Column("contract_release_sha256", String(64), nullable=False),
+    Column("product_research_evidence_fingerprint", String(64), nullable=False),
+    _uuid("research_asset_pool_revision_id"),
+    Column("factor_definition_ids", JSONB, nullable=False),
+    Column("signal_transformation_fingerprints", JSONB, nullable=False),
+    Column("model_family_and_preset_keys", JSONB, nullable=False),
+    Column("strategy_and_defense_preset_keys", JSONB, nullable=False),
+    Column("decision_schedule_key", String(16), nullable=False),
+    Column("backtest_policy_key", String(160), nullable=False),
+    Column("market_execution_environment_key", String(160), nullable=False),
+    Column("benchmark_policy_key", String(160), nullable=False),
+    Column("research_asset_selection_identity", JSONB, nullable=False),
+    Column(
+        "production_usage_profile_key",
+        String(32),
+        nullable=False,
+        server_default=text("'production_current'"),
+    ),
+    Column("production_activation_channel", String(160), nullable=False),
+    Column("production_asset_selection_identity", JSONB, nullable=False),
+    Column("resolved_configuration", JSONB, nullable=False),
+    Column("semantic_fingerprint", String(64), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_version_id"),
+    ForeignKeyConstraint(
+        ["product_definition_id"],
+        ["product.product_definition.product_definition_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["research_asset_pool_revision_id"],
+        ["data.asset_pool_release.asset_pool_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("product_definition_id", "version_number"),
+    UniqueConstraint("semantic_fingerprint"),
+    CheckConstraint("version_number >= 1", name="version_positive"),
+    CheckConstraint(
+        "stable_product_key ~ '^[a-z][a-z0-9_-]{2,95}$'",
+        name="stable_product_key",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="contract_release_sha256"), name="contract_hash"),
+    CheckConstraint(
+        HASH_CHECK.format(column="product_research_evidence_fingerprint"),
+        name="evidence_hash",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="semantic_fingerprint"), name="semantic_hash"),
+    CheckConstraint("decision_schedule_key IN ('weekly','monthly')", name="schedule"),
+    CheckConstraint(
+        "production_usage_profile_key = 'production_current'",
+        name="production_profile",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(factor_definition_ids) = 'array' "
+        "AND jsonb_array_length(factor_definition_ids) > 0",
+        name="factor_ids_nonempty",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(signal_transformation_fingerprints) = 'array' "
+        "AND jsonb_array_length(signal_transformation_fingerprints) > 0",
+        name="signal_fingerprints_nonempty",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(model_family_and_preset_keys) = 'array' "
+        "AND jsonb_array_length(model_family_and_preset_keys) > 0",
+        name="models_nonempty",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(strategy_and_defense_preset_keys) = 'array' "
+        "AND jsonb_array_length(strategy_and_defense_preset_keys) > 0",
+        name="strategies_nonempty",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(research_asset_selection_identity) = 'object'",
+        name="research_selection_object",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(production_asset_selection_identity) = 'object'",
+        name="production_selection_object",
+    ),
+    CheckConstraint(
+        "research_asset_selection_identity->>'mode' IN ('all_pool','subset') "
+        "AND production_asset_selection_identity->>'mode' = "
+        "research_asset_selection_identity->>'mode' "
+        "AND jsonb_typeof(research_asset_selection_identity->'security_sids') = 'array' "
+        "AND jsonb_typeof(production_asset_selection_identity->'security_sids') = 'array' "
+        "AND ((research_asset_selection_identity->>'mode' = 'all_pool' "
+        "AND jsonb_array_length(research_asset_selection_identity->'security_sids') = 0 "
+        "AND jsonb_array_length(production_asset_selection_identity->'security_sids') = 0) "
+        "OR (research_asset_selection_identity->>'mode' = 'subset' "
+        "AND jsonb_array_length(research_asset_selection_identity->'security_sids') > 0 "
+        "AND research_asset_selection_identity->'security_sids' = "
+        "production_asset_selection_identity->'security_sids'))",
+        name="selection_mapping",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(resolved_configuration) = 'object'",
+        name="configuration_object",
+    ),
+    schema="product",
+)
+
+product_research_evidence = Table(
+    "research_evidence",
+    V024_METADATA,
+    _uuid("product_research_evidence_id"),
+    _uuid("product_version_id"),
+    Column(
+        "dataset_key",
+        String(128),
+        nullable=False,
+        server_default=text("'product_research_evidence_daily'"),
+    ),
+    Column("source_experiment_identity", String(256), nullable=False),
+    Column("source_plan_fingerprint", String(64), nullable=False),
+    Column("decision_schedule_key", String(16), nullable=False),
+    Column("market_execution_environment_key", String(160), nullable=False),
+    Column("benchmark_policy_key", String(160), nullable=False),
+    Column("benchmark_subject_security_key", String(160), nullable=False),
+    _uuid("benchmark_dataset_revision_id"),
+    Column("coverage_start", Date, nullable=False),
+    Column("coverage_end", Date, nullable=False),
+    Column("manifest_uri", Text, nullable=False),
+    Column("manifest_hash", String(64), nullable=False),
+    Column("row_count", BigInteger, nullable=False),
+    Column("resolved_configuration", JSONB, nullable=False),
+    Column("metrics_document", JSONB, nullable=False),
+    Column("evaluation_windows", JSONB, nullable=False),
+    Column("lineage_document", JSONB, nullable=False),
+    Column("warning_codes", JSONB, nullable=False),
+    Column("evidence_fingerprint", String(64), nullable=False),
+    Column("promoted_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_research_evidence_id"),
+    ForeignKeyConstraint(
+        ["product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["benchmark_dataset_revision_id"],
+        ["data.dataset_revision.dataset_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("product_version_id"),
+    CheckConstraint("dataset_key = 'product_research_evidence_daily'", name="dataset_key"),
+    CheckConstraint("decision_schedule_key IN ('weekly','monthly')", name="schedule"),
+    CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
+    CheckConstraint("row_count > 0", name="row_count_positive"),
+    CheckConstraint(HASH_CHECK.format(column="source_plan_fingerprint"), name="plan_hash"),
+    CheckConstraint(HASH_CHECK.format(column="manifest_hash"), name="manifest_hash"),
+    CheckConstraint(HASH_CHECK.format(column="evidence_fingerprint"), name="evidence_hash"),
+    CheckConstraint("jsonb_typeof(resolved_configuration) = 'object'", name="config_object"),
+    CheckConstraint("jsonb_typeof(metrics_document) = 'object'", name="metrics_object"),
+    CheckConstraint("jsonb_typeof(evaluation_windows) = 'object'", name="windows_object"),
+    CheckConstraint("jsonb_typeof(lineage_document) = 'object'", name="lineage_object"),
+    CheckConstraint("jsonb_typeof(warning_codes) = 'array'", name="warnings_array"),
+    schema="product",
+)
+
+product_research_evidence_partition = Table(
+    "research_evidence_partition",
+    V024_METADATA,
+    _uuid("product_research_evidence_id"),
+    Column("cost_profile_key", String(64), nullable=False),
+    Column("object_uri", Text, nullable=False),
+    Column("payload_hash", String(64), nullable=False),
+    Column("row_count", BigInteger, nullable=False),
+    Column("coverage_start", Date, nullable=False),
+    Column("coverage_end", Date, nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_research_evidence_id", "cost_profile_key"),
+    ForeignKeyConstraint(
+        ["product_research_evidence_id"],
+        ["product.research_evidence.product_research_evidence_id"],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint(
+        "cost_profile_key IN "
+        "('standard_10bps_per_side','stress_20bps_per_side')",
+        name="cost_profile",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="payload_hash"), name="payload_hash"),
+    CheckConstraint("row_count > 0", name="row_count_positive"),
+    CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
+    schema="product",
+)
+
+product_deployment = Table(
+    "deployment",
+    V024_METADATA,
+    _uuid("product_definition_id"),
+    _uuid("deployed_product_version_id"),
+    Column("lifecycle_state", String(16), nullable=False),
+    Column("generation", BigInteger, nullable=False, server_default=text("1")),
+    Column("warning_codes", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    Column("activated_at", DateTime(timezone=True), nullable=False),
+    Column("updated_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_definition_id"),
+    ForeignKeyConstraint(
+        ["product_definition_id"],
+        ["product.product_definition.product_definition_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["deployed_product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    CheckConstraint("lifecycle_state IN ('active','suspended')", name="lifecycle_state"),
+    CheckConstraint("generation >= 1", name="generation_positive"),
+    CheckConstraint("jsonb_typeof(warning_codes) = 'array'", name="warnings_array"),
+    schema="product",
+)
+
+product_model_state = Table(
+    "model_state",
+    V024_METADATA,
+    _uuid("product_model_state_id"),
+    _uuid("product_version_id"),
+    Column("model_member_id", String(160), nullable=False),
+    Column("decision_session", Date, nullable=False),
+    Column("decision_cutoff_at", DateTime(timezone=True), nullable=False),
+    Column("known_at", DateTime(timezone=True), nullable=False),
+    Column("feature_schema_id", String(160), nullable=False),
+    Column("training_start", Date, nullable=False),
+    Column("training_end", Date, nullable=False),
+    _uuid("asset_pool_revision_id"),
+    _uuid("source_signal_dataset_id"),
+    Column("state_schema_version", String(64), nullable=False),
+    Column("state_payload_hash", String(64), nullable=False),
+    Column("state_payload_uri", Text, nullable=False),
+    Column("input_revision_ids", JSONB, nullable=False),
+    Column("model_state_fingerprint", String(64), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_model_state_id"),
+    ForeignKeyConstraint(
+        ["product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["asset_pool_revision_id"],
+        ["data.asset_pool_release.asset_pool_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    UniqueConstraint("model_state_fingerprint"),
+    CheckConstraint("training_end >= training_start", name="training_order"),
+    CheckConstraint("known_at <= decision_cutoff_at", name="known_by_cutoff"),
+    CheckConstraint(HASH_CHECK.format(column="state_payload_hash"), name="payload_hash"),
+    CheckConstraint(
+        HASH_CHECK.format(column="model_state_fingerprint"),
+        name="state_hash",
+    ),
+    CheckConstraint(
+        "jsonb_typeof(input_revision_ids) = 'array' "
+        "AND jsonb_array_length(input_revision_ids) > 0",
+        name="input_revisions_nonempty",
+    ),
+    schema="product",
+)
+
+product_recommendation = Table(
+    "recommendation",
+    V024_METADATA,
+    _uuid("product_recommendation_id"),
+    _uuid("product_version_id"),
+    Column("decision_session", Date, nullable=False),
+    Column("decision_cutoff_at", DateTime(timezone=True), nullable=False),
+    Column("data_known_at", DateTime(timezone=True), nullable=False),
+    Column("published_at", DateTime(timezone=True), nullable=False),
+    Column("effective_session", Date, nullable=False),
+    _uuid("asset_pool_revision_id"),
+    _uuid("quality_gate_id"),
+    _uuid("schedule_id"),
+    Column("signal_transformation_fingerprint", String(64), nullable=False),
+    _uuid("product_model_state_id", nullable=True),
+    Column("strategy_identity", String(64), nullable=False),
+    Column("warning_codes", JSONB, nullable=False),
+    Column("recommendation_fingerprint", String(64), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_recommendation_id"),
+    ForeignKeyConstraint(
+        ["product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["asset_pool_revision_id"],
+        ["data.asset_pool_release.asset_pool_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["quality_gate_id"],
+        ["data.quality_gate_assessment.quality_gate_id"],
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["product_model_state_id"],
+        ["product.model_state.product_model_state_id"],
+        deferrable=True,
+        initially="DEFERRED",
+    ),
+    UniqueConstraint("recommendation_fingerprint"),
+    CheckConstraint("data_known_at <= decision_cutoff_at", name="known_by_cutoff"),
+    CheckConstraint(
+        HASH_CHECK.format(column="signal_transformation_fingerprint"),
+        name="signal_hash",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="strategy_identity"), name="strategy_hash"),
+    CheckConstraint(
+        HASH_CHECK.format(column="recommendation_fingerprint"),
+        name="recommendation_hash",
+    ),
+    CheckConstraint("jsonb_typeof(warning_codes) = 'array'", name="warnings_array"),
+    schema="product",
+)
+Index(
+    "ix_product_recommendation_history",
+    product_recommendation.c.product_version_id,
+    product_recommendation.c.decision_session.desc(),
+    product_recommendation.c.published_at.desc(),
+)
+
+product_recommendation_member = Table(
+    "recommendation_member",
+    V024_METADATA,
+    _uuid("product_recommendation_id"),
+    Column("member_role", String(16), nullable=False),
+    Column("member_key", String(160), nullable=False),
+    _uuid("security_sid", nullable=True),
+    Column("reserve_balance_key", String(160), nullable=True),
+    Column("rank", Integer, nullable=True),
+    Column("score", Float(53), nullable=True),
+    Column("selected", Boolean, nullable=False),
+    Column("retained_by_buffer", Boolean, nullable=False),
+    Column("target_weight", Float(53), nullable=False),
+    Column("missing_reason", String(160), nullable=True),
+    _created_at(),
+    PrimaryKeyConstraint("product_recommendation_id", "member_role", "member_key"),
+    ForeignKeyConstraint(
+        ["product_recommendation_id"],
+        ["product.recommendation.product_recommendation_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["security_sid"],
+        ["catalog.security.security_sid"],
+        ondelete="RESTRICT",
+    ),
+    CheckConstraint("member_role IN ('risk','defense','reserve')", name="member_role"),
+    CheckConstraint(
+        "((member_role IN ('risk','defense')) AND security_sid IS NOT NULL "
+        "AND reserve_balance_key IS NULL) OR "
+        "(member_role = 'reserve' AND security_sid IS NULL "
+        "AND reserve_balance_key IS NOT NULL)",
+        name="member_identity",
+    ),
+    CheckConstraint("rank IS NULL OR rank >= 1", name="rank_positive"),
+    CheckConstraint("target_weight >= 0 AND target_weight <= 1", name="weight_range"),
+    schema="product",
+)
+
+product_recommendation_head = Table(
+    "recommendation_head",
+    V024_METADATA,
+    _uuid("product_version_id"),
+    _uuid("product_recommendation_id"),
+    Column("generation", BigInteger, nullable=False, server_default=text("1")),
+    Column("activated_at", DateTime(timezone=True), nullable=False),
+    _created_at(),
+    PrimaryKeyConstraint("product_version_id"),
+    ForeignKeyConstraint(
+        ["product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["product_recommendation_id"],
+        ["product.recommendation.product_recommendation_id"],
+        ondelete="CASCADE",
+    ),
+    UniqueConstraint("product_recommendation_id"),
+    CheckConstraint("generation >= 1", name="generation_positive"),
+    schema="product",
+)
+
+product_run = Table(
+    "product_run",
+    V024_METADATA,
+    _uuid("product_run_id"),
+    _uuid("product_version_id"),
+    Column("decision_session", Date, nullable=False),
+    Column("run_fingerprint", String(64), nullable=False),
+    Column("status", String(24), nullable=False),
+    Column("requested_at", DateTime(timezone=True), nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=True),
+    Column("finished_at", DateTime(timezone=True), nullable=True),
+    _uuid("asset_pool_revision_id", nullable=True),
+    _uuid("product_recommendation_id", nullable=True),
+    Column("attempt_count", Integer, nullable=False, server_default=text("0")),
+    Column("lease_owner", String(160), nullable=True),
+    Column("lease_expires_at", DateTime(timezone=True), nullable=True),
+    Column("fencing_token", BigInteger, nullable=False, server_default=text("0")),
+    Column("failure_code", String(160), nullable=True),
+    Column("failure_document", JSONB, nullable=True),
+    Column("warning_codes", JSONB, nullable=False, server_default=text("'[]'::jsonb")),
+    _created_at(),
+    PrimaryKeyConstraint("product_run_id"),
+    ForeignKeyConstraint(
+        ["product_version_id"],
+        ["product.product_version.product_version_id"],
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ["asset_pool_revision_id"],
+        ["data.asset_pool_release.asset_pool_revision_id"],
+        ondelete="RESTRICT",
+    ),
+    ForeignKeyConstraint(
+        ["product_recommendation_id"],
+        ["product.recommendation.product_recommendation_id"],
+        deferrable=True,
+        initially="DEFERRED",
+    ),
+    UniqueConstraint("product_version_id", "decision_session"),
+    UniqueConstraint("run_fingerprint"),
+    CheckConstraint(
+        "status IN ('planned','running','completed','failed','cancelled')",
+        name="status",
+    ),
+    CheckConstraint(HASH_CHECK.format(column="run_fingerprint"), name="run_hash"),
+    CheckConstraint("attempt_count >= 0", name="attempt_count_nonnegative"),
+    CheckConstraint("fencing_token >= 0", name="fencing_nonnegative"),
+    CheckConstraint(
+        "(status = 'completed' AND product_recommendation_id IS NOT NULL "
+        "AND failure_code IS NULL) OR "
+        "(status <> 'completed' AND product_recommendation_id IS NULL)",
+        name="terminal_output",
+    ),
+    CheckConstraint("jsonb_typeof(warning_codes) = 'array'", name="warnings_array"),
+    schema="ops",
 )
 
 data_refresh_run = Table(

@@ -8,13 +8,15 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
+    AssetPoolAssetState,
     AssetPoolDatasetBinding,
-    AssetPoolEligibility,
     ResolvedAssetPool,
 )
 from style_rotation.experiment.compilation import (
+    DraftAssetSelection,
     DraftModelSelection,
     DraftSignalSelection,
     DraftStrategySelection,
@@ -25,13 +27,19 @@ from style_rotation.experiment.compilation import (
 from style_rotation.experiment.runtime import ExperimentPlan
 from style_rotation.experiment.session import CompiledExperimentPlan
 from style_rotation.signal.views import CrossSectionalRankStep
-from style_rotation.strategy.defense import SOURCE_FACTOR_DEFINITION_ID
 
 
 class _AssetPools:
-    def __init__(self, pool: ResolvedAssetPool, sessions: pd.DataFrame) -> None:
+    def __init__(
+        self,
+        pool: ResolvedAssetPool,
+        sessions: pd.DataFrame,
+        *,
+        benchmark_start: date | None = None,
+    ) -> None:
         self.pool = pool
         self.sessions = sessions
+        self.benchmark_start = benchmark_start
 
     def resolve(
         self,
@@ -40,7 +48,7 @@ class _AssetPools:
         activation_channel: str,
         asset_pool_revision_id: uuid.UUID | None = None,
     ) -> ResolvedAssetPool:
-        assert profile == "research_backtest"
+        assert profile == self.pool.profile
         assert activation_channel == self.pool.activation_channel
         assert asset_pool_revision_id is None
         return self.pool
@@ -51,13 +59,38 @@ class _AssetPools:
         *,
         role: str,
         data_root: Path,
-        enforce_eligibility: bool = True,
+        enforce_asset_state: bool = True,
+        start: date | None = None,
+        end: date | None = None,
+        columns: tuple[str, ...] | None = None,
+        reference_security_key: str | None = None,
+        dataset_subject_key: str | None = None,
     ) -> pd.DataFrame:
         assert pool == self.pool
-        assert role == "calendar"
         assert data_root.is_absolute()
-        assert enforce_eligibility is True
-        return self.sessions.copy(deep=True)
+        assert dataset_subject_key is None
+        if role == "calendar":
+            assert enforce_asset_state is True
+            return self.sessions.copy(deep=True)
+        assert role == "benchmark_market"
+        assert enforce_asset_state is False
+        expected_benchmark = (
+            "cn:xshg:510300"
+            if self.pool.asset_states[0].market_key == "CN"
+            else "v024:spy"
+        )
+        assert reference_security_key == expected_benchmark
+        frame = self.sessions.loc[:, ["session_date"]].copy(deep=True)
+        if self.benchmark_start is not None:
+            frame = frame.loc[
+                frame["session_date"].dt.date >= self.benchmark_start
+            ].copy()
+        if start is not None:
+            frame = frame.loc[frame["session_date"].dt.date >= start].copy()
+        if end is not None:
+            frame = frame.loc[frame["session_date"].dt.date <= end].copy()
+        frame["close_adj"] = 1.0
+        return frame
 
 
 class _Plans:
@@ -96,14 +129,17 @@ def _pool(*, include_defense_roles: bool = True) -> ResolvedAssetPool:
     roles = ["benchmark_market", "calendar", "valuation_market"]
     if include_defense_roles:
         roles.extend(["equal_weight_benchmark", "treasury_3mo"])
-    security_sid = uuid.uuid5(uuid.NAMESPACE_URL, "security:test-stock")
+    security_sids = tuple(
+        uuid.uuid5(uuid.NAMESPACE_URL, f"security:test-stock:{index}")
+        for index in range(20)
+    )
     return ResolvedAssetPool(
         asset_pool_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "asset-pool:test"),
         profile="research_backtest",
         activation_channel="research_test_stock",
         head_generation=1,
         universe_definition_id=uuid.uuid4(),
-        universe_key="test_stock",
+        universe_key="sp500_historical_free_research",
         membership_mode="reconstructed",
         membership_revision_id=uuid.uuid4(),
         data_binding_set_id=uuid.uuid4(),
@@ -115,31 +151,32 @@ def _pool(*, include_defense_roles: bool = True) -> ResolvedAssetPool:
         bindings=tuple(
             sorted((_binding(role) for role in roles), key=lambda item: item.dataset_role)
         ),
-        eligibility=(
-            AssetPoolEligibility(
+        asset_states=tuple(
+            AssetPoolAssetState(
                 security_sid=security_sid,
-                listing_sid=uuid.uuid4(),
-                security_key="TEST",
-                name="Test",
-                asset_class="equity",
-                instrument_type="common_stock",
+                listing_sid=uuid.uuid5(uuid.NAMESPACE_URL, f"listing:{security_sid}"),
+                security_key=f"TEST{index:02d}",
+                name=f"Test {index:02d}",
+                market_key="US",
+                instrument_family="stock",
                 venue_mic="XNYS",
                 currency="USD",
                 calendar_key="XNYS",
                 effective_from=date(2006, 1, 3),
                 effective_to=None,
                 observed_at=None,
-                eligible=True,
+                data_admitted=True,
                 reason_codes=(),
-            ),
+            )
+            for index, security_sid in enumerate(security_sids)
         ),
     )
 
 
-def _calendar() -> pd.DataFrame:
+def _calendar(calendar_key: str = "XNYS") -> pd.DataFrame:
     return pd.DataFrame(
         {
-            "calendar_key": "XNYS",
+            "calendar_key": calendar_key,
             "session_date": pd.bdate_range("2006-01-03", "2009-01-02"),
         }
     )
@@ -148,6 +185,7 @@ def _calendar() -> pd.DataFrame:
 def _ridge_draft() -> ExperimentDraftSelection:
     return ExperimentDraftSelection(
         activation_channel="research_test_stock",
+        asset_selection=DraftAssetSelection(),
         signals=(
             DraftSignalSelection(
                 selection_key="momentum",
@@ -184,10 +222,26 @@ def test_compiler_resolves_ridge_weekly_and_monthly_into_one_shared_plan(
     compiler = ExperimentCompiler(_AssetPools(_pool(), _calendar()), plans, data_root=tmp_path)
 
     choices = compiler.window_choices(_ridge_draft())
-    assert len(choices) == 1
-    choice = choices[0]
-    assert choice.policy_choice_key == "full_cycle_2007"
-    assert choice.window.requested_start == date(2007, 1, 3)
+    assert len(choices) >= 2
+    choice = next(item for item in choices if item.is_default)
+    assert choice.policy_choice_key == "earliest_complete"
+    assert choice.eligibility_algorithm_key == "dynamic_time_local_pool_v1"
+    assert choice.minimum_member_coverage_ratio == 0.58
+    assert choice.minimum_factor_coverage_ratio == 0.9
+    assert choice.active_start_population == 20
+    assert choice.factor_ready_start_population == 20
+    assert choice.expected_member_start_population == 20
+    assert choice.history_dataset_roles == ("calendar", "valuation_market")
+    assert choice.result_dataset_roles == (
+        "benchmark_market",
+        "calendar",
+        "valuation_market",
+    )
+    assert choice.history_coverage_start == date(2006, 1, 3)
+    assert choice.result_coverage_start == date(2006, 1, 3)
+    assert choice.configuration_coverage_end == date(2009, 1, 2)
+    assert choice.window.requested_start == choices[0].window.requested_start
+    assert choice.window.input_history_start < choice.window.requested_start
     assert choice.window.first_model_prediction_session <= choice.window.first_decision_session
 
     compiled = compiler.compile(
@@ -211,7 +265,184 @@ def test_compiler_resolves_ridge_weekly_and_monthly_into_one_shared_plan(
         "stress_20bps_per_side",
     }
     assert plans.plan.run_context_request.asset_pool_revision_id == _pool().asset_pool_revision_id
+    assert plans.plan.run_context_request.asset_selection_mode == "all_pool"
     assert plans.plan.factor_request.definition_ids == ("core.total_return.w20",)
+
+
+def test_etf_subset_uses_the_operational_family_not_a_descriptive_subtype(
+    tmp_path: Path,
+) -> None:
+    stock_pool = _pool()
+    etf_pool = replace(
+        stock_pool,
+        activation_channel="research_test_etf",
+        universe_key="test_etf",
+        asset_states=tuple(
+            replace(item, instrument_family="etf") for item in stock_pool.asset_states
+        ),
+    )
+    selected = tuple(
+        sorted(
+            (item.security_sid for item in etf_pool.asset_states[:8]),
+            key=str,
+        )
+    )
+    stock_draft = _ridge_draft()
+    etf_draft = replace(
+        stock_draft,
+        activation_channel="research_test_etf",
+        asset_selection=DraftAssetSelection(mode="subset", security_sids=selected),
+        strategies=(
+            DraftStrategySelection(
+                selection_key="top3",
+                model_selection_key="ridge",
+                strategy_variant_key="cross_section_rank_top_k_etf",
+                strategy_preset_key="k3",
+                schedules=("weekly", "monthly"),
+                research_mode="exploratory",
+            ),
+        ),
+    )
+    plans = _Plans()
+    compiler = ExperimentCompiler(
+        _AssetPools(etf_pool, _calendar()),
+        plans,
+        data_root=tmp_path,
+    )
+
+    choices = compiler.window_choices(etf_draft)
+    choice = next(item for item in choices if item.is_default)
+    compiled = compiler.compile(
+        etf_draft,
+        window_choice_id=choice.choice_id,
+        actor_key="local",
+    )
+
+    assert choice.selected_security_count == 8
+    assert choice.eligibility_algorithm_key == "strict_fixed_subset_v1"
+    assert compiled.branch_count == 4
+    assert plans.plan is not None
+    assert plans.plan.run_context_request.selected_security_sids == selected
+    assert (
+        "market_execution_environment_key"
+        not in plans.plan.run_context_request.__dataclass_fields__
+    )
+
+
+def test_rsp_spy63_defense_rejects_a_us_etf_asset_pool(tmp_path: Path) -> None:
+    stock_pool = _pool()
+    etf_pool = replace(
+        stock_pool,
+        activation_channel="research_test_etf",
+        universe_key="us_etf_exact20_research",
+        asset_states=tuple(
+            replace(item, instrument_family="etf") for item in stock_pool.asset_states
+        ),
+    )
+    base = _ridge_draft()
+    draft = replace(
+        base,
+        activation_channel="research_test_etf",
+        strategies=(
+            DraftStrategySelection(
+                selection_key="top3_defense",
+                model_selection_key="ridge",
+                strategy_variant_key="cross_section_rank_top_k_etf",
+                strategy_preset_key="k3",
+                schedules=("weekly",),
+                research_mode="exploratory",
+                defense_variant_key="rsp_spy63_relative_strength_defense",
+            ),
+        ),
+    )
+    compiler = ExperimentCompiler(
+        _AssetPools(etf_pool, _calendar()),
+        _Plans(),
+        data_root=tmp_path,
+    )
+
+    with pytest.raises(
+        ExperimentCompilationError,
+        match=(
+            "experiment_defense_does_not_support_asset_pool_identity:"
+            "rsp_spy63_relative_strength_defense:US:etf:us_etf_exact20_research"
+        ),
+    ):
+        compiler.window_choices(draft)
+
+
+def test_cn_etf_pool_compiles_through_its_identity_selected_execution_environment(
+    tmp_path: Path,
+) -> None:
+    us_pool = _pool()
+    cn_pool = replace(
+        us_pool,
+        activation_channel="research_test_cn_etf",
+        universe_key="cn_domestic_equity_etf_research",
+        asset_states=tuple(
+            replace(
+                item,
+                market_key="CN",
+                instrument_family="etf",
+                venue_mic="XSHG",
+                currency="CNY",
+                calendar_key="XSHG",
+            )
+            for item in us_pool.asset_states
+        ),
+    )
+    draft = replace(
+        _ridge_draft(),
+        activation_channel="research_test_cn_etf",
+        strategies=(
+            DraftStrategySelection(
+                selection_key="top3",
+                model_selection_key="ridge",
+                strategy_variant_key="cross_section_rank_top_k_etf",
+                strategy_preset_key="k3",
+                schedules=("weekly", "monthly"),
+                research_mode="exploratory",
+            ),
+        ),
+    )
+    plans = _Plans()
+    compiler = ExperimentCompiler(
+        _AssetPools(cn_pool, _calendar("XSHG")),
+        plans,
+        data_root=tmp_path,
+    )
+
+    choice = next(item for item in compiler.window_choices(draft) if item.is_default)
+    compiled = compiler.compile(
+        draft,
+        window_choice_id=choice.choice_id,
+        actor_key="local",
+    )
+
+    assert compiled.branch_count == 4
+    assert plans.plan is not None
+    assert plans.plan.run_context_request.activation_channel == "research_test_cn_etf"
+
+
+def test_window_uses_selected_factor_history_instead_of_a_fixed_warmup(
+    tmp_path: Path,
+) -> None:
+    compiler = ExperimentCompiler(_AssetPools(_pool(), _calendar()), _Plans(), data_root=tmp_path)
+    short = compiler.window_choices(_ridge_draft())[0]
+    long_draft = replace(
+        _ridge_draft(),
+        signals=(
+            replace(
+                _ridge_draft().signals[0],
+                definition_id="core.total_return.w252",
+            ),
+        ),
+    )
+    long = compiler.window_choices(long_draft)[0]
+
+    assert short.required_factor_history_sessions == 20
+    assert long.required_factor_history_sessions == 252
+    assert long.window.requested_start > short.window.requested_start
 
 
 def test_compile_rejects_an_invalid_or_stale_backend_window_choice(tmp_path: Path) -> None:
@@ -230,6 +461,117 @@ def test_compile_rejects_an_invalid_or_stale_backend_window_choice(tmp_path: Pat
             window_choice_id="0" * 64,
             actor_key="local",
         )
+
+
+def test_subset_window_waits_for_every_selected_security_and_pins_the_whitelist(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    states = list(pool.asset_states)
+    states[0] = replace(states[0], effective_from=date(2007, 1, 3))
+    pool = replace(pool, asset_states=tuple(states))
+    selected = tuple(sorted((item.security_sid for item in states[:10]), key=str))
+    draft = replace(
+        _ridge_draft(),
+        asset_selection=DraftAssetSelection(mode="subset", security_sids=selected),
+    )
+    plans = _Plans()
+    compiler = ExperimentCompiler(_AssetPools(pool, _calendar()), plans, data_root=tmp_path)
+
+    choice = compiler.window_choices(draft)[0]
+
+    assert choice.asset_selection_mode == "subset"
+    assert choice.eligibility_algorithm_key == "strict_fixed_subset_v1"
+    assert choice.selected_security_count == 10
+    assert choice.minimum_strategy_population == 10
+    assert choice.minimum_member_coverage_ratio == 1.0
+    assert choice.active_start_population == 10
+    assert choice.factor_ready_start_population == 10
+    assert choice.expected_member_start_population is None
+    assert choice.window.input_history_start == date(2007, 1, 3)
+    assert choice.window.requested_start > choice.window.input_history_start
+    compiler.compile(draft, window_choice_id=choice.choice_id, actor_key="local")
+    assert plans.plan is not None
+    assert plans.plan.run_context_request.asset_selection_mode == "subset"
+    assert plans.plan.run_context_request.selected_security_sids == selected
+
+
+def test_subset_rejects_a_security_outside_the_quality_passed_pool(tmp_path: Path) -> None:
+    draft = replace(
+        _ridge_draft(),
+        asset_selection=DraftAssetSelection(
+            mode="subset",
+            security_sids=(uuid.uuid4(),),
+        ),
+    )
+    compiler = ExperimentCompiler(_AssetPools(_pool(), _calendar()), _Plans(), data_root=tmp_path)
+
+    with pytest.raises(ExperimentCompilationError, match="asset_subset_escapes_asset_pool"):
+        compiler.window_choices(draft)
+
+
+def test_window_resolves_result_coverage_without_stealing_factor_warmup(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    benchmark_start = date(2007, 7, 2)
+    pool = replace(
+        pool,
+        bindings=tuple(
+            replace(item, coverage_start=benchmark_start)
+            if item.dataset_role == "benchmark_market"
+            else item
+            for item in pool.bindings
+        ),
+    )
+    compiler = ExperimentCompiler(_AssetPools(pool, _calendar()), _Plans(), data_root=tmp_path)
+
+    choice = compiler.window_choices(_ridge_draft())[0]
+
+    assert choice.window.requested_start == benchmark_start
+    assert choice.window.input_history_start < benchmark_start
+    assert choice.history_coverage_start == date(2006, 1, 3)
+    assert choice.result_coverage_start == benchmark_start
+
+
+def test_window_uses_the_benchmark_subjects_actual_first_price(
+    tmp_path: Path,
+) -> None:
+    benchmark_start = date(2007, 7, 2)
+    compiler = ExperimentCompiler(
+        _AssetPools(_pool(), _calendar(), benchmark_start=benchmark_start),
+        _Plans(),
+        data_root=tmp_path,
+    )
+
+    choice = compiler.window_choices(_ridge_draft())[0]
+
+    assert choice.window.requested_start == benchmark_start
+    assert choice.window.input_history_start < benchmark_start
+    assert choice.result_coverage_start == benchmark_start
+
+
+def test_window_pushes_warmup_after_a_factor_input_coverage_boundary(
+    tmp_path: Path,
+) -> None:
+    pool = _pool()
+    valuation_start = date(2007, 1, 3)
+    pool = replace(
+        pool,
+        bindings=tuple(
+            replace(item, coverage_start=valuation_start)
+            if item.dataset_role == "valuation_market"
+            else item
+            for item in pool.bindings
+        ),
+    )
+    compiler = ExperimentCompiler(_AssetPools(pool, _calendar()), _Plans(), data_root=tmp_path)
+
+    choice = compiler.window_choices(_ridge_draft())[0]
+
+    assert choice.history_coverage_start == valuation_start
+    assert choice.window.input_history_start >= valuation_start
+    assert choice.window.requested_start > choice.window.input_history_start
 
 
 def test_defense_adds_its_factor_and_weekly_readiness_without_adding_a_weekly_branch(
@@ -260,14 +602,67 @@ def test_defense_adds_its_factor_and_weekly_readiness_without_adding_a_weekly_br
         ),
     )
 
-    choice = compiler.window_choices(draft)[0]
+    choice = next(item for item in compiler.window_choices(draft) if item.is_default)
+    assert "equal_weight_benchmark" in choice.history_dataset_roles
+    assert "benchmark_market" in choice.history_dataset_roles
+    assert "treasury_3mo" in choice.result_dataset_roles
     compiled = compiler.compile(draft, window_choice_id=choice.choice_id, actor_key="local")
 
     assert compiled.schedule_keys == ("weekly", "monthly")
     assert compiled.branch_count == 2
     assert plans.plan is not None
     assert {item.schedule_key for item in plans.plan.branches} == {"monthly"}
-    assert SOURCE_FACTOR_DEFINITION_ID in plans.plan.factor_request.definition_ids
+    source_factor_definition_id = (
+        current_research_method_registry()
+        .defense_source_factor_definition_id("rsp_spy63_relative_strength_defense")
+    )
+    assert source_factor_definition_id in plans.plan.factor_request.definition_ids
+
+
+def test_product_target_plan_uses_production_inputs_without_requiring_cash_accrual(
+    tmp_path: Path,
+) -> None:
+    research_pool = _pool()
+    production_pool = replace(
+        research_pool,
+        profile="production_current",
+        activation_channel="production_us_stock_sp500_current",
+        bindings=tuple(
+            item
+            for item in research_pool.bindings
+            if item.dataset_role != "treasury_3mo"
+        ),
+    )
+    base = _ridge_draft()
+    production_draft = replace(
+        base,
+        profile="production_current",
+        activation_channel=production_pool.activation_channel,
+        strategies=(
+            replace(
+                base.strategies[0],
+                schedules=("weekly",),
+                defense_variant_key="rsp_spy63_relative_strength_defense",
+            ),
+        ),
+    )
+    compiler = ExperimentCompiler(
+        _AssetPools(production_pool, _calendar()),
+        _Plans(),
+        data_root=tmp_path,
+    )
+
+    plan, choice = compiler.build_plan(production_draft, target_only=True)
+
+    assert plan.run_context_request.profile == "production_current"
+    assert "equal_weight_benchmark" in choice.history_dataset_roles
+    assert "treasury_3mo" not in choice.result_dataset_roles
+    assert "treasury_3mo" not in plan.run_context_request.result_dataset_roles
+    with pytest.raises(
+        ExperimentCompilationError,
+        match="experiment_asset_pool_lacks_required_roles.*treasury_3mo",
+    ):
+        compiler.build_plan(production_draft)
 
 
 def test_defense_fails_closed_when_the_asset_pool_lacks_required_reference_roles(

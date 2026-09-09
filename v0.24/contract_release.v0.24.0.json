@@ -23,31 +23,31 @@
     {
       "kind": "data_contracts",
       "path": "catalogs/data_contracts.v0.24.0.json",
-      "sha256": "973a41653d281b78c6ff7f64566f17826eeb8ca52f21175f045ca547922c5a3f",
+      "sha256": "bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5",
       "depends_on": []
     },
     {
       "kind": "assets",
       "path": "registries/assets.v0.24.0.json",
-      "sha256": "b42e08729fbf0121df852ec38a193fc12ab7b0511d37deb03fe358d233a3cf41",
+      "sha256": "653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37",
       "depends_on": ["data_contracts"]
     },
     {
       "kind": "factors",
       "path": "registries/factors.v0.24.0.json",
-      "sha256": "16d613ca0c58e642a2d9c2550b1d8655ba2a5f874650a40c165787a6fc22413b",
+      "sha256": "0b1f4c9b60529b8701f7141e672dadcb374823109bc545271b75eee938fa481a",
       "depends_on": ["data_contracts", "assets"]
     },
     {
       "kind": "research_methods",
       "path": "registries/research_methods.v0.24.0.json",
-      "sha256": "90ba91d41a89d20e12ea724aabd2240585a4354be4b1d3280963d728233d3571",
+      "sha256": "7b52096957229822bf9ed34dfe208d5551cfcab61e604accc84dccc4337d91d0",
       "depends_on": ["data_contracts", "assets", "factors"]
     },
     {
       "kind": "products",
       "path": "registries/products.v0.24.0.json",
-      "sha256": "679e8d258afdb2b14f3756ddc861f3f2e294673b8d215baddc0cafe430472843",
+      "sha256": "5e82443cdefd3ab123a98bfb3949fadab6ed52350de4839c90a3964dadcc07de",
       "depends_on": ["data_contracts", "assets", "factors", "research_methods"]
     }
   ]

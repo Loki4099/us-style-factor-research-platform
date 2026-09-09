@@ -21,7 +21,7 @@ strict mypy 在结果曲线抽样中发现一个 NumPy `int64` 循环变量与 P
 - 前端静态检查：TypeScript、ESLint 与 Vite production build 全部通过。
 - OpenAPI：运行时契约与保存的 OpenAPI JSON 完全一致；当前有 25 个 path、26 个 operation 和 78 个 schema。
 - HTTP 冒烟：health、runtime-status、capabilities、research-methods 与应用 shell 返回 200；不存在的 favicon 明确返回 404，不再产生 500。
-- Product：`product_operations_allowed=false`，能力状态为 `planned`，里程碑为 `not_scheduled`，继续显式 fail-closed。
+- Product：WP6.6 封板时尚未开放；当前主线已开放“完整实验晋升 Product”及持久化能力，推荐执行和完整 Product 管理页仍未开放。
 - 生产构建 gzip 合计 150,000 字节；WP6.0 基线为 140,518 字节，增长 6.748%，低于冻结的 10% 上限。
 
 ## 缺陷闭合结论

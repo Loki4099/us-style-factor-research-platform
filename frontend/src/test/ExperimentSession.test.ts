@@ -18,6 +18,7 @@ import {
 const draft: CurrentExperimentDraft = {
   profile: "research_backtest",
   activation_channel: "research_us_stock_sp500_historical",
+  asset_selection: { mode: "all_pool", security_sids: [] },
   signals: [{
     selection_key: "momentum",
     definition_id: "core.total_return.w20",

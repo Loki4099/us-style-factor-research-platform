@@ -126,15 +126,37 @@ def test_current_membership_cross_resolves_without_a_fixed_inventory_count() -> 
     }
 
 
-def test_current_membership_rejects_stale_or_unresolved_evidence() -> None:
+def test_current_membership_accepts_latest_known_snapshot_before_target() -> None:
+    state_street, nasdaq_listed, other_listed = _payloads(as_of=date(2026, 9, 1))
+    evidence = parse_current_sp500_evidence(
+        state_street,
+        nasdaq_listed,
+        other_listed,
+        target_session=date(2026, 9, 2),
+        knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+    )
+
+    assert evidence.as_of_session == date(2026, 9, 1)
+
+
+def test_current_membership_rejects_future_stale_or_unresolved_evidence() -> None:
     state_street, nasdaq_listed, other_listed = _payloads()
-    with pytest.raises(ValueError, match="does not equal"):
+    with pytest.raises(ValueError, match="after the production target"):
         parse_current_sp500_evidence(
             state_street,
             nasdaq_listed,
             other_listed,
             target_session=date(2026, 9, 1),
             knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+        )
+
+    with pytest.raises(ValueError, match="stale for the production target"):
+        parse_current_sp500_evidence(
+            state_street,
+            nasdaq_listed,
+            other_listed,
+            target_session=date(2026, 9, 10),
+            knowledge_cutoff_at=datetime(2026, 9, 10, tzinfo=UTC),
         )
 
     nasdaq_lines = nasdaq_listed.decode().splitlines()

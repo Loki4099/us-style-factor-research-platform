@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import uuid
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 from sqlalchemy.engine import make_url
 
+from style_rotation.api.products import product_detail_response
+from style_rotation.api.schemas import ApiContext
 from style_rotation.config.current_release import (
     current_contract_component_sha256,
     current_release_manifest,
@@ -33,14 +38,29 @@ from style_rotation.experiment.run_context import (
     ResolvedRunWindow,
     RunContextRequest,
     RunContextService,
+    RunDatasetBinding,
 )
+from style_rotation.experiment.runtime import ExperimentTaskSnapshot
 from style_rotation.factor.materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
 )
+from style_rotation.model.runtime import ModelRunRequest
 from style_rotation.persistence.database import database_status, reset_database
 from style_rotation.persistence.session import create_postgres_engine
 from style_rotation.persistence.v024_schema import v024_table_names
+from style_rotation.product.management import ProductManagementService
+from style_rotation.product.persistence import ProductDefinitionSeed
+from style_rotation.product.promotion import (
+    ProductPromotionRequest,
+    ProductPromotionService,
+)
+from style_rotation.product.runtime import (
+    ProductRecommendationService,
+    _ExecutedTarget,
+    _ProductBinding,
+)
+from style_rotation.strategy.runtime import StrategyRunRequest
 
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
 CONTRACT_RELEASE_SHA256 = current_release_manifest().contract_release.manifest_sha256
@@ -117,6 +137,16 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             import_manifest,
             payload_path=payload,
         )
+        repeated_import_id = repository.record_qualified_import(
+            import_manifest.model_copy(
+                update={
+                    "extracted_at": datetime(2026, 9, 4, tzinfo=UTC),
+                    "knowledge_cutoff_at": datetime(2026, 8, 29, tzinfo=UTC),
+                }
+            ),
+            payload_path=payload,
+        )
+        assert repeated_import_id == import_id
 
         security_sid = uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-security")
         listing_sid = uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-listing")
@@ -312,7 +342,7 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             activation_channel="production_us_etf_fixture",
         )
         assert production_pool.head_generation == 1
-        assert production_pool.eligible_security_sids == frozenset({security_sid})
+        assert production_pool.available_security_sids == frozenset({security_sid})
         assert production_pool.binding("valuation_market").dataset_revision_id == revision_id
         loaded = asset_pools.load_dataset(
             production_pool,
@@ -320,6 +350,14 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             data_root=tmp_path,
         )
         assert len(loaded) == len(sessions)
+        referenced = asset_pools.load_dataset(
+            production_pool,
+            role="valuation_market",
+            data_root=tmp_path,
+            reference_security_key="fixture-security",
+        )
+        assert len(referenced) == len(sessions)
+        assert set(referenced["security_sid"].astype(str)) == {str(security_sid)}
         pinned = asset_pools.resolve(
             profile="production_current",
             activation_channel="production_us_etf_fixture",
@@ -403,15 +441,255 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
                 activation_channel="research_default",
             )
 
+        promotion_snapshot = _promotion_snapshot(
+            tmp_path,
+            research_asset_pool_revision_id=release_id,
+            benchmark_dataset_revision_id=revision_id,
+            security_sid=security_sid,
+        )
+        promotion_service = ProductPromotionService(
+            engine,
+            product_root=tmp_path / "product-evidence",
+        )
+        selected_run_id = promotion_snapshot.result.cells[0].experiment_run_id
+        promotion_request = ProductPromotionRequest(
+            definition=ProductDefinitionSeed(
+                product_key="integration_momentum",
+                display_name="Integration Momentum",
+                description="Product promotion integration fixture",
+            ),
+            source_experiment_run_id=selected_run_id,
+            user_confirmation=True,
+        )
+        promoted = promotion_service.promote(promotion_snapshot, promotion_request)
+        repeated = promotion_service.promote(promotion_snapshot, promotion_request)
+        sibling = promotion_service.promote(
+            promotion_snapshot,
+            promotion_request.model_copy(
+                update={
+                    "definition": ProductDefinitionSeed(
+                        product_key="integration_momentum_sibling",
+                        display_name="Integration Momentum Sibling",
+                    )
+                }
+            ),
+        )
+        assert promoted.reused is False
+        assert repeated.reused is True
+        assert repeated.product_version_id == promoted.product_version_id
+        assert sibling.product_version_id != promoted.product_version_id
+        assert sibling.evidence_fingerprint == promoted.evidence_fingerprint
+        assert "retrospective_price_snapshot" in promoted.warning_codes
+        with psycopg.connect(psycopg_url) as connection:
+            assert connection.execute(
+                "SELECT count(*) FROM product.research_evidence "
+                "WHERE evidence_fingerprint=%s",
+                (promoted.evidence_fingerprint,),
+            ).fetchone() == (2,)
+        assert (
+            tmp_path
+            / "product-evidence"
+            / promoted.product_key
+            / promoted.product_version_fingerprint
+            / "manifest.json"
+        ).is_file()
+
+        management = ProductManagementService(
+            engine,
+            product_root=tmp_path / "product-evidence",
+        )
+        catalog = management.list()
+        assert {item.product_key for item in catalog} == {
+            "integration_momentum",
+            "integration_momentum_sibling",
+        }
+        detail = management.get("integration_momentum", max_points=5)
+        assert detail.summary.lifecycle_state == "not_activated"
+        assert detail.summary.recommendation_state == "unavailable"
+        assert {item.cost_profile_key for item in detail.backtests} == {
+            "standard_10bps_per_side",
+            "stress_20bps_per_side",
+        }
+        assert all(len(item.series) == 5 for item in detail.backtests)
+        public_detail = product_detail_response(
+            detail,
+            context=ApiContext(system_version="0.24.0", read_only=False),
+        )
+        assert public_detail.summary.product_key == "integration_momentum"
+        assert len(public_detail.backtests) == 2
+        assert all(item.series for item in public_detail.backtests)
+        updated = management.update_metadata(
+            "integration_momentum",
+            ProductDefinitionSeed(
+                product_key="integration_momentum",
+                display_name="Updated Integration Momentum",
+                description="Updated without changing Product semantics",
+            ),
+        )
+        assert updated.display_name == "Updated Integration Momentum"
+        activated = management.activate(
+            "integration_momentum",
+            product_version_id=promoted.product_version_id,
+            expected_generation=0,
+        )
+        assert activated.lifecycle_state == "active"
+        suspended = management.suspend(
+            "integration_momentum",
+            expected_generation=activated.generation,
+        )
+        assert suspended.lifecycle_state == "suspended"
+        management.retire(
+            "integration_momentum_sibling",
+            confirmation="integration_momentum_sibling",
+        )
+        management.retire(
+            "integration_momentum_sibling",
+            confirmation="integration_momentum_sibling",
+        )
+        assert {item.product_key for item in management.list()} == {
+            "integration_momentum"
+        }
+        assert not (
+            tmp_path / "product-evidence" / "integration_momentum_sibling"
+        ).exists()
+
+        product_ids = _seed_product_persistence(
+            psycopg_url,
+            research_asset_pool_revision_id=release_id,
+            production_asset_pool_revision_id=production.asset_pool_revision_id,
+            production_quality_gate_id=production.quality_gate_id,
+            benchmark_dataset_revision_id=revision_id,
+            security_sid=security_sid,
+        )
+        recommendation_service = ProductRecommendationService(
+            engine,
+            compiler=SimpleNamespace(),  # type: ignore[arg-type]
+            run_contexts=SimpleNamespace(),  # type: ignore[arg-type]
+            factors=SimpleNamespace(),  # type: ignore[arg-type]
+            signals=SimpleNamespace(),  # type: ignore[arg-type]
+            product_root=tmp_path / "product-evidence",
+        )
+        publication_session = date(2026, 9, 4)
+        publication_execution = date(2026, 9, 7)
+        publication_cutoff = datetime(2026, 9, 4, 21, tzinfo=UTC)
+        product_binding = _ProductBinding(
+            product_key="fixture_product",
+            product_version_id=product_ids["version"],
+            semantic_fingerprint="c" * 64,
+            configuration={},
+            warning_codes=("production_history_limited",),
+        )
+        product_run_id, reused = recommendation_service._start_run(
+            product_binding,
+            decision_session=publication_session,
+            asset_pool_revision_id=production.asset_pool_revision_id,
+        )
+        assert reused is False
+        target = _ExecutedTarget(
+            model=SimpleNamespace(
+                scores=pd.DataFrame(
+                    [
+                        {
+                            "session_date": publication_session,
+                            "security_sid": security_sid,
+                            "score": 0.75,
+                            "missing_reason": None,
+                            "known_at": datetime(2026, 9, 4, 20, tzinfo=UTC),
+                        }
+                    ]
+                ),
+                fitted_states=(),
+            ),
+            strategy=SimpleNamespace(
+                target_fingerprint="8" * 64,
+                decisions=(
+                    SimpleNamespace(
+                        decision_session=publication_session,
+                        execution_session=publication_execution,
+                        candidates=(
+                            SimpleNamespace(
+                                security_sid=security_sid,
+                                rank=1,
+                                retained_by_buffer=False,
+                            ),
+                        ),
+                        positions=(
+                            SimpleNamespace(
+                                security_sid=security_sid,
+                                target_weight=1.0,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            schedule=SimpleNamespace(
+                schedule_id=uuid.uuid5(
+                    uuid.NAMESPACE_URL, "v024-product-publication-schedule"
+                ),
+                decisions=(
+                    SimpleNamespace(
+                        decision_session=publication_session,
+                        execution_session=publication_execution,
+                        cutoff_at=publication_cutoff,
+                    ),
+                ),
+            ),
+            defense=None,
+            asset_pool_revision_id=production.asset_pool_revision_id,
+            quality_gate_id=production.quality_gate_id,
+            input_revision_ids=(revision_id,),
+            signal_transformation_fingerprint="9" * 64,
+        )
+        published_recommendation_id = recommendation_service._publish(
+            product_binding,
+            product_run_id=product_run_id,
+            target=target,  # type: ignore[arg-type]
+        )
+        with psycopg.connect(psycopg_url) as connection:
+            assert connection.execute(
+                "SELECT product_recommendation_id,generation "
+                "FROM product.recommendation_head WHERE product_version_id=%s",
+                (product_ids["version"],),
+            ).fetchone() == (published_recommendation_id, 2)
+            assert connection.execute(
+                "SELECT status,product_recommendation_id FROM ops.product_run "
+                "WHERE product_run_id=%s",
+                (product_run_id,),
+            ).fetchone() == ("completed", published_recommendation_id)
+            assert connection.execute(
+                "SELECT count(*),sum(target_weight) "
+                "FROM product.recommendation_member "
+                "WHERE product_recommendation_id=%s",
+                (published_recommendation_id,),
+            ).fetchone() == (2, 1.0)
+        with psycopg.connect(psycopg_url) as connection, pytest.raises(
+            psycopg.errors.RaiseException,
+            match="v024_product_version_requires_current_research_identity",
+        ):
+            connection.execute(
+                "INSERT INTO product.product_version "
+                "SELECT %s,product_definition_id,2,'different_product',"
+                "contract_release_sha256,product_research_evidence_fingerprint,"
+                "research_asset_pool_revision_id,factor_definition_ids,"
+                "signal_transformation_fingerprints,model_family_and_preset_keys,"
+                "strategy_and_defense_preset_keys,decision_schedule_key,"
+                "backtest_policy_key,market_execution_environment_key,"
+                "benchmark_policy_key,research_asset_selection_identity,"
+                "production_usage_profile_key,production_activation_channel,"
+                "production_asset_selection_identity,resolved_configuration,%s,now() "
+                "FROM product.product_version WHERE product_version_id=%s",
+                (uuid.uuid4(), "7" * 64, product_ids["version"]),
+            )
+
         status = database_status(DATABASE_URL)
-        assert status.current_revision == "20260904_003_wp42_factor_series"
-        assert status.present_schemas == ("catalog", "data", "lineage", "ops")
+        assert status.current_revision == "20260909_015_asset_information"
+        assert status.present_schemas == ("catalog", "data", "lineage", "product", "ops")
         with psycopg.connect(psycopg_url) as connection:
             tables = {
                 f"{schema}.{table}"
                 for schema, table in connection.execute(
                     "SELECT schemaname,tablename FROM pg_tables "
-                    "WHERE schemaname IN ('catalog','data','lineage','ops')"
+                    "WHERE schemaname IN ('catalog','data','lineage','product','ops')"
                 ).fetchall()
             }
             assert tables == set(v024_table_names())
@@ -431,7 +709,7 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
             ).fetchone() == (1,)
             assert connection.execute(
                 "SELECT contract_release_sha256 FROM ops.database_baseline"
-            ).fetchone() == ("fb6f5640e2a5ae362b30b5a2ce090123645f14ed57a95db9c0255e0fc3aee5e3",)
+            ).fetchone() == (CONTRACT_RELEASE_SHA256,)
             indexes = {
                 row[0]
                 for row in connection.execute(
@@ -457,14 +735,410 @@ def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
                     1,
                 )
             ]
+            assert connection.execute(
+                "SELECT lifecycle_state,generation FROM product.deployment "
+                "WHERE product_definition_id=%s",
+                (product_ids["definition"],),
+            ).fetchone() == ("active", 1)
+            assert connection.execute(
+                "SELECT count(*) FROM product.research_evidence_partition "
+                "WHERE product_research_evidence_id=%s",
+                (product_ids["evidence"],),
+            ).fetchone() == (2,)
+            assert connection.execute(
+                "SELECT warning_codes FROM product.recommendation "
+                "WHERE product_recommendation_id=%s",
+                (product_ids["recommendation"],),
+            ).fetchone() == (["production_history_limited"],)
             with pytest.raises(psycopg.errors.RaiseException, match="immutable_record"):
                 connection.execute(
                     "UPDATE data.qualified_import_snapshot SET row_count=2 "
                     "WHERE import_snapshot_id=%s",
                     (import_id,),
                 )
+        with psycopg.connect(psycopg_url) as connection:
+            connection.execute(
+                "DELETE FROM product.product_definition WHERE product_definition_id=%s",
+                (product_ids["definition"],),
+            )
+        with psycopg.connect(psycopg_url) as connection:
+            assert connection.execute(
+                "SELECT count(*) FROM product.product_version WHERE product_version_id=%s",
+                (product_ids["version"],),
+            ).fetchone() == (0,)
+            assert connection.execute(
+                "SELECT count(*) FROM product.recommendation "
+                "WHERE product_recommendation_id=%s",
+                (product_ids["recommendation"],),
+            ).fetchone() == (0,)
+            assert connection.execute(
+                "SELECT count(*) FROM ops.product_run WHERE product_run_id=%s",
+                (product_ids["run"],),
+            ).fetchone() == (0,)
+            assert connection.execute(
+                "SELECT count(*) FROM catalog.security WHERE security_sid=%s",
+                (security_sid,),
+            ).fetchone() == (1,)
     finally:
         engine.dispose()
+
+
+def _promotion_snapshot(
+    tmp_path: Path,
+    *,
+    research_asset_pool_revision_id: uuid.UUID,
+    benchmark_dataset_revision_id: uuid.UUID,
+    security_sid: uuid.UUID,
+) -> ExperimentTaskSnapshot:
+    model_request = ModelRunRequest(
+        model_member_id="model.integration",
+        family_key="deterministic_equal_weight",
+        ordered_signal_definition_ids=("signal.integration",),
+    )
+    signal_manifest = tmp_path / "promotion-signal-manifest.json"
+    signal_manifest.write_text(
+        json.dumps(
+            {
+                "materialization_id": "signal-materialization-integration",
+                "dataset_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "promotion-signal-dataset")),
+                "signal_bindings": [
+                    {
+                        "signal_definition_id": "signal.integration",
+                        "source_factor_definition_id": "core.total_return.w5",
+                        "source_factor_expression_fingerprint": "1" * 64,
+                        "source_factor_dataset_id": str(benchmark_dataset_revision_id),
+                        "ordered_transform_document": [
+                            {"transform": "cs_rank", "direction": 1}
+                        ],
+                        "transformation_fingerprint": "2" * 64,
+                        "axis": "security_panel",
+                    }
+                ],
+            },
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+    sessions = pd.bdate_range("2026-08-17", periods=10)
+    base_path = pd.DataFrame(
+        {
+            "session_date": sessions,
+            "gross_nav": [1.0 + ordinal * 0.01 for ordinal in range(10)],
+            "net_nav": [1.0 + ordinal * 0.009 for ordinal in range(10)],
+            "benchmark_nav": [1.0 + ordinal * 0.005 for ordinal in range(10)],
+            "buy_notional_fraction": [0.0, *([0.1] * 9)],
+            "sell_notional_fraction": [0.0, *([0.05] * 9)],
+            "gross_traded_fraction": [0.0, *([0.15] * 9)],
+            "one_way_turnover": [0.0, *([0.075] * 9)],
+            "transaction_cost_fraction": [0.0, *([0.001] * 9)],
+        }
+    )
+    binding = RunDatasetBinding(
+        dataset_role="benchmark_market",
+        data_category="daily_ohlcv_market_bar",
+        dataset_key="market_daily_bar",
+        dataset_revision_id=benchmark_dataset_revision_id,
+        revision_fingerprint="3" * 64,
+        quality_assessment_id=uuid.uuid4(),
+    )
+    window = ResolvedRunWindow(
+        requested_start=sessions[0].date(),
+        requested_end=sessions[-1].date(),
+        input_history_start=(sessions[0] - pd.Timedelta(days=30)).date(),
+        first_factor_ready_session=(sessions[0] - pd.Timedelta(days=20)).date(),
+        first_model_prediction_session=(sessions[0] - pd.Timedelta(days=1)).date(),
+        first_decision_session=sessions[0].date(),
+        first_execution_session=sessions[1].date(),
+        last_valid_decision_session=sessions[-2].date(),
+        last_valid_execution_session=sessions[-1].date(),
+        result_end_session=sessions[-1].date(),
+    )
+    context = SimpleNamespace(
+        run_context_id="4" * 64,
+        activation_channel="research_us_stock_sp500_historical",
+        market_keys=("US",),
+        instrument_families=("stock",),
+        market_execution_environment_key="us_sp500_stock_v1",
+        asset_selection_mode="all_pool",
+        available_security_sids=(security_sid,),
+        asset_pool_revision_id=research_asset_pool_revision_id,
+        quality_gate_id=uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-asset-gate"),
+        dataset_bindings=(binding,),
+        window=window,
+        binding=lambda role: binding,
+        identity_document=lambda: {
+            "run_context_id": "4" * 64,
+            "asset_pool_revision_id": str(research_asset_pool_revision_id),
+            "quality_gate_id": str(uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-asset-gate")),
+        },
+    )
+    model = SimpleNamespace(
+        request=model_request,
+        score_dataset_id=uuid.uuid4(),
+        score_fingerprint="5" * 64,
+        training_context=SimpleNamespace(
+            training_context_id=uuid.uuid4(),
+            training_context_fingerprint="6" * 64,
+        ),
+    )
+    schedule = SimpleNamespace(
+        schedule_id=uuid.uuid4(),
+        schedule_fingerprint="7" * 64,
+        schedule_key="weekly",
+    )
+    cells = []
+    target_fingerprint = "8" * 64
+    for ordinal, cost in enumerate(
+        ("standard_10bps_per_side", "stress_20bps_per_side")
+    ):
+        cell_id = uuid.uuid4()
+        strategy_request = StrategyRunRequest(
+            cell_request_id=cell_id,
+            strategy_member_id="strategy.integration",
+            model_member_id=model_request.model_member_id,
+            variant_key="cross_section_rank_top_k_large_cap",
+            preset_key="k10",
+            research_mode="exploratory",
+        )
+        path = base_path.copy()
+        if cost == "stress_20bps_per_side":
+            path["net_nav"] = [1.0 + index * 0.008 for index in range(10)]
+            path["transaction_cost_fraction"] = [0.0, *([0.002] * 9)]
+        evaluation_id = uuid.uuid4()
+        cells.append(
+            SimpleNamespace(
+                experiment_run_id=uuid.uuid4(),
+                strategy=SimpleNamespace(
+                    target_fingerprint=target_fingerprint,
+                    request=strategy_request,
+                    source_model_request=model_request,
+                    schedule=schedule,
+                ),
+                backtest=SimpleNamespace(
+                    result_id=uuid.uuid4(),
+                    result_fingerprint=f"{ordinal + 9:x}" * 64,
+                    request=SimpleNamespace(cost_profile_key=cost),
+                    daily_path=path,
+                ),
+                evaluation=SimpleNamespace(
+                    evaluation_id=evaluation_id,
+                    evaluation_fingerprint=f"{ordinal + 11:x}" * 64,
+                    quality_status="passed",
+                    metrics=pd.DataFrame(
+                        [
+                            {
+                                "window_key": "full_history",
+                                "scope": "strategy",
+                                "metric_key": "cagr",
+                                "value": 0.1,
+                                "reason_code": None,
+                                "observation_count": 10,
+                            }
+                        ]
+                    ),
+                    windows=pd.DataFrame(
+                        [
+                            {
+                                "window_key": "full_history",
+                                "availability_status": "eligible",
+                                "requested_start": sessions[0].date(),
+                                "requested_end": sessions[-1].date(),
+                                "resolved_start": sessions[0].date(),
+                                "resolved_end": sessions[-1].date(),
+                                "observation_count": 10,
+                            }
+                        ]
+                    ),
+                ),
+            )
+        )
+    task_id = uuid.uuid4()
+    pipeline = SimpleNamespace(
+        task_id=task_id,
+        plan_fingerprint="d" * 64,
+        context=context,
+        factors=SimpleNamespace(
+            materialization_id="factor-materialization-integration",
+            factor_registry_fingerprint="e" * 64,
+            definition_ids=("core.total_return.w5",),
+            dataset_revision_ids=(benchmark_dataset_revision_id,),
+        ),
+        signals=SimpleNamespace(
+            manifest_path=signal_manifest,
+            materialization_id="signal-materialization-integration",
+            dataset_id=uuid.uuid5(uuid.NAMESPACE_URL, "promotion-signal-dataset"),
+        ),
+        models=(model,),
+        cells=tuple(cells),
+        branch_failures=(),
+        promotion_allowed=True,
+    )
+    now = datetime.now(UTC)
+    return ExperimentTaskSnapshot(
+        task_id=task_id,
+        plan_fingerprint=pipeline.plan_fingerprint,
+        status="completed",
+        submitted_at=now,
+        updated_at=now,
+        events=(),
+        result=pipeline,  # type: ignore[arg-type]
+    )
+
+
+def _seed_product_persistence(
+    psycopg_url: str,
+    *,
+    research_asset_pool_revision_id: uuid.UUID,
+    production_asset_pool_revision_id: uuid.UUID,
+    production_quality_gate_id: uuid.UUID,
+    benchmark_dataset_revision_id: uuid.UUID,
+    security_sid: uuid.UUID,
+) -> dict[str, uuid.UUID]:
+    definition_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-definition-fixture")
+    version_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-version-fixture")
+    evidence_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-evidence-fixture")
+    recommendation_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-recommendation-fixture")
+    run_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-run-fixture")
+    schedule_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-product-schedule-fixture")
+    with psycopg.connect(psycopg_url) as connection:
+        connection.execute(
+            "INSERT INTO product.product_definition "
+            "(product_definition_id,product_key,display_name,description) "
+            "VALUES (%s,'fixture_product','Fixture Product','Persistence fixture')",
+            (definition_id,),
+        )
+        connection.execute(
+            "INSERT INTO product.product_version "
+            "(product_version_id,product_definition_id,version_number,"
+            "stable_product_key,contract_release_sha256,"
+            "product_research_evidence_fingerprint,"
+            "research_asset_pool_revision_id,factor_definition_ids,"
+            "signal_transformation_fingerprints,model_family_and_preset_keys,"
+            "strategy_and_defense_preset_keys,decision_schedule_key,backtest_policy_key,"
+            "market_execution_environment_key,benchmark_policy_key,"
+            "research_asset_selection_identity,production_activation_channel,"
+            "production_asset_selection_identity,resolved_configuration,"
+            "semantic_fingerprint) VALUES "
+            "(%s,%s,1,'fixture_product',%s,%s,%s,%s,%s,%s,%s,'weekly',"
+            "'daily_self_financing_total_return_v1','us_etf_v1','spy_total_return',"
+            "%s,'production_us_etf_fixture',%s,%s,%s)",
+            (
+                version_id,
+                definition_id,
+                CONTRACT_RELEASE_SHA256,
+                "a" * 64,
+                research_asset_pool_revision_id,
+                Jsonb(["core.total_return.w5"]),
+                Jsonb(["b" * 64]),
+                Jsonb(["ridge:default"]),
+                Jsonb(["top_k:k1"]),
+                Jsonb({"mode": "subset", "security_sids": [str(security_sid)]}),
+                Jsonb({"mode": "subset", "security_sids": [str(security_sid)]}),
+                Jsonb({"target_k": 1}),
+                "c" * 64,
+            ),
+        )
+        connection.execute(
+            "INSERT INTO product.research_evidence "
+            "(product_research_evidence_id,product_version_id,source_experiment_identity,"
+            "source_plan_fingerprint,decision_schedule_key,"
+            "market_execution_environment_key,benchmark_policy_key,"
+            "benchmark_subject_security_key,benchmark_dataset_revision_id,coverage_start,"
+            "coverage_end,manifest_uri,manifest_hash,row_count,resolved_configuration,"
+            "metrics_document,evaluation_windows,lineage_document,warning_codes,"
+            "evidence_fingerprint,promoted_at) VALUES "
+            "(%s,%s,'experiment:fixture',%s,'weekly','us_etf_v1','spy_total_return',"
+            "'v024:spy',%s,'2026-08-17','2026-08-28','product/fixture/manifest.json',"
+            "%s,20,%s,%s,%s,%s,%s,%s,now())",
+            (
+                evidence_id,
+                version_id,
+                "d" * 64,
+                benchmark_dataset_revision_id,
+                "e" * 64,
+                Jsonb({"target_k": 1}),
+                Jsonb({"cagr": 0.1}),
+                Jsonb({"full": ["2026-08-17", "2026-08-28"]}),
+                Jsonb({"run_context_id": "f" * 64}),
+                Jsonb(["historical_membership_retrospective"]),
+                "a" * 64,
+            ),
+        )
+        for cost, payload_hash in (
+            ("standard_10bps_per_side", "1" * 64),
+            ("stress_20bps_per_side", "2" * 64),
+        ):
+            connection.execute(
+                "INSERT INTO product.research_evidence_partition "
+                "(product_research_evidence_id,cost_profile_key,object_uri,payload_hash,"
+                "row_count,coverage_start,coverage_end) VALUES "
+                "(%s,%s,%s,%s,10,'2026-08-17','2026-08-28')",
+                (evidence_id, cost, f"product/fixture/{cost}.parquet", payload_hash),
+            )
+        connection.execute(
+            "INSERT INTO product.deployment "
+            "(product_definition_id,deployed_product_version_id,lifecycle_state,generation,"
+            "warning_codes,activated_at,updated_at) "
+            "VALUES (%s,%s,'active',1,%s,now(),now())",
+            (definition_id, version_id, Jsonb(["production_history_limited"])),
+        )
+        connection.execute(
+            "INSERT INTO product.recommendation "
+            "(product_recommendation_id,product_version_id,decision_session,"
+            "decision_cutoff_at,data_known_at,published_at,effective_session,"
+            "asset_pool_revision_id,quality_gate_id,schedule_id,"
+            "signal_transformation_fingerprint,strategy_identity,warning_codes,"
+            "recommendation_fingerprint) VALUES "
+            "(%s,%s,'2026-08-28','2026-08-28 21:00:00+00',"
+            "'2026-08-28 20:00:00+00','2026-08-28 21:05:00+00','2026-08-31',"
+            "%s,%s,%s,%s,%s,%s,%s)",
+            (
+                recommendation_id,
+                version_id,
+                production_asset_pool_revision_id,
+                production_quality_gate_id,
+                schedule_id,
+                "3" * 64,
+                "4" * 64,
+                Jsonb(["production_history_limited"]),
+                "5" * 64,
+            ),
+        )
+        connection.execute(
+            "INSERT INTO product.recommendation_member "
+            "(product_recommendation_id,member_role,member_key,security_sid,selected,"
+            "retained_by_buffer,target_weight) "
+            "VALUES (%s,'risk','risk:fixture',%s,true,false,1.0)",
+            (recommendation_id, security_sid),
+        )
+        connection.execute(
+            "INSERT INTO product.recommendation_head "
+            "(product_version_id,product_recommendation_id,generation,activated_at) "
+            "VALUES (%s,%s,1,now())",
+            (version_id, recommendation_id),
+        )
+        connection.execute(
+            "INSERT INTO ops.product_run "
+            "(product_run_id,product_version_id,decision_session,run_fingerprint,status,"
+            "requested_at,started_at,finished_at,asset_pool_revision_id,"
+            "product_recommendation_id,attempt_count,fencing_token,warning_codes) "
+            "VALUES (%s,%s,'2026-08-28',%s,'completed',now(),now(),now(),%s,%s,1,1,%s)",
+            (
+                run_id,
+                version_id,
+                "6" * 64,
+                production_asset_pool_revision_id,
+                recommendation_id,
+                Jsonb(["production_history_limited"]),
+            ),
+        )
+    return {
+        "definition": definition_id,
+        "version": version_id,
+        "evidence": evidence_id,
+        "recommendation": recommendation_id,
+        "run": run_id,
+    }
 
 
 def _seed_passing_research_asset_release(
@@ -490,19 +1164,19 @@ def _seed_passing_research_asset_release(
         )
         connection.execute(
             "INSERT INTO catalog.security "
-            "(security_sid,security_key,name,asset_class,instrument_type,status) "
-            "VALUES (%s,'fixture-security','Fixture','equity','common_stock','active')",
+            "(security_sid,security_key,name,instrument_family,status) "
+            "VALUES (%s,'fixture-security','Fixture','stock','active')",
             (security_sid,),
         )
         connection.execute(
             "INSERT INTO catalog.listing "
-            "(listing_sid,security_sid,venue_mic,currency,calendar_key,valid_from) "
-            "VALUES (%s,%s,'XNYS','USD','XNYS','2026-01-01')",
+            "(listing_sid,security_sid,market_key,venue_mic,currency,calendar_key,valid_from) "
+            "VALUES (%s,%s,'US','XNYS','USD','XNYS','2026-01-01')",
             (listing_sid, security_sid),
         )
         connection.execute(
             "INSERT INTO catalog.universe_definition VALUES "
-            "(%s,'fixture-universe','reconstructed','{}',%s,now())",
+            "(%s,'sp500_historical_free_research','reconstructed','{}',%s,now())",
             (universe_id, "4" * 64),
         )
         connection.execute(
@@ -536,10 +1210,18 @@ def _seed_passing_research_asset_release(
             (binding_id, revision_id, dataset_assessment_id),
         )
         connection.execute(
+            "INSERT INTO data.asset_pool_data_binding "
+            "(data_binding_set_id,dataset_role,data_category,dataset_key,"
+            "dataset_revision_id,usage_profile,requirement_level,quality_assessment_id) "
+            "VALUES (%s,'benchmark_market','daily_ohlcv_market_bar','market_daily_bar',"
+            "%s,'research_backtest','required',%s)",
+            (binding_id, revision_id, dataset_assessment_id),
+        )
+        connection.execute(
             "INSERT INTO data.asset_pool_release "
             "(asset_pool_revision_id,usage_profile,activation_channel,"
             "universe_definition_id,membership_revision_id,data_binding_set_id,"
-            "eligibility_revision_id,quality_gate_id,knowledge_cutoff_at,coverage_start,"
+            "profile_state_revision_id,quality_gate_id,knowledge_cutoff_at,coverage_start,"
             "coverage_end,release_fingerprint) VALUES "
             "(%s,'research_backtest','research_default',%s,%s,%s,%s,%s,now(),"
             "'2026-01-01','2026-08-28',%s)",
@@ -554,10 +1236,10 @@ def _seed_passing_research_asset_release(
             (gate_id, release_id, "8" * 64),
         )
         connection.execute(
-            "INSERT INTO data.research_eligibility_interval "
+            "INSERT INTO data.research_asset_state_interval "
             "(asset_pool_revision_id,quality_gate_id,security_sid,listing_sid,"
-            "effective_from,is_member,is_warmup_ready,is_selectable,is_tradable,"
+            "effective_from,is_member,has_usable_market_data,is_tradable,"
             "valuation_state,reason_codes,source_data_binding_set_id) VALUES "
-            "(%s,%s,%s,%s,'2026-01-01',true,true,true,true,'market','[]',%s)",
+            "(%s,%s,%s,%s,'2026-01-01',true,true,true,'market','[]',%s)",
             (release_id, gate_id, security_sid, listing_sid, binding_id),
         )

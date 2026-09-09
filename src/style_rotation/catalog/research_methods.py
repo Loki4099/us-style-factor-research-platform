@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
-from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -16,7 +16,7 @@ from style_rotation.catalog.research_contract_types import (
     DefenseTimingInputPolicySeed,
     DefenseTimingRuleSeed,
     PresetSeed,
-    SecurityRefSeed,
+    RspSpy63RelativeStrengthExposureRuleSeed,
     StrategyParameterPresetSeed,
     TargetSeed,
 )
@@ -27,7 +27,7 @@ from style_rotation.core.contract_types import StrictModel
 class DecisionScheduleSeed(StrictModel):
     schedule_key: Literal["weekly", "monthly"]
     frequency: Literal["weekly", "monthly"]
-    observation_grid: Literal["xnys_completed_session_daily"]
+    observation_grid: Literal["market_environment_completed_session_daily"]
     decision_rule: Literal[
         "last_completed_session_of_iso_week",
         "last_completed_session_of_calendar_month",
@@ -42,8 +42,63 @@ class DecisionScheduleSeed(StrictModel):
         return self
 
 
+class MarketExecutionEnvironmentSeed(StrictModel):
+    """One compact, versioned experiment configuration and dispatch boundary."""
+
+    environment_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
+    market_key: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,31}$")
+    applicable_instrument_families: tuple[str, ...] = Field(min_length=1)
+    supported_currencies: tuple[str, ...] = Field(min_length=1)
+    supported_calendar_keys: tuple[str, ...] = Field(min_length=1)
+    calendar_dataset_role: Literal["calendar"]
+    valuation_dataset_role: Literal["valuation_market"]
+    benchmark_dataset_role: Literal["benchmark_market"]
+    benchmark_subject_security_key: str | None = Field(default=None, min_length=1)
+    benchmark_policy_key: Literal[
+        "spy_total_return",
+        "csi300_total_return_510300",
+    ]
+    uninvested_cash_policy_key: Literal["constant_nav_one_v1"]
+    backtest_policy_key: Literal["daily_self_financing_total_return_v1"]
+    settlement_policy_key: Literal[
+        "same_session_position_resale_allowed_v1",
+        "cn_etf_security_t_plus_one_v1",
+    ]
+    execution_constraint_policy_key: Literal[
+        "asset_state_bidirectional_v1",
+        "cn_etf_daily_suspension_and_directional_price_limit_v1",
+    ]
+    cost_profile_keys: tuple[Literal["standard_10bps_per_side", "stress_20bps_per_side"], ...]
+    runtime_status: Literal["active", "declared"]
+    implementation_key: str = Field(min_length=1, max_length=240)
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> MarketExecutionEnvironmentSeed:
+        for label, values, pattern in (
+            (
+                "instrument families",
+                self.applicable_instrument_families,
+                r"[a-z][a-z0-9_]{1,63}",
+            ),
+            ("currencies", self.supported_currencies, r"[A-Z]{3}"),
+            ("calendar keys", self.supported_calendar_keys, r"[A-Z][A-Z0-9_]{1,31}"),
+        ):
+            if values != tuple(sorted(set(values))):
+                raise ValueError(f"Market Execution Environment {label} are not canonical")
+            if any(re.fullmatch(pattern, value) is None for value in values):
+                raise ValueError(f"Market Execution Environment {label} contain an invalid key")
+        if self.cost_profile_keys != (
+            "standard_10bps_per_side",
+            "stress_20bps_per_side",
+        ):
+            raise ValueError("Market Execution Environment cost profiles are incomplete")
+        if self.runtime_status == "active" and self.benchmark_subject_security_key is None:
+            raise ValueError("Active Market Execution Environment lacks a benchmark subject")
+        return self
+
+
 class ResearchQualityFloorSeed(StrictModel):
-    quality_floor_key: Literal["reconstructed_2007_research_v1"]
+    quality_floor_key: Literal["configuration_complete_research_v2"]
     usage_profile: Literal["research_backtest"]
     required_asset_gate_status: Literal["passed"]
     maximum_blocker_count: Literal[0]
@@ -55,27 +110,61 @@ class ResearchQualityFloorSeed(StrictModel):
     warning_policy: Literal["permit_only_with_bias_and_source_disclosure"]
     result_grade_without_proven_pit: Literal["research_grade_reconstructed"]
     pit_claim_policy: Literal["never_infer_from_coverage_or_member_count"]
-
-
-class ExperimentStartChoiceSeed(StrictModel):
-    choice_key: Literal["full_cycle_2007"]
-    label: str = Field(min_length=1, max_length=120)
-    requested_start: date
-    status: Literal["temporary_current_data_baseline"]
-    quality_floor_key: Literal["reconstructed_2007_research_v1"]
+    historical_membership_population_floor_ratio: Literal["0.580000000000000000"]
+    minimum_factor_coverage_ratio: Literal["0.900000000000000000"]
+    dynamic_pool_algorithm_key: Literal["dynamic_time_local_pool_v1"]
+    strict_subset_algorithm_key: Literal["strict_fixed_subset_v1"]
+    dynamic_pool_quality_rule: Literal[
+        "factor_coverage_through_model_readiness_and_each_decision_member_coverage_from_start"
+    ]
+    all_pool_semantics: Literal[
+        "time_local_quality_admitted_membership_with_dynamic_entry_and_exit"
+    ]
+    subset_semantics: Literal["fixed_security_whitelist_intersected_with_time_local_membership"]
+    subset_start_rule: Literal["every_selected_security_complete_through_factor_and_model_warmup"]
+    subset_post_start_rule: Literal[
+        "fixed_whitelist_intersect_time_local_membership_without_unselected_replacement"
+    ]
 
 
 class ExperimentWindowPolicySeed(StrictModel):
-    policy_key: Literal["backend_resolved_research_window_v1"]
+    policy_key: Literal["backend_resolved_research_window_v2"]
+    readiness_owner: Literal[
+        "experiment_runtime_after_exact_asset_factor_model_and_strategy_selection"
+    ]
+    asset_fact_inputs: tuple[
+        Literal["asset_pool_revision_id"],
+        Literal["membership_revision_id"],
+        Literal["research_asset_state_intervals"],
+        Literal["listing_validity"],
+        Literal["market_data_coverage_and_continuity"],
+        Literal["tradability_and_valuation_state"],
+        Literal["lifecycle_evidence"],
+    ]
+    asset_layer_forbidden_inputs: tuple[
+        Literal["fixed_factor_warmup"],
+        Literal["fixed_model_readiness"],
+        Literal["fixed_strategy_breadth"],
+        Literal["fixed_requested_start"],
+    ]
+    configuration_readiness_rule: Literal[
+        "derive_from_exact_selected_assets_factors_models_strategies_benchmark_and_defense_inputs"
+    ]
     request_mode: Literal["backend_generated_opaque_choice"]
     free_form_start_date: Literal["forbidden"]
-    default_choice_key: Literal["full_cycle_2007"]
-    start_choices: tuple[ExperimentStartChoiceSeed, ...]
+    asset_selection_modes: tuple[Literal["all_pool"], Literal["subset"]]
+    default_choice_rule: Literal["earliest_complete"]
     choice_generation: Literal[
-        "completed_sessions_at_or_after_baseline_filtered_by_exact_run_readiness"
+        "earliest_complete_then_first_complete_session_of_each_later_calendar_year"
     ]
     readiness_rule: Literal[
         "all_selected_factor_signal_target_model_schedule_benchmark_and_execution_inputs_ready"
+    ]
+    dataset_coverage_rule: Literal[
+        "factor_roles_cover_input_history_result_roles_cover_requested_window"
+    ]
+    result_comparison_start_rule: Literal[
+        "requested_start_cash_strategy_and_benchmark_normalized_to_one"
     ]
     invalid_or_stale_choice: Literal["reject_without_silent_date_shift"]
     requested_end_rule: Literal["latest_common_completed_session_or_earlier_backend_choice"]
@@ -84,11 +173,18 @@ class ExperimentWindowPolicySeed(StrictModel):
 
     @model_validator(mode="after")
     def validate_window_policy(self) -> ExperimentWindowPolicySeed:
-        if len(self.start_choices) != 1:
-            raise ValueError("v0.24 must publish one temporary 2007 baseline choice")
-        choice = self.start_choices[0]
-        if choice.requested_start != date(2007, 1, 3):
-            raise ValueError("The temporary full-cycle baseline must start on 2007-01-03")
+        if self.asset_selection_modes != ("all_pool", "subset"):
+            raise ValueError("Research Window must publish both asset selection modes")
+        if set(self.asset_fact_inputs) != {
+            "asset_pool_revision_id",
+            "membership_revision_id",
+            "research_asset_state_intervals",
+            "listing_validity",
+            "market_data_coverage_and_continuity",
+            "tradability_and_valuation_state",
+            "lifecycle_evidence",
+        }:
+            raise ValueError("Research Window asset facts are incomplete")
         expected_outputs = {
             "requested_start",
             "requested_end",
@@ -156,7 +252,7 @@ class SignalPolicySeed(StrictModel):
 
 class FoldPolicySeed(StrictModel):
     fold_policy_key: Literal["daily_expanding_126_21_21_v1"]
-    observation_grid: Literal["xnys_completed_session_daily"]
+    observation_grid: Literal["market_environment_completed_session_daily"]
     group_axis: Literal["completed_session"]
     fold_mode: Literal["expanding_walk_forward"]
     minimum_train_groups: Literal[126]
@@ -240,9 +336,7 @@ class ResearchRuntimeIdentityPolicySeed(StrictModel):
     training_context_forbidden_fields: tuple[str, ...] = Field(min_length=1)
     model_score_identity_fields: tuple[str, ...] = Field(min_length=1)
     decision_schedule_identity_fields: tuple[str, ...] = Field(min_length=1)
-    compiled_cell_request_rule: Literal[
-        "compile_time_cell_request_id_is_not_an_experiment_run_id"
-    ]
+    compiled_cell_request_rule: Literal["compile_time_cell_request_id_is_not_an_experiment_run_id"]
     strategy_target_identity_fields: tuple[str, ...] = Field(min_length=1)
     strategy_target_forbidden_fields: tuple[str, ...] = Field(min_length=1)
     experiment_run_identity_resolution: Literal[
@@ -266,6 +360,7 @@ class ResearchRuntimeIdentityPolicySeed(StrictModel):
             raise ValueError("Decision frequency must belong to schedule identity")
         required_target_identity = {
             "contract_release_sha256",
+            "market_execution_environment_key",
             "asset_pool_revision_id",
             "source_score_dataset_id",
             "strategy_definition_and_preset",
@@ -282,9 +377,7 @@ class ResearchRuntimeIdentityPolicySeed(StrictModel):
             "cost_profile_key",
         }:
             raise ValueError("Strategy Target forbidden identity fields are incomplete")
-        if set(self.strategy_target_identity_fields) & set(
-            self.strategy_target_forbidden_fields
-        ):
+        if set(self.strategy_target_identity_fields) & set(self.strategy_target_forbidden_fields):
             raise ValueError("Strategy Target identity includes a forbidden branch field")
         return self
 
@@ -309,13 +402,12 @@ class TransactionCostProfileSeed(StrictModel):
 
 
 class BenchmarkPolicySeed(StrictModel):
-    benchmark_key: Literal["spy_total_return"]
-    security: SecurityRefSeed
+    resolution_rule: Literal["from_resolved_market_execution_environment"]
     price_field_ref: DatasetFieldRefSeed
     return_semantics: Literal["system_total_return_close_adj"]
     holding_policy: Literal["buy_and_hold"]
     primary_series_cost_policy: Literal["frictionless"]
-    initialization: Literal["normalize_to_one_at_result_path_start"]
+    initialization: Literal["normalize_to_one_at_requested_start"]
 
 
 class BacktestPolicySeed(StrictModel):
@@ -333,10 +425,19 @@ class BacktestPolicySeed(StrictModel):
         "carry_last_legal_close_only_with_frozen_or_lifecycle_evidence_else_fail"
     ]
     frozen_holding_rule: Literal[
-        "preserve_position_and_slot_until_next_normal_strategy_rebalance"
+        "preserve_position_and_retry_each_completed_market_session_until_filled_or_superseded"
     ]
     untradeable_new_selection_rule: Literal[
-        "walk_frozen_decision_ranking_then_leave_unfilled_slots_in_cash"
+        "preserve_original_target_leave_unfilled_notional_in_cash_and_retry_without_rank_substitution"
+    ]
+    pending_target_expiry_rule: Literal[
+        "next_strategy_target_supersedes_every_unfilled_order_from_the_prior_target"
+    ]
+    daily_bar_fill_rule: Literal[
+        "all_or_nothing_at_open_adj_when_direction_is_tradable_else_zero_fill"
+    ]
+    blocked_order_capital_rule: Literal[
+        "blocked_positions_have_priority_leave_unavailable_buy_budget_in_cash_never_add_leverage"
     ]
     defense_constraint_rule: Literal[
         "preserve_frozen_exposure_and_move_tradable_sleeve_as_close_as_possible"
@@ -354,7 +455,7 @@ class BacktestPolicySeed(StrictModel):
         "preserve_declared_fractional_slot_shares_at_selection_boundary"
     ]
     result_path_initialization: Literal[
-        "emit_decision_close_baseline_row_at_wealth_one_before_first_execution"
+        "emit_requested_start_cash_baseline_at_wealth_one_before_first_execution"
     ]
     first_execution_return_policy: Literal[
         "apply_initial_trade_cost_and_open_to_close_return_on_following_execution_session"
@@ -398,6 +499,7 @@ class BacktestPolicySeed(StrictModel):
             raise ValueError("Backtest output references are incomplete")
         required_identity = {
             "contract_release_sha256",
+            "market_execution_environment_key",
             "asset_pool_revision_id",
             "factor_dataset_ids",
             "signal_fingerprints",
@@ -470,9 +572,7 @@ class SharedTargetSeed(TargetSeed):
     incomplete_outcome_rule: Literal[
         "exclude_row_with_explicit_reason_never_impute_or_shift_horizon"
     ]
-    feature_leakage_rule: Literal[
-        "future_membership_price_and_lifecycle_evidence_are_label_only"
-    ]
+    feature_leakage_rule: Literal["future_membership_price_and_lifecycle_evidence_are_label_only"]
 
 
 class ResultEvaluationWindowSeed(StrictModel):
@@ -506,12 +606,8 @@ class ResultEvaluationPolicySeed(StrictModel):
     as_of_basis: Literal["source_result_effective_end"]
     source_path_basis: Literal["complete_strategy_and_benchmark_nav"]
     risk_free_basis: Literal["reserve_balance_accrual_intervals"]
-    risk_free_interval_rule: Literal[
-        "latest_dgs3mo_available_at_interval_start_with_act_365_simple_accrual"
-    ]
-    sharpe_excess_return_rule: Literal[
-        "daily_net_nav_return_minus_same_interval_reserve_return"
-    ]
+    risk_free_interval_rule: Literal["resolved_environment_cash_return_for_the_same_interval"]
+    sharpe_excess_return_rule: Literal["daily_net_nav_return_minus_same_interval_reserve_return"]
     input_dataset_field_refs: tuple[DatasetFieldRefSeed, ...] = Field(min_length=1)
     annualization_calendar_days: Literal["365.2425"]
     annualization_trading_sessions: Literal[252]
@@ -572,10 +668,28 @@ class ResultEvaluationPolicySeed(StrictModel):
         return sha256_hexdigest(self.model_dump(mode="json"))
 
 
+class StrategyFormalPopulationPolicySeed(StrictModel):
+    minimum_eligible_count: int = Field(ge=1)
+    minimum_eligible_multiple_of_target_k: int = Field(ge=1)
+    maximum_target_fraction_of_rankable: float = Field(gt=0.0, le=1.0)
+
+
+class StrategyExecutionPolicySeed(StrictModel):
+    long_only: Literal[True]
+    weighting: Literal[
+        "equal_selected_assets",
+        "equal_selected_assets_with_boundary_tie_sharing",
+    ]
+    missing_decision: Literal["fail"]
+    selection_buffer: Literal["half_k"] | None = None
+    formal_population: StrategyFormalPopulationPolicySeed
+
+
 class ResearchStrategySeed(StrictModel):
     family_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     variant_key: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     name: str = Field(min_length=1, max_length=240)
+    applicable_instrument_families: tuple[str, ...] = Field(min_length=1)
     selection_semantics: dict[str, object]
     research_hypothesis: str = Field(min_length=1)
     parameters: dict[str, object]
@@ -584,7 +698,37 @@ class ResearchStrategySeed(StrictModel):
     input_dataset_field_ref: DatasetFieldRefSeed
     output_dataset_field_ref: DatasetFieldRefSeed
     decision_schedule_keys: tuple[Literal["weekly", "monthly"], ...] = Field(min_length=1)
-    execution_policy: dict[str, object]
+    execution_policy: StrategyExecutionPolicySeed
+
+    @model_validator(mode="after")
+    def validate_instrument_families(self) -> ResearchStrategySeed:
+        if self.applicable_instrument_families != tuple(
+            sorted(set(self.applicable_instrument_families))
+        ):
+            raise ValueError("Strategy instrument families must be canonical")
+        if any(
+            re.fullmatch(r"[a-z][a-z0-9_]{1,63}", value) is None
+            for value in self.applicable_instrument_families
+        ):
+            raise ValueError("Strategy instrument family key is invalid")
+        return self
+
+
+def required_strategy_population(
+    definition: ResearchStrategySeed,
+    *,
+    target_k: int,
+    formal: bool,
+) -> int:
+    """Resolve Strategy breadth from its contract, never from its name."""
+
+    if not formal:
+        return target_k
+    policy = definition.execution_policy.formal_population
+    return max(
+        policy.minimum_eligible_count,
+        policy.minimum_eligible_multiple_of_target_k * target_k,
+    )
 
 
 class ResearchDefenseTimingPolicySeed(StrictModel):
@@ -606,10 +750,11 @@ class ResearchDefenseTimingPolicySeed(StrictModel):
 
 
 class ResearchMethodRegistry(StrictModel):
-    schema_version: Literal["v0.24.research_methods.v2"]
+    schema_version: Literal["v0.24.research_methods.v8"]
     contract_kind: Literal["research_methods"]
     contract_version: Literal["0.24.0"]
     decision_schedules: tuple[DecisionScheduleSeed, ...] = Field(min_length=2)
+    market_execution_environments: tuple[MarketExecutionEnvironmentSeed, ...] = Field(min_length=1)
     experiment_window_policy: ExperimentWindowPolicySeed
     signal_policy: SignalPolicySeed
     fold_policies: tuple[FoldPolicySeed, ...] = Field(min_length=1)
@@ -636,6 +781,19 @@ class ResearchMethodRegistry(StrictModel):
             "monthly",
         }:
             raise ValueError("Research Methods must publish weekly and monthly schedules")
+        _unique(
+            "Market Execution Environment",
+            [item.environment_key for item in self.market_execution_environments],
+        )
+        expected_environments = {
+            "us_sp500_stock_v1",
+            "us_etf_v1",
+            "cn_domestic_equity_etf_v1",
+        }
+        if {item.environment_key for item in self.market_execution_environments} != (
+            expected_environments
+        ):
+            raise ValueError("Research Methods must publish exactly three experiment environments")
         _unique("Target", [item.target_key for item in self.targets])
         _unique("Fold Policy", [item.fold_policy_key for item in self.fold_policies])
         _unique("Model", [item.family_key for item in self.models])
@@ -752,6 +910,19 @@ class ResearchMethodRegistry(StrictModel):
         referenced_timing: set[tuple[str, int]] = set()
         referenced_allocation: set[tuple[str, int]] = set()
         for defense in self.defenses:
+            if (
+                defense.applicable_market_keys != ("US",)
+                or defense.applicable_instrument_families != ("stock",)
+                or defense.required_universe_keys
+                != (
+                    "sp500_current_production",
+                    "sp500_historical_free_research",
+                )
+            ):
+                raise ValueError(
+                    "RSP/SPY Defense must be scoped to the S&P 500 research "
+                    "and production universes"
+                )
             if defense.timing_policy_ref is not None:
                 key = (
                     defense.timing_policy_ref.variant_key,
@@ -775,6 +946,51 @@ class ResearchMethodRegistry(StrictModel):
 
     def model(self, family_key: str) -> ModelDefinitionSeed:
         return _required_by_key(self.models, "family_key", family_key, "Model")
+
+    def market_environment(self, environment_key: str) -> MarketExecutionEnvironmentSeed:
+        return _required_by_key(
+            self.market_execution_environments,
+            "environment_key",
+            environment_key,
+            "Market Execution Environment",
+        )
+
+    def defense(self, variant_key: str) -> DefenseSeed:
+        return _required_by_key(self.defenses, "variant_key", variant_key, "Defense")
+
+    def defense_timing(self, defense_variant_key: str) -> ResearchDefenseTimingPolicySeed:
+        reference = self.defense(defense_variant_key).timing_policy_ref
+        if reference is None:
+            raise ValueError(f"Defense has no Timing Policy: {defense_variant_key}")
+        matches = tuple(
+            item
+            for item in self.defense_timing_policies
+            if item.variant_key == reference.variant_key
+            and item.version_number == reference.version_number
+        )
+        if len(matches) != 1:
+            raise ValueError(f"Unknown Defense Timing Policy: {defense_variant_key}")
+        return matches[0]
+
+    def defense_source_factor_definition_id(self, defense_variant_key: str) -> str:
+        rule = self.defense_timing(defense_variant_key).rule
+        if not isinstance(rule, RspSpy63RelativeStrengthExposureRuleSeed):
+            raise ValueError(f"Defense Timing Policy has no source Factor: {defense_variant_key}")
+        return rule.source_factor_definition_id
+
+    def defense_allocation(self, defense_variant_key: str) -> DefenseAllocationPolicySeed:
+        reference = self.defense(defense_variant_key).defensive_allocation_policy_ref
+        if reference is None:
+            raise ValueError(f"Defense has no Allocation Policy: {defense_variant_key}")
+        matches = tuple(
+            item
+            for item in self.defense_allocation_policies
+            if item.variant_key == reference.variant_key
+            and item.version_number == reference.version_number
+        )
+        if len(matches) != 1:
+            raise ValueError(f"Unknown Defense Allocation Policy: {defense_variant_key}")
+        return matches[0]
 
     def training_preset(self, model_key: str, preset_key: str) -> OwnedPresetSeed:
         matches = tuple(
@@ -844,7 +1060,7 @@ class ResearchMethodRegistry(StrictModel):
         entity_keys = {str(item["key"]) for item in _mapping_items(assets, "entities")}
         required_asset_entities = {
             "security",
-            "research_eligibility_interval",
+            "research_asset_state_interval",
             "quality_gate_assessment",
             "asset_pool_release",
         }

@@ -28373,114 +28373,162 @@
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "adjustment_factor",
         "input_key": "adjustment_factor",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "close_adj",
         "input_key": "close_adj",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "close_provider_split_normalized",
         "input_key": "close_provider_split_normalized",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "high_adj",
         "input_key": "high_adj",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "low_adj",
         "input_key": "low_adj",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "open_adj",
         "input_key": "open_adj",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "volume_provider_split_normalized",
         "input_key": "volume_provider_split_normalized",
-        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid"
+        "subject_resolution": "profile_eligible_asset_pool_listing_resolved_to_security_sid",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "valuation_market",
+        "dataset_subject_key": null,
         "field_name": "close_adj",
         "input_key": "eligible_universe.close_adj",
-        "subject_resolution": "all_security_sids_eligible_on_the_session_in_the_bound_asset_pool_release"
+        "subject_resolution": "all_security_sids_eligible_on_the_session_in_the_bound_asset_pool_release",
+        "subject_security_key": null
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "benchmark_market",
+        "dataset_subject_key": null,
         "field_name": "close_adj",
         "input_key": "SPY.close_adj",
-        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid"
+        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid",
+        "subject_security_key": "v024:spy"
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "benchmark_market",
+        "dataset_subject_key": null,
         "field_name": "close_provider_split_normalized",
         "input_key": "SPY.close_provider_split_normalized",
-        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid"
+        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid",
+        "subject_security_key": "v024:spy"
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "benchmark_market",
+        "dataset_subject_key": null,
         "field_name": "volume_provider_split_normalized",
         "input_key": "SPY.volume_provider_split_normalized",
-        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid"
+        "subject_resolution": "versioned_asset_pool_role_us_broad_equity_market_benchmark_resolved_to_security_sid",
+        "subject_security_key": "v024:spy"
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "market_daily_bar",
+        "dataset_role": "equal_weight_benchmark",
+        "dataset_subject_key": null,
         "field_name": "close_adj",
         "input_key": "RSP.close_adj",
-        "subject_resolution": "versioned_asset_pool_role_us_equal_weight_equity_market_benchmark_resolved_to_security_sid"
+        "subject_resolution": "versioned_asset_pool_role_us_equal_weight_equity_market_benchmark_resolved_to_security_sid",
+        "subject_security_key": "v024:rsp"
       },
       {
         "availability_rule": "completed_session_close_and_bound_source_as_of_not_after_known_at",
         "dataset_key": "reference_market_daily",
+        "dataset_role": "implied_volatility",
+        "dataset_subject_key": "vix_daily",
         "field_name": "close_reference",
         "input_key": "vix.close_reference",
-        "subject_resolution": "versioned_series_role_us_equity_implied_volatility"
+        "subject_resolution": "versioned_series_role_us_equity_implied_volatility",
+        "subject_security_key": null
       },
       {
         "availability_rule": "available_date_not_after_factor_known_at",
         "dataset_key": "reference_rate_observation",
+        "dataset_role": "treasury_10y",
+        "dataset_subject_key": "dgs10_daily",
         "field_name": "annual_rate_percent",
         "input_key": "dgs10.annual_rate_percent",
-        "subject_resolution": "versioned_series_role_us_treasury_10y_constant_maturity"
+        "subject_resolution": "versioned_series_role_us_treasury_10y_constant_maturity",
+        "subject_security_key": null
       },
       {
         "availability_rule": "available_date_not_after_factor_known_at",
         "dataset_key": "reference_rate_observation",
+        "dataset_role": "treasury_2y",
+        "dataset_subject_key": "dgs2_daily",
         "field_name": "annual_rate_percent",
         "input_key": "dgs2.annual_rate_percent",
-        "subject_resolution": "versioned_series_role_us_treasury_2y_constant_maturity"
+        "subject_resolution": "versioned_series_role_us_treasury_2y_constant_maturity",
+        "subject_security_key": null
       },
       {
         "availability_rule": "available_date_not_after_factor_known_at",
         "dataset_key": "reference_rate_observation",
+        "dataset_role": "treasury_3mo",
+        "dataset_subject_key": "dgs3mo_daily",
         "field_name": "annual_rate_percent",
         "input_key": "dgs3mo.annual_rate_percent",
-        "subject_resolution": "versioned_series_role_us_treasury_3m_constant_maturity"
+        "subject_resolution": "versioned_series_role_us_treasury_3m_constant_maturity",
+        "subject_security_key": null
       }
     ],
     "panel_axis": "security_panel",
@@ -29482,6 +29530,6 @@
       "version": "2026-08-25"
     }
   ],
-  "schema_version": "v0.24.factor_registry.v3",
+  "schema_version": "v0.24.factor_registry.v4",
   "status": "active"
 }

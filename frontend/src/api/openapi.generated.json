@@ -56,6 +56,47 @@
         "title": "ApiError",
         "type": "object"
       },
+      "AssetInformationSource": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          }
+        },
+        "required": [
+          "source_type",
+          "label"
+        ],
+        "title": "AssetInformationSource",
+        "type": "object"
+      },
       "CapabilitiesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -579,6 +620,185 @@
         "title": "CrossSectionalZScoreStep",
         "type": "object"
       },
+      "CurrentAssetInformationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "available_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available From"
+          },
+          "available_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available To"
+          },
+          "calendar_key": {
+            "title": "Calendar Key",
+            "type": "string"
+          },
+          "classification": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Classification",
+            "type": "object"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "currently_available": {
+            "title": "Currently Available",
+            "type": "boolean"
+          },
+          "information_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Information Fingerprint",
+            "type": "string"
+          },
+          "information_quality": {
+            "enum": [
+              "curated",
+              "identity_only"
+            ],
+            "title": "Information Quality",
+            "type": "string"
+          },
+          "information_version": {
+            "const": "0.24.0",
+            "title": "Information Version",
+            "type": "string"
+          },
+          "instrument_family": {
+            "title": "Instrument Family",
+            "type": "string"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "research_notes_en": {
+            "title": "Research Notes En",
+            "type": "string"
+          },
+          "research_notes_zh": {
+            "title": "Research Notes Zh",
+            "type": "string"
+          },
+          "security_key": {
+            "title": "Security Key",
+            "type": "string"
+          },
+          "security_sid": {
+            "format": "uuid",
+            "title": "Security Sid",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AssetInformationSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "summary_en": {
+            "title": "Summary En",
+            "type": "string"
+          },
+          "summary_zh": {
+            "title": "Summary Zh",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "venue_mic": {
+            "title": "Venue Mic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "security_sid",
+          "security_key",
+          "symbol",
+          "name",
+          "market_key",
+          "instrument_family",
+          "venue_mic",
+          "currency",
+          "calendar_key",
+          "available_from",
+          "available_to",
+          "currently_available",
+          "information_version",
+          "information_quality",
+          "summary_zh",
+          "summary_en",
+          "research_notes_zh",
+          "research_notes_en",
+          "classification",
+          "sources",
+          "information_fingerprint",
+          "updated_at"
+        ],
+        "title": "CurrentAssetInformationResponse",
+        "type": "object"
+      },
       "CurrentAssetPoolCatalogResponse": {
         "additionalProperties": false,
         "properties": {
@@ -610,6 +830,147 @@
         "title": "CurrentAssetPoolCatalogResponse",
         "type": "object"
       },
+      "CurrentAssetPoolSelectableAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "available_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available From"
+          },
+          "available_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available To"
+          },
+          "calendar_key": {
+            "title": "Calendar Key",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "currently_available": {
+            "title": "Currently Available",
+            "type": "boolean"
+          },
+          "instrument_family": {
+            "title": "Instrument Family",
+            "type": "string"
+          },
+          "interval_count": {
+            "minimum": 1.0,
+            "title": "Interval Count",
+            "type": "integer"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "security_key": {
+            "title": "Security Key",
+            "type": "string"
+          },
+          "security_sid": {
+            "format": "uuid",
+            "title": "Security Sid",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "venue_mic": {
+            "title": "Venue Mic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "security_sid",
+          "security_key",
+          "symbol",
+          "name",
+          "market_key",
+          "instrument_family",
+          "venue_mic",
+          "currency",
+          "calendar_key",
+          "available_from",
+          "available_to",
+          "interval_count",
+          "currently_available"
+        ],
+        "title": "CurrentAssetPoolSelectableAsset",
+        "type": "object"
+      },
+      "CurrentAssetPoolSelectableCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_channel": {
+            "title": "Activation Channel",
+            "type": "string"
+          },
+          "asset_pool_revision_id": {
+            "format": "uuid",
+            "title": "Asset Pool Revision Id",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentAssetPoolSelectableAsset"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "release_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Release Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "asset_pool_revision_id",
+          "activation_channel",
+          "release_fingerprint",
+          "items"
+        ],
+        "title": "CurrentAssetPoolSelectableCatalogResponse",
+        "type": "object"
+      },
       "CurrentAssetPoolSummary": {
         "additionalProperties": false,
         "properties": {
@@ -622,6 +983,19 @@
             "title": "Asset Pool Revision Id",
             "type": "string"
           },
+          "available_security_count": {
+            "minimum": 1.0,
+            "title": "Available Security Count",
+            "type": "integer"
+          },
+          "calendar_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Calendar Keys",
+            "type": "array"
+          },
           "coverage_end": {
             "format": "date",
             "title": "Coverage End",
@@ -632,15 +1006,45 @@
             "title": "Coverage Start",
             "type": "string"
           },
-          "eligible_security_count": {
-            "minimum": 1.0,
-            "title": "Eligible Security Count",
-            "type": "integer"
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Currencies",
+            "type": "array"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
           },
           "generation": {
             "minimum": 1.0,
             "title": "Generation",
             "type": "integer"
+          },
+          "instrument_families": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Instrument Families",
+            "type": "array"
+          },
+          "market_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Market Keys",
+            "type": "array"
           },
           "membership_mode": {
             "title": "Membership Mode",
@@ -672,11 +1076,42 @@
           "membership_mode",
           "coverage_start",
           "coverage_end",
-          "eligible_security_count",
+          "available_security_count",
           "release_fingerprint",
-          "generation"
+          "generation",
+          "market_keys",
+          "instrument_families",
+          "currencies",
+          "calendar_keys"
         ],
         "title": "CurrentAssetPoolSummary",
+        "type": "object"
+      },
+      "CurrentExperimentAssetSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "all_pool",
+              "subset"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "security_sids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 5000,
+            "title": "Security Sids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "CurrentExperimentAssetSelection",
         "type": "object"
       },
       "CurrentExperimentBranchFailure": {
@@ -904,6 +1339,11 @@
             "title": "Contract Version",
             "type": "string"
           },
+          "market_execution_environment_key": {
+            "minLength": 1,
+            "title": "Market Execution Environment Key",
+            "type": "string"
+          },
           "model_count": {
             "minimum": 1.0,
             "title": "Model Count",
@@ -948,6 +1388,7 @@
           "compiled_at",
           "window_choice_id",
           "asset_pool_revision_id",
+          "market_execution_environment_key",
           "signal_count",
           "model_count",
           "branch_count",
@@ -985,6 +1426,9 @@
             "title": "Activation Channel",
             "type": "string"
           },
+          "asset_selection": {
+            "$ref": "#/components/schemas/CurrentExperimentAssetSelection"
+          },
           "models": {
             "items": {
               "$ref": "#/components/schemas/CurrentExperimentModelDraft"
@@ -1018,6 +1462,7 @@
         },
         "required": [
           "activation_channel",
+          "asset_selection",
           "signals",
           "models",
           "strategies"
@@ -2332,6 +2777,11 @@
       "CurrentExperimentWindowChoice": {
         "additionalProperties": false,
         "properties": {
+          "active_start_population": {
+            "minimum": 1.0,
+            "title": "Active Start Population",
+            "type": "integer"
+          },
           "asset_pool_release_fingerprint": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Asset Pool Release Fingerprint",
@@ -2342,10 +2792,61 @@
             "title": "Asset Pool Revision Id",
             "type": "string"
           },
+          "asset_selection_mode": {
+            "enum": [
+              "all_pool",
+              "subset"
+            ],
+            "title": "Asset Selection Mode",
+            "type": "string"
+          },
           "choice_id": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Choice Id",
             "type": "string"
+          },
+          "configuration_coverage_end": {
+            "format": "date",
+            "title": "Configuration Coverage End",
+            "type": "string"
+          },
+          "eligibility_algorithm_key": {
+            "enum": [
+              "dynamic_time_local_pool_v1",
+              "strict_fixed_subset_v1"
+            ],
+            "title": "Eligibility Algorithm Key",
+            "type": "string"
+          },
+          "expected_member_start_population": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Member Start Population"
+          },
+          "factor_ready_start_population": {
+            "minimum": 1.0,
+            "title": "Factor Ready Start Population",
+            "type": "integer"
+          },
+          "history_coverage_start": {
+            "format": "date",
+            "title": "History Coverage Start",
+            "type": "string"
+          },
+          "history_dataset_roles": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "History Dataset Roles",
+            "type": "array"
           },
           "is_default": {
             "title": "Is Default",
@@ -2355,10 +2856,60 @@
             "title": "Label",
             "type": "string"
           },
+          "minimum_factor_coverage_ratio": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Minimum Factor Coverage Ratio",
+            "type": "number"
+          },
+          "minimum_member_coverage_ratio": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Minimum Member Coverage Ratio",
+            "type": "number"
+          },
+          "minimum_strategy_population": {
+            "minimum": 1.0,
+            "title": "Minimum Strategy Population",
+            "type": "integer"
+          },
           "policy_choice_key": {
-            "const": "full_cycle_2007",
+            "pattern": "^[a-z][a-z0-9_]*$",
             "title": "Policy Choice Key",
             "type": "string"
+          },
+          "required_factor_history_sessions": {
+            "minimum": 0.0,
+            "title": "Required Factor History Sessions",
+            "type": "integer"
+          },
+          "required_model_readiness_sessions": {
+            "minimum": 0.0,
+            "title": "Required Model Readiness Sessions",
+            "type": "integer"
+          },
+          "required_start_population": {
+            "minimum": 1.0,
+            "title": "Required Start Population",
+            "type": "integer"
+          },
+          "result_coverage_start": {
+            "format": "date",
+            "title": "Result Coverage Start",
+            "type": "string"
+          },
+          "result_dataset_roles": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 3,
+            "title": "Result Dataset Roles",
+            "type": "array"
+          },
+          "selected_security_count": {
+            "minimum": 1.0,
+            "title": "Selected Security Count",
+            "type": "integer"
           },
           "window": {
             "$ref": "#/components/schemas/CurrentExperimentResolvedWindow"
@@ -2371,6 +2922,22 @@
           "is_default",
           "asset_pool_revision_id",
           "asset_pool_release_fingerprint",
+          "asset_selection_mode",
+          "eligibility_algorithm_key",
+          "selected_security_count",
+          "required_factor_history_sessions",
+          "required_model_readiness_sessions",
+          "minimum_strategy_population",
+          "required_start_population",
+          "active_start_population",
+          "factor_ready_start_population",
+          "minimum_member_coverage_ratio",
+          "minimum_factor_coverage_ratio",
+          "history_dataset_roles",
+          "result_dataset_roles",
+          "history_coverage_start",
+          "result_coverage_start",
+          "configuration_coverage_end",
           "window"
         ],
         "title": "CurrentExperimentWindowChoice",
@@ -2421,6 +2988,1259 @@
         "title": "CurrentExperimentWindowChoicesResponse",
         "type": "object"
       },
+      "CurrentProductBacktest": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_profile_key": {
+            "enum": [
+              "standard_10bps_per_side",
+              "stress_20bps_per_side"
+            ],
+            "title": "Cost Profile Key",
+            "type": "string"
+          },
+          "coverage_end": {
+            "format": "date",
+            "title": "Coverage End",
+            "type": "string"
+          },
+          "coverage_start": {
+            "format": "date",
+            "title": "Coverage Start",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductBacktestPoint"
+            },
+            "minItems": 1,
+            "title": "Series",
+            "type": "array"
+          },
+          "total_point_count": {
+            "minimum": 1.0,
+            "title": "Total Point Count",
+            "type": "integer"
+          },
+          "windows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cost_profile_key",
+          "coverage_start",
+          "coverage_end",
+          "total_point_count",
+          "metrics",
+          "windows",
+          "series"
+        ],
+        "title": "CurrentProductBacktest",
+        "type": "object"
+      },
+      "CurrentProductBacktestPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "benchmark_nav": {
+            "exclusiveMinimum": 0.0,
+            "title": "Benchmark Nav",
+            "type": "number"
+          },
+          "drawdown": {
+            "maximum": 0.0,
+            "title": "Drawdown",
+            "type": "number"
+          },
+          "gross_nav": {
+            "exclusiveMinimum": 0.0,
+            "title": "Gross Nav",
+            "type": "number"
+          },
+          "net_nav": {
+            "exclusiveMinimum": 0.0,
+            "title": "Net Nav",
+            "type": "number"
+          },
+          "session_date": {
+            "format": "date",
+            "title": "Session Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "drawdown"
+        ],
+        "title": "CurrentProductBacktestPoint",
+        "type": "object"
+      },
+      "CurrentProductCatalogResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          }
+        },
+        "required": [
+          "context",
+          "quality"
+        ],
+        "title": "CurrentProductCatalogResponse",
+        "type": "object"
+      },
+      "CurrentProductDetailResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "backtests": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductBacktest"
+            },
+            "minItems": 2,
+            "title": "Backtests",
+            "type": "array"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "current_recommendation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentProductRecommendation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/CurrentProductEvidence"
+          },
+          "method": {
+            "$ref": "#/components/schemas/CurrentProductMethod"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "recommendation_history": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductRecommendation"
+            },
+            "title": "Recommendation History",
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "selected_version_id": {
+            "format": "uuid",
+            "title": "Selected Version Id",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/CurrentProductSummary"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductVersion"
+            },
+            "minItems": 1,
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "summary",
+          "versions",
+          "selected_version_id",
+          "evidence",
+          "method",
+          "backtests",
+          "current_recommendation",
+          "recommendation_history",
+          "runs"
+        ],
+        "title": "CurrentProductDetailResponse",
+        "type": "object"
+      },
+      "CurrentProductEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "benchmark_dataset_revision_id": {
+            "format": "uuid",
+            "title": "Benchmark Dataset Revision Id",
+            "type": "string"
+          },
+          "benchmark_subject_security_key": {
+            "title": "Benchmark Subject Security Key",
+            "type": "string"
+          },
+          "coverage_end": {
+            "format": "date",
+            "title": "Coverage End",
+            "type": "string"
+          },
+          "coverage_start": {
+            "format": "date",
+            "title": "Coverage Start",
+            "type": "string"
+          },
+          "manifest_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Manifest Hash",
+            "type": "string"
+          },
+          "product_research_evidence_id": {
+            "format": "uuid",
+            "title": "Product Research Evidence Id",
+            "type": "string"
+          },
+          "source_experiment_identity": {
+            "title": "Source Experiment Identity",
+            "type": "string"
+          },
+          "source_plan_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Plan Fingerprint",
+            "type": "string"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_research_evidence_id",
+          "source_experiment_identity",
+          "source_plan_fingerprint",
+          "benchmark_subject_security_key",
+          "benchmark_dataset_revision_id",
+          "coverage_start",
+          "coverage_end",
+          "manifest_hash",
+          "warning_codes"
+        ],
+        "title": "CurrentProductEvidence",
+        "type": "object"
+      },
+      "CurrentProductLifecycleRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_generation": {
+            "minimum": 0.0,
+            "title": "Expected Generation",
+            "type": "integer"
+          },
+          "product_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Version Id"
+          }
+        },
+        "required": [
+          "expected_generation"
+        ],
+        "title": "CurrentProductLifecycleRequest",
+        "type": "object"
+      },
+      "CurrentProductLifecycleResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "generation": {
+            "minimum": 1.0,
+            "title": "Generation",
+            "type": "integer"
+          },
+          "lifecycle_state": {
+            "enum": [
+              "active",
+              "suspended"
+            ],
+            "title": "Lifecycle State",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "product_key",
+          "product_version_id",
+          "lifecycle_state",
+          "generation",
+          "warning_codes"
+        ],
+        "title": "CurrentProductLifecycleResponse",
+        "type": "object"
+      },
+      "CurrentProductMetadataUpdateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_name": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "title": "CurrentProductMetadataUpdateRequest",
+        "type": "object"
+      },
+      "CurrentProductMethod": {
+        "additionalProperties": false,
+        "properties": {
+          "defense": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defense"
+          },
+          "factors": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Factors",
+            "type": "array"
+          },
+          "model": {
+            "additionalProperties": true,
+            "title": "Model",
+            "type": "object"
+          },
+          "signals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Signals",
+            "type": "array"
+          },
+          "strategy": {
+            "additionalProperties": true,
+            "title": "Strategy",
+            "type": "object"
+          }
+        },
+        "required": [
+          "factors",
+          "signals",
+          "model",
+          "strategy",
+          "defense"
+        ],
+        "title": "CurrentProductMethod",
+        "type": "object"
+      },
+      "CurrentProductPromotionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_name": {
+            "maxLength": 240,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "product_key": {
+            "pattern": "^[a-z][a-z0-9_-]{2,95}$",
+            "title": "Product Key",
+            "type": "string"
+          },
+          "source_experiment_run_id": {
+            "format": "uuid",
+            "title": "Source Experiment Run Id",
+            "type": "string"
+          },
+          "user_confirmation": {
+            "const": true,
+            "title": "User Confirmation",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "source_experiment_run_id",
+          "product_key",
+          "display_name",
+          "user_confirmation"
+        ],
+        "title": "CurrentProductPromotionRequest",
+        "type": "object"
+      },
+      "CurrentProductPromotionResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "evidence_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Evidence Fingerprint",
+            "type": "string"
+          },
+          "product_definition_id": {
+            "format": "uuid",
+            "title": "Product Definition Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_research_evidence_id": {
+            "format": "uuid",
+            "title": "Product Research Evidence Id",
+            "type": "string"
+          },
+          "product_version_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Product Version Fingerprint",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "product_definition_id",
+          "product_version_id",
+          "product_research_evidence_id",
+          "product_key",
+          "version_number",
+          "product_version_fingerprint",
+          "evidence_fingerprint",
+          "reused"
+        ],
+        "title": "CurrentProductPromotionResponse",
+        "type": "object"
+      },
+      "CurrentProductRecommendation": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_pool_revision_id": {
+            "format": "uuid",
+            "title": "Asset Pool Revision Id",
+            "type": "string"
+          },
+          "data_known_at": {
+            "format": "date-time",
+            "title": "Data Known At",
+            "type": "string"
+          },
+          "decision_cutoff_at": {
+            "format": "date-time",
+            "title": "Decision Cutoff At",
+            "type": "string"
+          },
+          "decision_session": {
+            "format": "date",
+            "title": "Decision Session",
+            "type": "string"
+          },
+          "effective_session": {
+            "format": "date",
+            "title": "Effective Session",
+            "type": "string"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentProductRecommendationMember"
+            },
+            "minItems": 1,
+            "title": "Members",
+            "type": "array"
+          },
+          "product_model_state_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Model State Id"
+          },
+          "product_recommendation_id": {
+            "format": "uuid",
+            "title": "Product Recommendation Id",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "published_at": {
+            "format": "date-time",
+            "title": "Published At",
+            "type": "string"
+          },
+          "quality_gate_id": {
+            "format": "uuid",
+            "title": "Quality Gate Id",
+            "type": "string"
+          },
+          "schedule_id": {
+            "format": "uuid",
+            "title": "Schedule Id",
+            "type": "string"
+          },
+          "signal_transformation_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Signal Transformation Fingerprint",
+            "type": "string"
+          },
+          "strategy_identity": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Strategy Identity",
+            "type": "string"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_recommendation_id",
+          "product_version_id",
+          "decision_session",
+          "decision_cutoff_at",
+          "effective_session",
+          "data_known_at",
+          "published_at",
+          "asset_pool_revision_id",
+          "quality_gate_id",
+          "schedule_id",
+          "signal_transformation_fingerprint",
+          "product_model_state_id",
+          "strategy_identity",
+          "warning_codes",
+          "members"
+        ],
+        "title": "CurrentProductRecommendation",
+        "type": "object"
+      },
+      "CurrentProductRecommendationMember": {
+        "additionalProperties": false,
+        "properties": {
+          "member_key": {
+            "title": "Member Key",
+            "type": "string"
+          },
+          "member_role": {
+            "enum": [
+              "risk",
+              "defense",
+              "reserve"
+            ],
+            "title": "Member Role",
+            "type": "string"
+          },
+          "missing_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Reason"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "retained_by_buffer": {
+            "title": "Retained By Buffer",
+            "type": "boolean"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "security_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Key"
+          },
+          "security_sid": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Security Sid"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "target_weight": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Target Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "member_role",
+          "member_key",
+          "security_sid",
+          "security_key",
+          "symbol",
+          "name",
+          "score",
+          "selected",
+          "retained_by_buffer",
+          "target_weight",
+          "missing_reason"
+        ],
+        "title": "CurrentProductRecommendationMember",
+        "type": "object"
+      },
+      "CurrentProductRetirementRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "maxLength": 96,
+            "minLength": 1,
+            "title": "Confirmation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation"
+        ],
+        "title": "CurrentProductRetirementRequest",
+        "type": "object"
+      },
+      "CurrentProductRun": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_pool_revision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Pool Revision Id"
+          },
+          "attempt_count": {
+            "minimum": 0.0,
+            "title": "Attempt Count",
+            "type": "integer"
+          },
+          "decision_session": {
+            "format": "date",
+            "title": "Decision Session",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "product_recommendation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Recommendation Id"
+          },
+          "product_run_id": {
+            "format": "uuid",
+            "title": "Product Run Id",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "planned",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_run_id",
+          "product_version_id",
+          "decision_session",
+          "status",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "asset_pool_revision_id",
+          "product_recommendation_id",
+          "attempt_count",
+          "failure_code",
+          "warning_codes"
+        ],
+        "title": "CurrentProductRun",
+        "type": "object"
+      },
+      "CurrentProductRunResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "$ref": "#/components/schemas/ApiContext"
+          },
+          "contract_version": {
+            "const": "0.24.0",
+            "default": "0.24.0",
+            "title": "Contract Version",
+            "type": "string"
+          },
+          "decision_session": {
+            "format": "date",
+            "title": "Decision Session",
+            "type": "string"
+          },
+          "failure_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Code"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_recommendation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Recommendation Id"
+          },
+          "product_run_id": {
+            "format": "uuid",
+            "title": "Product Run Id",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "quality": {
+            "$ref": "#/components/schemas/QualitySummary"
+          },
+          "reused": {
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "context",
+          "quality",
+          "product_key",
+          "product_version_id",
+          "product_run_id",
+          "decision_session",
+          "status",
+          "product_recommendation_id",
+          "reused",
+          "warning_codes",
+          "failure_code"
+        ],
+        "title": "CurrentProductRunResponse",
+        "type": "object"
+      },
+      "CurrentProductSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "active_product_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Product Version Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision_schedule_key": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Decision Schedule Key",
+            "type": "string"
+          },
+          "deployment_generation": {
+            "minimum": 0.0,
+            "title": "Deployment Generation",
+            "type": "integer"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "latest_version_number": {
+            "minimum": 1.0,
+            "title": "Latest Version Number",
+            "type": "integer"
+          },
+          "lifecycle_state": {
+            "enum": [
+              "not_activated",
+              "active",
+              "suspended"
+            ],
+            "title": "Lifecycle State",
+            "type": "string"
+          },
+          "product_definition_id": {
+            "format": "uuid",
+            "title": "Product Definition Id",
+            "type": "string"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "production_activation_channel": {
+            "title": "Production Activation Channel",
+            "type": "string"
+          },
+          "recommendation_decision_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Decision Session"
+          },
+          "recommendation_effective_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation Effective Session"
+          },
+          "recommendation_state": {
+            "enum": [
+              "current",
+              "degraded",
+              "unavailable"
+            ],
+            "title": "Recommendation State",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_definition_id",
+          "product_key",
+          "display_name",
+          "description",
+          "lifecycle_state",
+          "deployment_generation",
+          "active_product_version_id",
+          "latest_version_number",
+          "decision_schedule_key",
+          "production_activation_channel",
+          "recommendation_state",
+          "recommendation_decision_session",
+          "recommendation_effective_session",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CurrentProductSummary",
+        "type": "object"
+      },
+      "CurrentProductVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision_schedule_key": {
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Decision Schedule Key",
+            "type": "string"
+          },
+          "market_execution_environment_key": {
+            "title": "Market Execution Environment Key",
+            "type": "string"
+          },
+          "model_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Model Keys",
+            "type": "array"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          },
+          "production_activation_channel": {
+            "title": "Production Activation Channel",
+            "type": "string"
+          },
+          "semantic_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Semantic Fingerprint",
+            "type": "string"
+          },
+          "strategy_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Strategy Keys",
+            "type": "array"
+          },
+          "version_number": {
+            "minimum": 1.0,
+            "title": "Version Number",
+            "type": "integer"
+          },
+          "warning_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warning Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_version_id",
+          "version_number",
+          "semantic_fingerprint",
+          "decision_schedule_key",
+          "production_activation_channel",
+          "market_execution_environment_key",
+          "model_keys",
+          "strategy_keys",
+          "warning_codes",
+          "created_at"
+        ],
+        "title": "CurrentProductVersion",
+        "type": "object"
+      },
       "CurrentResearchDefenseMethod": {
         "additionalProperties": false,
         "properties": {
@@ -2467,14 +4287,78 @@
           },
           "quality": {
             "$ref": "#/components/schemas/QualitySummary"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/CurrentResearchMethodScope"
           }
         },
         "required": [
           "context",
           "quality",
+          "scope",
           "methods"
         ],
         "title": "CurrentResearchMethodCatalogResponse",
+        "type": "object"
+      },
+      "CurrentResearchMethodScope": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_channel": {
+            "title": "Activation Channel",
+            "type": "string"
+          },
+          "asset_pool_revision_id": {
+            "format": "uuid",
+            "title": "Asset Pool Revision Id",
+            "type": "string"
+          },
+          "calendar_keys": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Calendar Keys",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "instrument_family": {
+            "title": "Instrument Family",
+            "type": "string"
+          },
+          "market_execution_environment_key": {
+            "title": "Market Execution Environment Key",
+            "type": "string"
+          },
+          "market_key": {
+            "title": "Market Key",
+            "type": "string"
+          },
+          "release_fingerprint": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Release Fingerprint",
+            "type": "string"
+          },
+          "universe_key": {
+            "title": "Universe Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_pool_revision_id",
+          "activation_channel",
+          "release_fingerprint",
+          "universe_key",
+          "market_key",
+          "instrument_family",
+          "currency",
+          "calendar_keys",
+          "market_execution_environment_key"
+        ],
+        "title": "CurrentResearchMethodScope",
         "type": "object"
       },
       "CurrentResearchMethods": {
@@ -2595,6 +4479,14 @@
       "CurrentResearchStrategyMethod": {
         "additionalProperties": false,
         "properties": {
+          "applicable_instrument_families": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Applicable Instrument Families",
+            "type": "array"
+          },
           "decision_schedule_keys": {
             "items": {
               "enum": [
@@ -2624,6 +4516,7 @@
           "family_key",
           "variant_key",
           "name",
+          "applicable_instrument_families",
           "decision_schedule_keys"
         ],
         "title": "CurrentResearchStrategyMethod",
@@ -2647,13 +4540,19 @@
           "strategy_variant_key": {
             "title": "Strategy Variant Key",
             "type": "string"
+          },
+          "target_k": {
+            "minimum": 1.0,
+            "title": "Target K",
+            "type": "integer"
           }
         },
         "required": [
           "strategy_variant_key",
           "preset_key",
           "name",
-          "description"
+          "description",
+          "target_k"
         ],
         "title": "CurrentResearchStrategyPreset",
         "type": "object"
@@ -4489,7 +6388,7 @@
     }
   },
   "info": {
-    "description": "The sole v0.24 Asset Pool, Factor, Research Method and ephemeral Experiment interface. Product operations are unavailable in v0.24 and remain fail-closed.",
+    "description": "The sole v0.24 Asset Pool, Factor, Research Method, ephemeral Experiment and Product promotion interface.",
     "title": "MigratoryBird v0.24 Research API",
     "version": "0.24.0"
   },
@@ -4710,6 +6609,268 @@
         "summary": "Current Asset Pools",
         "tags": [
           "asset-pool-current"
+        ]
+      }
+    },
+    "/api/v2/current/asset-pools/{activation_channel}/assets": {
+      "get": {
+        "operationId": "current_asset_pool_assets_api_v2_current_asset_pools__activation_channel__assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activation_channel",
+            "required": true,
+            "schema": {
+              "title": "Activation Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "default": "research_backtest",
+              "enum": [
+                "research_backtest",
+                "production_current"
+              ],
+              "title": "Profile",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentAssetPoolSelectableCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Current Asset Pool Assets",
+        "tags": [
+          "asset-pool-current"
+        ]
+      }
+    },
+    "/api/v2/current/asset-pools/{activation_channel}/assets/{security_sid}/information": {
+      "get": {
+        "operationId": "current_asset_information_api_v2_current_asset_pools__activation_channel__assets__security_sid__information_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "activation_channel",
+            "required": true,
+            "schema": {
+              "title": "Activation Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "security_sid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Security Sid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "default": "research_backtest",
+              "enum": [
+                "research_backtest",
+                "production_current"
+              ],
+              "title": "Profile",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentAssetInformationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Current Asset Information",
+        "tags": [
+          "asset-information-current"
         ]
       }
     },
@@ -5394,6 +7555,129 @@
         "summary": "Current Experiment Task Detail",
         "tags": [
           "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/experiment-tasks/{task_id}/promote-product": {
+      "post": {
+        "operationId": "promote_current_experiment_to_product_api_v2_current_experiment_tasks__task_id__promote_product_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductPromotionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductPromotionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Promote Current Experiment To Product",
+        "tags": [
+          "product-current"
         ]
       }
     },
@@ -6954,9 +9238,853 @@
         ]
       }
     },
+    "/api/v2/current/products": {
+      "get": {
+        "operationId": "current_products_api_v2_current_products_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Current Products",
+        "tags": [
+          "product-current"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}": {
+      "delete": {
+        "operationId": "retire_current_product_api_v2_current_products__product_key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductRetirementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Retire Current Product",
+        "tags": [
+          "product-current"
+        ]
+      },
+      "get": {
+        "operationId": "current_product_detail_api_v2_current_products__product_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "product_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Version Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_points",
+            "required": false,
+            "schema": {
+              "default": 600,
+              "maximum": 2000,
+              "minimum": 2,
+              "title": "Max Points",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Current Product Detail",
+        "tags": [
+          "product-current"
+        ]
+      },
+      "patch": {
+        "operationId": "update_current_product_api_v2_current_products__product_key__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductMetadataUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Update Current Product",
+        "tags": [
+          "product-current"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}/activate": {
+      "post": {
+        "operationId": "activate_current_product_api_v2_current_products__product_key__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductLifecycleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductLifecycleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Activate Current Product",
+        "tags": [
+          "product-current"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}/run": {
+      "post": {
+        "operationId": "run_current_product_api_v2_current_products__product_key__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Run Current Product",
+        "tags": [
+          "product-current"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}/suspend": {
+      "post": {
+        "operationId": "suspend_current_product_api_v2_current_products__product_key__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurrentProductLifecycleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentProductLifecycleResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Suspend Current Product",
+        "tags": [
+          "product-current"
+        ]
+      }
+    },
     "/api/v2/current/research-methods": {
       "get": {
         "operationId": "current_research_methods_api_v2_current_research_methods_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "activation_channel",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Activation Channel",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

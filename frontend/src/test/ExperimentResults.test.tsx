@@ -9,8 +9,8 @@ const TASK_ID = "66666666-6666-4666-8666-666666666666";
 const RUN_ID = "77777777-7777-4777-8777-777777777777";
 const EPOCH = "wp6.5-test-epoch";
 
-function installApi() {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+function installApi({ productEligible = false } = {}) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/v2/runtime-status") {
       return Response.json({
@@ -21,11 +21,13 @@ function installApi() {
     if (url === `/api/v2/current/experiment-tasks/${TASK_ID}`) {
       return Response.json({
         context: { system_version: "0.24.0", read_only: false },
-        quality: { state: "warning", codes: ["experiment.task_incomplete"] },
+        quality: productEligible
+          ? { state: "ok", codes: [] }
+          : { state: "warning", codes: ["experiment.task_incomplete"] },
         contract_version: "0.24.0",
         task_id: TASK_ID,
         plan_fingerprint: "a".repeat(64),
-        status: "incomplete",
+        status: productEligible ? "completed" : "incomplete",
         submitted_at: "2026-09-06T00:00:00Z",
         updated_at: "2026-09-06T00:01:00Z",
         revision: 12,
@@ -36,9 +38,9 @@ function installApi() {
         completed_stage_count: 10,
         total_stage_count: 10,
         result_available: true,
-        successful_branch_count: 1,
-        failed_branch_count: 1,
-        product_promotion_allowed: false,
+        successful_branch_count: productEligible ? 2 : 1,
+        failed_branch_count: productEligible ? 0 : 1,
+        product_promotion_allowed: productEligible,
         attempt_count: 1,
         maximum_attempts: 2,
         cancellation_requested: false,
@@ -50,11 +52,13 @@ function installApi() {
     if (url === `/api/v2/current/experiment-tasks/${TASK_ID}/result?max_points=600`) {
       return Response.json({
         context: { system_version: "0.24.0", read_only: false },
-        quality: { state: "warning", codes: ["experiment.task_incomplete"] },
+        quality: productEligible
+          ? { state: "ok", codes: [] }
+          : { state: "warning", codes: ["experiment.task_incomplete"] },
         contract_version: "0.24.0",
         task_id: TASK_ID,
-        task_status: "incomplete",
-        product_promotion_allowed: false,
+        task_status: productEligible ? "completed" : "incomplete",
+        product_promotion_allowed: productEligible,
         plan_fingerprint: "a".repeat(64),
         run_context_id: "b".repeat(64),
         asset_pool_revision_id: "88888888-8888-4888-8888-888888888888",
@@ -106,7 +110,7 @@ function installApi() {
             { session_date: "2026-06-30", gross_nav: 7.2, net_nav: 6.3, benchmark_nav: 5.1, drawdown: -0.03 },
           ],
         }],
-        branch_failures: [{
+        branch_failures: productEligible ? [] : [{
           cell_request_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
           experiment_run_id: null,
           stage_key: "simulate_backtest",
@@ -116,6 +120,26 @@ function installApi() {
           occurred_at: "2026-09-06T00:00:30Z",
         }],
       });
+    }
+    if (
+      productEligible
+      && url === `/api/v2/current/experiment-tasks/${TASK_ID}/promote-product`
+      && init?.method === "POST"
+    ) {
+      return Response.json({
+        context: { system_version: "0.24.0", read_only: false },
+        quality: { state: "warning", codes: ["historical_membership_retrospective"] },
+        contract_version: "0.24.0",
+        product_definition_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        product_version_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        product_research_evidence_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        product_key: "monthly_momentum",
+        version_number: 1,
+        product_version_fingerprint: "c".repeat(64),
+        evidence_fingerprint: "d".repeat(64),
+        warning_codes: ["historical_membership_retrospective"],
+        reused: false,
+      }, { status: 201 });
     }
     return Response.json({ code: "not_found", message: "not found", request_id: "1" }, {
       status: 404,
@@ -166,4 +190,34 @@ test("incomplete task renders successful result, sanitized failure, and Product 
   expect(await screen.findByRole("heading", { name: /本次实验结果|Experiment result/ }))
     .toBeInTheDocument();
   await waitFor(() => expect(resultRequests()).toBe(1));
+});
+
+test("complete task can be explicitly promoted into durable Product evidence", async () => {
+  const fetchMock = installApi({ productEligible: true });
+  render(<App />);
+
+  expect(await screen.findByText(/将完整实验晋升为 Product|Promote complete experiment to Product/))
+    .toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Product 标识|Product key/, { selector: "input" }), {
+    target: { value: "monthly_momentum" },
+  });
+  fireEvent.change(screen.getByLabelText(/显示名称|Display name/), {
+    target: { value: "Monthly Momentum" },
+  });
+  fireEvent.click(screen.getByLabelText(/我确认把|I confirm copying/));
+  fireEvent.click(screen.getByRole("button", { name: /晋升为 Product|Promote to Product/ }));
+
+  expect(await screen.findByText(/Product 版本已创建|Product version created/)).toBeInTheDocument();
+  expect(screen.getByText("monthly_momentum · v1")).toBeInTheDocument();
+  expect(screen.getByText(/研究证据现已由 Product 持有|evidence is now Product-owned/)).toBeInTheDocument();
+  const promotionCall = fetchMock.mock.calls.find(
+    ([url]) => String(url).endsWith(`/${TASK_ID}/promote-product`),
+  );
+  expect(promotionCall).toBeDefined();
+  expect(JSON.parse(String(promotionCall?.[1]?.body))).toMatchObject({
+    source_experiment_run_id: RUN_ID,
+    product_key: "monthly_momentum",
+    display_name: "Monthly Momentum",
+    user_confirmation: true,
+  });
 });

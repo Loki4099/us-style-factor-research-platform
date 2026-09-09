@@ -7,11 +7,9 @@ the resulting canonical daily Bar revision before a current head may move.
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
-from pathlib import Path
 from typing import Literal, Self
 
 import pandas as pd
@@ -22,7 +20,12 @@ from style_rotation.data.revision.contracts import DatasetRevisionManifest
 from style_rotation.data.revision.quality import RevisionQualityReport, assess_dataset_revision
 from style_rotation.factor.library_contracts import StrictModel
 
-ProductionLane = Literal["us_stock_sp500", "us_etf_exact20"]
+ProductionLane = Literal[
+    "us_stock_sp500",
+    "us_etf_exact20",
+    "cn_etf_style9_plus_star1",
+    "cn_etf_industry6",
+]
 TOTAL_RETURN_COORDINATE_BASE_SESSIONS = 10
 
 
@@ -31,9 +34,8 @@ class ProductionLaneDefinition:
     lane: ProductionLane
     activation_channel: str
     research_source_channel: str
-    market_region: str
-    asset_class: str
-    instrument_scope: str
+    market_key: str
+    instrument_family: str
 
 
 PRODUCTION_LANES: dict[ProductionLane, ProductionLaneDefinition] = {
@@ -41,17 +43,29 @@ PRODUCTION_LANES: dict[ProductionLane, ProductionLaneDefinition] = {
         lane="us_stock_sp500",
         activation_channel="production_us_stock_sp500_current",
         research_source_channel="research_us_stock_sp500_historical",
-        market_region="US",
-        asset_class="equity",
-        instrument_scope="common_stock",
+        market_key="US",
+        instrument_family="stock",
     ),
     "us_etf_exact20": ProductionLaneDefinition(
         lane="us_etf_exact20",
         activation_channel="production_us_etf_exact20",
         research_source_channel="research_us_etf_exact20",
-        market_region="US",
-        asset_class="etf",
-        instrument_scope="etf",
+        market_key="US",
+        instrument_family="etf",
+    ),
+    "cn_etf_style9_plus_star1": ProductionLaneDefinition(
+        lane="cn_etf_style9_plus_star1",
+        activation_channel="production_cn_etf_style9_plus_star1",
+        research_source_channel="research_cn_etf_style9_plus_star1",
+        market_key="CN",
+        instrument_family="etf",
+    ),
+    "cn_etf_industry6": ProductionLaneDefinition(
+        lane="cn_etf_industry6",
+        activation_channel="production_cn_etf_industry6",
+        research_source_channel="research_cn_etf_industry6",
+        market_key="CN",
+        instrument_family="etf",
     ),
 }
 
@@ -59,14 +73,14 @@ PRODUCTION_LANES: dict[ProductionLane, ProductionLaneDefinition] = {
 class ProductionRefreshSubject(StrictModel):
     security_sid: uuid.UUID
     listing_sid: uuid.UUID
-    provider_key: Literal["yahoo_yfinance"] = "yahoo_yfinance"
+    provider_key: Literal["yahoo_yfinance", "akshare_sina"] = "yahoo_yfinance"
     provider_symbol: str = Field(min_length=1)
+    market_key: str = Field(pattern=r"^[A-Z][A-Z0-9_]{1,31}$")
     venue_mic: str = Field(min_length=1)
     currency: str = Field(min_length=3, max_length=3)
     calendar_key: str = Field(min_length=1)
     listing_valid_from: date
     listing_valid_to: date | None = None
-    required_history_sessions: int = Field(ge=2)
 
     @model_validator(mode="after")
     def validate_identity(self) -> Self:
@@ -80,19 +94,18 @@ class ProductionRefreshSubject(StrictModel):
 
 
 class ProductionRefreshPlan(StrictModel):
-    schema_version: Literal["v0.24.production_refresh_plan.v2"] = (
-        "v0.24.production_refresh_plan.v2"
+    schema_version: Literal["v0.24.production_refresh_plan.v3"] = (
+        "v0.24.production_refresh_plan.v3"
     )
     lane: ProductionLane
     activation_channel: str
-    market_region: str
-    asset_class: str
-    instrument_scope: str
+    market_key: str
+    instrument_family: str
     universe_definition_id: uuid.UUID
     membership_revision_id: uuid.UUID
     target_session: date
     coordinate_buffer_sessions: tuple[date, ...]
-    required_sessions: tuple[date, ...]
+    asset_history_sessions: tuple[date, ...]
     subjects: tuple[ProductionRefreshSubject, ...]
     provider_contract_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     cleaning_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -108,24 +121,23 @@ class ProductionRefreshPlan(StrictModel):
         lane = PRODUCTION_LANES[self.lane]
         if (
             self.activation_channel != lane.activation_channel
-            or self.market_region != lane.market_region
-            or self.asset_class != lane.asset_class
-            or self.instrument_scope != lane.instrument_scope
+            or self.market_key != lane.market_key
+            or self.instrument_family != lane.instrument_family
         ):
             raise ValueError("production plan lane identity is inconsistent")
         if self.knowledge_cutoff_at.tzinfo is None:
             raise ValueError("production knowledge cutoff must be timezone-aware")
-        if not self.subjects or not self.required_sessions:
+        if not self.subjects or not self.asset_history_sessions:
             raise ValueError("production plan requires subjects and calendar sessions")
-        if self.required_sessions[-1] != self.target_session:
+        if self.asset_history_sessions[-1] != self.target_session:
             raise ValueError("production plan must end on its target session")
-        if tuple(sorted(set(self.required_sessions))) != self.required_sessions:
+        if tuple(sorted(set(self.asset_history_sessions))) != self.asset_history_sessions:
             raise ValueError("production plan calendar sessions must be unique and ordered")
         if (
             len(self.coordinate_buffer_sessions) != TOTAL_RETURN_COORDINATE_BASE_SESSIONS
             or tuple(sorted(set(self.coordinate_buffer_sessions)))
             != self.coordinate_buffer_sessions
-            or self.coordinate_buffer_sessions[-1] >= self.required_sessions[0]
+            or self.coordinate_buffer_sessions[-1] >= self.asset_history_sessions[0]
         ):
             raise ValueError(
                 "production total-return coordinate requires ten ordered earlier sessions"
@@ -135,11 +147,9 @@ class ProductionRefreshPlan(StrictModel):
             raise ValueError("production plan contains duplicate Security/Listing subjects")
         if len({item.security_sid for item in self.subjects}) != len(self.subjects):
             raise ValueError("production plan contains multiple current Listings per Security")
-        if len(self.required_sessions) < max(
-            item.required_history_sessions for item in self.subjects
-        ):
-            raise ValueError("production calendar does not cover the declared history requirement")
         for subject in self.subjects:
+            if subject.market_key != self.market_key:
+                raise ValueError("production subject crosses its market lane")
             if not (
                 subject.listing_valid_from <= self.target_session
                 and (
@@ -160,7 +170,7 @@ class ProductionRefreshPlan(StrictModel):
 
     @property
     def calculation_sessions(self) -> tuple[date, ...]:
-        return self.coordinate_buffer_sessions + self.required_sessions
+        return self.coordinate_buffer_sessions + self.asset_history_sessions
 
     @property
     def acquisition_end_exclusive(self) -> date:
@@ -210,6 +220,7 @@ def build_production_refresh_plan(
     membership_revision_id: uuid.UUID,
     target_session: date,
     calendar_sessions: tuple[date, ...],
+    asset_history_retention_sessions: int,
     subjects: tuple[ProductionRefreshSubject, ...],
     provider_contract_fingerprint: str,
     cleaning_fingerprint: str,
@@ -218,11 +229,10 @@ def build_production_refresh_plan(
     expected_head_generation: int | None,
     knowledge_cutoff_at: datetime,
 ) -> ProductionRefreshPlan:
-    """Freeze a full computation window; provider fetches may still be incremental.
+    """Freeze an Asset-owned retention window; provider fetches may be incremental.
 
-    The required calendar window is resolved from the longest declared consumer
-    history.  No fixed project start date or current inventory statistic enters
-    this calculation.
+    Retention is an acquisition policy only.  It neither reads downstream
+    factor/model lookbacks nor declares a Product configuration warmup-ready.
     """
 
     definition = PRODUCTION_LANES[lane]
@@ -231,8 +241,9 @@ def build_production_refresh_plan(
         target_ordinal = ordered_calendar.index(target_session)
     except ValueError as error:
         raise ValueError("production target is not in the bound calendar") from error
-    required = max(item.required_history_sessions for item in subjects)
-    first_ordinal = target_ordinal - required + 1
+    if asset_history_retention_sessions < 2:
+        raise ValueError("production Asset history retention must cover at least two sessions")
+    first_ordinal = target_ordinal - asset_history_retention_sessions + 1
     coordinate_base_ordinal = first_ordinal - TOTAL_RETURN_COORDINATE_BASE_SESSIONS
     if coordinate_base_ordinal < 0:
         raise ValueError(
@@ -241,16 +252,15 @@ def build_production_refresh_plan(
     return ProductionRefreshPlan(
         lane=lane,
         activation_channel=definition.activation_channel,
-        market_region=definition.market_region,
-        asset_class=definition.asset_class,
-        instrument_scope=definition.instrument_scope,
+        market_key=definition.market_key,
+        instrument_family=definition.instrument_family,
         universe_definition_id=universe_definition_id,
         membership_revision_id=membership_revision_id,
         target_session=target_session,
         coordinate_buffer_sessions=ordered_calendar[
             coordinate_base_ordinal:first_ordinal
         ],
-        required_sessions=ordered_calendar[first_ordinal : target_ordinal + 1],
+        asset_history_sessions=ordered_calendar[first_ordinal : target_ordinal + 1],
         subjects=tuple(sorted(subjects, key=lambda item: str(item.security_sid))),
         provider_contract_fingerprint=provider_contract_fingerprint,
         cleaning_fingerprint=cleaning_fingerprint,
@@ -300,6 +310,7 @@ def assess_production_market_revision(
     for subject in plan.subjects:
         rows = frame.loc[frame["listing_sid"].astype(str) == str(subject.listing_sid)]
         reason_codes: list[str] = []
+        nontradable_reason_codes: list[str] = []
         if rows.empty:
             reason_codes.append("missing_current_listing_history")
         else:
@@ -309,11 +320,54 @@ def assess_production_market_revision(
             if set(rows["currency"].astype(str)) != {subject.currency}:
                 reason_codes.append("listing_currency_mismatch")
             observed = set(rows["session_date"])
-            required = set(plan.required_sessions[-subject.required_history_sessions :])
+            # Completeness is judged only over the objective Listing-valid part
+            # of the Asset retention window, never over a downstream lookback.
+            required = {
+                session
+                for session in plan.asset_history_sessions
+                if session >= subject.listing_valid_from
+                and (subject.listing_valid_to is None or session < subject.listing_valid_to)
+            }
             if plan.target_session not in observed:
                 reason_codes.append("latest_completed_session_missing")
-            if not required.issubset(observed):
-                reason_codes.append("insufficient_consecutive_history")
+            missing_required = required - observed
+            if missing_required and plan.market_key == "CN":
+                coverage_ratio = (len(required) - len(missing_required)) / len(required)
+                if coverage_ratio < 0.95:
+                    reason_codes.append("insufficient_cn_listing_history_coverage")
+                else:
+                    findings.append(
+                        ProductionQualityFinding(
+                            "warning",
+                            "cn_listing_history_has_explicit_nontrading_gaps",
+                            security_sid=subject.security_sid,
+                            listing_sid=subject.listing_sid,
+                            details={
+                                "missing_session_count": len(missing_required),
+                                "required_session_count": len(required),
+                                "coverage_ratio": coverage_ratio,
+                            },
+                        )
+                    )
+            elif missing_required:
+                reason_codes.append("incomplete_listing_history_in_asset_retention_window")
+            if plan.market_key == "CN" and plan.target_session in observed:
+                latest = rows.loc[rows["session_date"] == plan.target_session]
+                latest_volume = pd.to_numeric(
+                    latest["volume_provider_split_normalized"], errors="coerce"
+                )
+                if latest_volume.empty or latest_volume.isna().any() or (latest_volume <= 0).any():
+                    nontradable_reason_codes.append(
+                        "latest_cn_session_zero_volume_or_suspended"
+                    )
+                    findings.append(
+                        ProductionQualityFinding(
+                            "warning",
+                            "latest_cn_session_is_quotable_but_not_tradable",
+                            security_sid=subject.security_sid,
+                            listing_sid=subject.listing_sid,
+                        )
+                    )
         if subject.venue_mic == "UNRESOLVED":
             reason_codes.append("current_venue_unresolved")
         if reason_codes:
@@ -332,9 +386,9 @@ def assess_production_market_revision(
                 listing_sid=subject.listing_sid,
                 is_current_member=True,
                 is_quotable=not reason_codes,
-                is_tradable=not reason_codes,
+                is_tradable=not reason_codes and not nontradable_reason_codes,
                 freshness_state="fresh" if not reason_codes else "blocked",
-                reason_codes=tuple(reason_codes),
+                reason_codes=tuple((*reason_codes, *nontradable_reason_codes)),
             )
         )
     eligible_security = {
@@ -359,6 +413,18 @@ def assess_production_market_revision(
                     "production_spy_benchmark_not_eligible",
                 )
             )
+    if plan.lane == "cn_etf_style9_plus_star1":
+        benchmark = next(
+            (item for item in plan.subjects if item.provider_symbol == "SH510300"),
+            None,
+        )
+        if benchmark is None or benchmark.security_sid not in eligible_security:
+            findings.append(
+                ProductionQualityFinding(
+                    "blocker",
+                    "production_cn_510300_benchmark_not_eligible",
+                )
+            )
     blocker_count = sum(item.severity == "blocker" for item in findings)
     warning_count = sum(item.severity == "warning" for item in findings)
     return ProductionQualityReport(
@@ -371,23 +437,6 @@ def assess_production_market_revision(
         findings=tuple(findings),
         eligibility=tuple(decisions),
     )
-
-
-def resolve_v024_production_history_requirement(path: Path) -> int:
-    """Resolve the current maximum from the frozen factor contract, not a magic number."""
-
-    document = json.loads(path.read_text(encoding="utf-8"))
-    definitions = document.get("definitions")
-    if not isinstance(definitions, list) or not definitions:
-        raise ValueError("v0.24 factor registry has no definitions")
-    requirements = [
-        item.get("history", {}).get("required_history_sessions")
-        for item in definitions
-        if isinstance(item, dict)
-    ]
-    if not requirements or any(not isinstance(value, int) or value < 0 for value in requirements):
-        raise ValueError("v0.24 factor history requirements are invalid")
-    return int(max(requirements))
 
 
 def latest_safe_completed_session(
