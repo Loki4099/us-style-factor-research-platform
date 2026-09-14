@@ -1,0 +1,19 @@
+{
+  "status": "passed_real_ohlcv_input_pipeline_not_strategy_backtest",
+  "investment_pool": "research_cn_etf_industry6",
+  "investment_count": 6,
+  "source_pool": "research_cn_etf_style9_plus_star1",
+  "source_security": "cn:xshg:510300",
+  "source_count": 1,
+  "source_run_context_id": "1b15460d77598001af2b7d6c0ae8c54fcaa6ad05177449935339e16d3c9e3cc1",
+  "investment_run_context_id": "095001f8b1d0c4988cccd59f6590ece44e80f957981823cdf8bff7fe00b9cf86",
+  "factor_dataset_revisions": [
+    "b75e5c3d-939c-53ab-882d-8692702ad281"
+  ],
+  "signal_dataset_id": "058c234c-d1ab-5f97-a32e-4b729e02cd71",
+  "repeat_reused": true,
+  "verified_return_observations": 19,
+  "maximum_absolute_error": 0.0,
+  "product_or_recommendation_modified": false,
+  "timing_state_evaluated": false
+}

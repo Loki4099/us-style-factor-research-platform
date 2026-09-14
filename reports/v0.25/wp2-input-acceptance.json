@@ -1,0 +1,52 @@
+{
+  "status": "passed_wp2_input_pipeline_not_framework_execution",
+  "base_commit": "dd4b752",
+  "tests_passed": 112,
+  "new_wp2_tests": 16,
+  "strict_type_checked_source_files": 4,
+  "ruff_passed": true,
+  "real_input_evidence": "wp2-real-inputs.json",
+  "release_manifests_unchanged": true,
+  "visible_products_unchanged": true,
+  "product_migration_executed": false,
+  "data_writes": "existing_candidate_factor_and_signal_cache_only",
+  "frontend_changed": false,
+  "files": [
+    {
+      "path": "src/style_rotation/experiment/framework_inputs.py",
+      "sha256": "0bd67f525c429eee44fb4f7ac4a3cce8766d94f57826a24c0cf27474a7f4f595"
+    },
+    {
+      "path": "src/style_rotation/signal/alignment.py",
+      "sha256": "35083b6b50608e65cc7bc7a3befacdd6f50035cba80416f75c54162058dfea5b"
+    },
+    {
+      "path": "src/style_rotation/model/runtime.py",
+      "sha256": "d496cb8315e7479295c0a9e6e0a050e28a6fb3237bf31f71991cf65fc5ee20c7"
+    },
+    {
+      "path": "src/style_rotation/signal/views.py",
+      "sha256": "89a554b36ba1b35fdcf09347fa35e3a4f77e8194bdac9958e328664431692b33"
+    },
+    {
+      "path": "tests/unit/test_v025_framework_inputs.py",
+      "sha256": "8146969ab93fb4acd17f267e0ea27168c51ab77f2c81e8847ecac88c95b3909e"
+    },
+    {
+      "path": "scripts/accept_v025_framework_inputs.py",
+      "sha256": "edf0a5faed8a0427009033a5db2de18fb92603b665c0ac91337bead5db0c6f39"
+    },
+    {
+      "path": "v0.25/FRAMEWORK_INPUTS.md",
+      "sha256": "588035be8ee6e7905a8b33bca3fde86ffa3ce4c06ff81db9dcfb1b99aaba4cb5"
+    },
+    {
+      "path": "v0.25/DEVELOPMENT.md",
+      "sha256": "8cfda322bc57d42c589e6eeb7b263335a0cf1e754b0ef145149482ca70e4051d"
+    },
+    {
+      "path": "v0.25/STRATEGY_FRAMEWORK_PLAN.md",
+      "sha256": "87e32020a35e646df8f7018d34239b95c08191014ec77dbf359d3f458901e602"
+    }
+  ]
+}

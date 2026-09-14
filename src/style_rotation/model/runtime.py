@@ -234,7 +234,7 @@ class ModelRuntime:
     ) -> PreparedModelRun:
         """Assemble/reuse the shared numeric batch without fitting a model."""
 
-        _validate_request(request)
+        validate_model_request(request)
         cache_key = sha256_hexdigest(
             {
                 "schema": "migratory_bird.model_runtime_request.v0.24",
@@ -343,7 +343,7 @@ class ModelRuntime:
         return bool(request_keys or batch_keys)
 
 
-def _validate_request(request: ModelRunRequest) -> None:
+def validate_model_request(request: ModelRunRequest) -> None:
     registry = current_research_method_registry()
     model = registry.model(request.family_key)
     count = len(request.ordered_signal_definition_ids)

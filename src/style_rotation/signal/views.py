@@ -57,7 +57,7 @@ class SignalViewCompileRequest(StrictModel):
     definition_id: str
     asset_type: AssetType
     asset_context_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    transforms: tuple[SignalTransformStep, ...] = Field(min_length=1)
+    transforms: tuple[SignalTransformStep, ...]
     broadcast_context: bool = False
 
 
