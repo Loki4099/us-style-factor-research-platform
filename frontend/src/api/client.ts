@@ -224,6 +224,7 @@ export const api = {
       body: JSON.stringify(request),
     },
   ),
+  assetMarket: (channel: string, sid: string) => requestJson<components["schemas"]["AssetMarketView"]>(`/api/v2/current/framework/asset-market/${encodeURIComponent(channel)}/${encodeURIComponent(sid)}`),
   products: () => requestJson<CurrentProductCatalog>("/api/v2/current/products"),
   product: (productKey: string, productVersionId?: string, maxPoints = 600) => {
     const query = new URLSearchParams({ max_points: String(maxPoints) });

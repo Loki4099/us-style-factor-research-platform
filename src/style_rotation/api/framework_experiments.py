@@ -3,9 +3,10 @@
 from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 
-from style_rotation.api.errors import public_diagnostic_summary
+from style_rotation.api.asset_market import AssetMarketView, read_asset_market
+from style_rotation.api.errors import error_response, public_diagnostic_summary
 from style_rotation.experiment.framework_session import (
     FrameworkCompiled,
     FrameworkDraft,
@@ -30,19 +31,29 @@ def framework_router(
             raise HTTPException(503, detail={"code": "framework_runtime_unavailable"})
         return service
 
+    @router.get("/asset-market/{channel}/{security_sid}", response_model=AssetMarketView)
+    def market(channel: str, security_sid: UUID) -> AssetMarketView:
+        actor()
+        svc = runtime()
+        return read_asset_market(svc.pools, svc.data_root, channel, security_sid)
+
     @router.post("/compilations", response_model=FrameworkCompiled, status_code=201)
-    def compile_plan(request: FrameworkDraft) -> FrameworkCompiled:
+    def compile_plan(request: FrameworkDraft, http_request: Request) -> FrameworkCompiled:
         mutation()
         try:
             return runtime().compile(request, actor=actor())
         except (ValueError, LookupError) as error:
-            raise HTTPException(
-                422,
-                detail={
-                    "code": "framework_configuration_invalid",
-                    "message": public_diagnostic_summary(str(error)),
-                },
-            ) from error
+            reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
+            parts = reason.split(":")
+            details: dict[str, object] = {"reason": reason}
+            if parts[0] == "framework_window_outside_ready_coverage" and len(parts) == 3:
+                details.update(field="window", earliest_start=parts[1], latest_end=parts[2])
+            return error_response(  # type: ignore[return-value]
+                http_request,
+                status_code=422,
+                code="framework_configuration_invalid",
+                details=details,
+            )
 
     @router.post("/tasks", response_model=FrameworkTask, status_code=202)
     def submit(request: FrameworkSubmit) -> FrameworkTask:

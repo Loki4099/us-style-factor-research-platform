@@ -128,3 +128,84 @@ def test_source_subject_inception_overrides_broader_pool_coverage(service):
     compiled = service.compile(request(), actor="one")
     assert compiled.history_start == date(2006, 12, 21)
     assert service.plans[compiled.compiled_id].window.input_history_start == compiled.history_start
+
+
+def test_default_window_is_earliest_and_date_error_reaches_browser(service):
+    automatic = service.compile(
+        request().model_copy(update={"start": None, "end": None}), actor="one"
+    )
+    assert automatic.start < date(2007, 1, 2)
+    with TestClient(create_app(_Reader(), framework_sessions=service)) as client:
+        payload = request().model_dump(mode="json")
+        payload["start"] = "1900-01-01"
+        response = client.post("/api/v2/current/framework/compilations", json=payload)
+        assert response.status_code == 422
+        details = response.json()["details"]
+        assert details["earliest_start"] == str(automatic.start)
+        assert details["latest_end"] == str(automatic.end)
+        assert details["field"] == "window"
+
+
+def test_market_profile_is_bound_to_selected_asset_and_preserves_missing_volume(
+    service, monkeypatch
+):
+    from style_rotation.api.asset_market import read_asset_market
+
+    pool = service.pools.resolve(
+        profile="research_backtest",
+        activation_channel=request().selection.investment.activation_channel,
+    )
+    sid = pool.asset_states[0].security_sid
+    original = service.pools.load_dataset
+
+    def missing_volume(*args, **kwargs):
+        frame = original(*args, **kwargs).copy()
+        chosen = frame.index[frame.security_sid.astype(str) == str(sid)]
+        frame.loc[chosen[0], "volume_provider_split_normalized"] = float("nan")
+        return frame
+
+    monkeypatch.setattr(service.pools, "load_dataset", missing_volume)
+    result = read_asset_market(
+        service.pools, service.data_root, request().selection.investment.activation_channel, sid
+    )
+    assert result.security_sid == sid
+    assert result.bars
+    assert result.bars[0].volume is None
+    assert any(bar.volume is not None and bar.volume > 0 for bar in result.bars[1:])
+    assert all(bar.close > 0 for bar in result.bars)
+    with pytest.raises(LookupError):
+        read_asset_market(
+            service.pools,
+            service.data_root,
+            request().selection.investment.activation_channel,
+            uuid4(),
+        )
+
+
+def test_automatic_window_discloses_signal_gaps_and_custom_window_is_not_silently_shortened(
+    service, monkeypatch
+):
+    import style_rotation.experiment.framework_session as sessions
+    from style_rotation.experiment.framework_runtime import PreparedFrameworkExecution
+
+    doc, bundle, scores = fixture()
+    doc["branches"][1]["signals"]["sources"][0]["selection"] = {
+        "mode": "all_pool",
+        "subject_keys": [],
+    }
+    scores["cross_sectional"].loc[
+        scores["cross_sectional"].decision_id == date(2007, 1, 3), "score"
+    ] = float("nan")
+    monkeypatch.setattr(
+        sessions,
+        "prepare_framework_execution",
+        lambda *a, **k: PreparedFrameworkExecution(bundle, scores, "a" * 64, {}),
+    )
+    compiled = service.compile(FrameworkDraft(selection=doc, end=date(2007, 1, 10)), actor="one")
+    assert compiled.start == date(2007, 1, 4)
+    assert "2007-01-03" in compiled.window_notes[0]
+    with pytest.raises(ValueError, match="framework_window_outside_ready_coverage:2007-01-04"):
+        service.compile(
+            FrameworkDraft(selection=doc, start=date(2007, 1, 2), end=date(2007, 1, 10)),
+            actor="one",
+        )

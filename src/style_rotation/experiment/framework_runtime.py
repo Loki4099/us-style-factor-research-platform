@@ -28,7 +28,11 @@ from style_rotation.experiment.framework_inputs import (
     ResolvedFrameworkInputs,
     align_framework_features,
 )
-from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
+from style_rotation.experiment.run_context import (
+    ResolvedRunInputs,
+    ResolvedRunWindow,
+    RunContextService,
+)
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import (
     ModelRuntimeResult,
@@ -53,7 +57,15 @@ class FrameworkExperimentResult:
     trained_models: dict[str, ModelRuntimeResult]
 
 
-def run_framework_experiment(
+@dataclass(frozen=True)
+class PreparedFrameworkExecution:
+    investment: ResolvedRunInputs
+    scores: dict[str, pd.DataFrame]
+    identity: str
+    trained_models: dict[str, ModelRuntimeResult]
+
+
+def prepare_framework_execution(
     selection: FrameworkExperimentSelection,
     *,
     window: ResolvedRunWindow,
@@ -64,7 +76,7 @@ def run_framework_experiment(
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
     on_progress: Callable[[str, int, int], None] | None = None,
-) -> FrameworkExperimentResult:
+) -> PreparedFrameworkExecution:
     selection = selection.model_copy(
         update={"branches": tuple(sorted(selection.branches, key=lambda b: b.framework))}
     )
@@ -184,6 +196,43 @@ def run_framework_experiment(
             "maximum_signal_age_seconds": maximum_signal_age.total_seconds(),
         }
     )
+    return PreparedFrameworkExecution(investment, scores, identity, trained_models)
+
+
+def run_framework_experiment(
+    selection: FrameworkExperimentSelection,
+    *,
+    window: ResolvedRunWindow,
+    resolver: FrameworkInputResolver,
+    contexts: RunContextService,
+    factors: FactorMaterializationService,
+    signals: SignalMaterializationService,
+    maximum_signal_age: timedelta,
+    resolved_inputs: ResolvedFrameworkInputs | None = None,
+    on_progress: Callable[[str, int, int], None] | None = None,
+) -> FrameworkExperimentResult:
+    prepared = prepare_framework_execution(
+        selection,
+        window=window,
+        resolver=resolver,
+        contexts=contexts,
+        factors=factors,
+        signals=signals,
+        maximum_signal_age=maximum_signal_age,
+        resolved_inputs=resolved_inputs,
+        on_progress=on_progress,
+    )
+    investment, scores, identity, trained_models = (
+        prepared.investment,
+        prepared.scores,
+        prepared.identity,
+        prepared.trained_models,
+    )
+
+    def progress(stage: str, done: int, total: int) -> None:
+        if on_progress is not None:
+            on_progress(stage, done, total)
+
     targets = build_framework_targets(selection, investment, scores, input_fingerprint=identity)
     backtest_items: list[InvestmentBacktestResult] = []
     total = len(targets) * 2

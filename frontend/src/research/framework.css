@@ -28,3 +28,42 @@
 .framework-results table {min-width:760px;}
 .framework-results button {white-space:nowrap;}
 .framework-results code {display:block; max-width:32rem; overflow-wrap:anywhere; white-space:normal;}
+
+/* Research browsing and launch controls share the existing visual language. */
+.framework-workspace button {border:1px solid #71958a; border-radius:6px; background:#f8faf7; color:#194b40; font:inherit; font-weight:600;}
+.framework-workspace button:hover:not(:disabled) {background:#e0eee6;}
+.framework-card {grid-template-columns:1fr auto; padding:1rem; gap:.2rem 1rem;}
+.framework-card small {grid-column:1 / -1; color:#637b73;}
+.framework-card label {margin:.3rem 0;}
+.framework-card button {font-size:.85rem;}
+.window-summary {border-left:4px solid #247061; background:#eaf2ec; padding:1.2rem; margin:1.5rem 0;}
+.window-summary small {display:block; color:#597169; margin-top:.6rem;}
+.field-error {color:#8e312c; background:#fff0ec; padding:1rem;}
+.framework-workspace input[aria-invalid=true] {border:2px solid #a34e42;}
+.asset-card-grid {display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:1rem;}
+.asset-card {border:1px solid #c7d5cd; border-radius:10px; background:#fffef9; overflow:hidden;}
+.asset-card.selected {border:2px solid #247061; background:#edf5ef;}
+.asset-card-profile {display:block; padding:1.3rem; color:inherit; text-decoration:none;}
+.asset-card-profile:hover {background:#edf4ee;}
+.asset-card h3 {margin:.6rem 0; font-size:1.15rem;}
+.asset-symbol {font-family:monospace; color:#247061; font-weight:700; font-size:1.2rem;}
+.asset-card p,.asset-card small {color:#63766d;}
+.asset-card-open {display:block; margin-top:1.1rem; color:#247061; font-size:.85rem;}
+.asset-select {padding:.7rem 1.3rem; border-top:1px solid #c7d5cd;}
+.market-panel {padding:1.7rem; margin:1.5rem 0; border:1px solid #c7d5cd; border-radius:10px; background:#fffef9;}
+.market-panel header {display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center;}
+.market-stats {display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1.2rem; margin:1.5rem 0;}
+.market-stats span {display:block; color:#63766d; font-size:.9rem;}
+.market-stats strong {display:block; margin-top:.5rem; font-size:1.6rem; font-weight:600;}
+.market-chart {width:100%; min-height:240px; font:14px monospace; fill:#64756d;}
+.range-buttons button[aria-pressed=true] {background:#247061; color:white;}
+.market-panel table {width:100%; text-align:left; border-collapse:collapse;}
+.market-panel td,.market-panel th {padding:.6rem; border-bottom:1px solid #d9e2dc;}
+.asset-detail h1 {font-size:2rem;}
+@media(max-width:600px) {.market-panel {padding:1rem;} .framework-card {grid-template-columns:1fr;} }
+
+.framework-workspace.page {padding-top:2rem;}
+.framework-workspace > h1 {font-size:2.25rem; margin:.5rem 0;}
+.framework-steps {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.3rem; margin:1.4rem 0;}
+.framework-steps a {padding:.7rem .3rem; font-size:.9rem; text-decoration:none;}
+@media(max-width:760px) {.framework-steps {grid-template-columns:repeat(3,minmax(0,1fr));}}

@@ -1,0 +1,61 @@
+"""Read-only, revision-bound market observations for asset profiles."""
+
+from datetime import date, timedelta
+from pathlib import Path
+from uuid import UUID
+
+import pandas as pd
+from pydantic import BaseModel
+
+from style_rotation.data.asset_pool import AssetPoolService
+
+
+class MarketBar(BaseModel):
+    session_date: date
+    close: float
+    volume: float | None = None
+
+
+class AssetMarketView(BaseModel):
+    security_sid: UUID
+    revision_id: UUID
+    price_basis: str = "total_return_adjusted_close"
+    bars: list[MarketBar]
+
+
+def read_asset_market(
+    pools: AssetPoolService, root: Path, channel: str, security_sid: UUID
+) -> AssetMarketView:
+    pool = pools.resolve(profile="research_backtest", activation_channel=channel)
+    member = next((s for s in pool.asset_states if s.security_sid == security_sid), None)
+    if member is None:
+        raise LookupError("asset_not_in_selected_pool")
+    binding = pool.binding("valuation_market")
+    end = min(pool.coverage_end, binding.coverage_end)
+    start = max(binding.coverage_start, end - timedelta(days=3 * 366))
+    frame = pools.load_dataset(
+        pool,
+        role="valuation_market",
+        data_root=root,
+        start=start,
+        end=end,
+        reference_security_key=member.security_key,
+    )
+    frame = frame.loc[frame.security_sid.astype(str) == str(security_sid)].sort_values(
+        "session_date"
+    )
+    bars = []
+    for row in frame.to_dict("records"):
+        close = pd.to_numeric(row.get("close_adj"), errors="coerce")
+        volume = pd.to_numeric(row.get("volume_provider_split_normalized"), errors="coerce")
+        if pd.notna(close) and float(close) > 0:
+            bars.append(
+                MarketBar(
+                    session_date=pd.Timestamp(row["session_date"]).date(),
+                    close=float(close),
+                    volume=float(volume) if pd.notna(volume) else None,
+                )
+            )
+    return AssetMarketView(
+        security_sid=security_sid, revision_id=binding.dataset_revision_id, bars=bars
+    )

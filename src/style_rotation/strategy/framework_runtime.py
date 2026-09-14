@@ -83,6 +83,30 @@ def _equal_weights(sids: list[str]) -> dict[str, Decimal]:
     return result
 
 
+def cross_sectional_coverage_gaps(
+    selection: FrameworkExperimentSelection,
+    inputs: ResolvedRunInputs,
+    scores: dict[str, pd.DataFrame],
+) -> tuple[date, ...]:
+    cross = next((b for b in selection.branches if isinstance(b, CrossSectionalBranch)), None)
+    if cross is None:
+        return ()
+    indexed = {day: frame for day, frame in scores["cross_sectional"].groupby("decision_id")}
+    days = tuple(daily_decision_calendar(inputs).decision_id)
+    gaps = []
+    for day, next_day in zip(days[:-1], days[1:], strict=True):
+        if day < inputs.context.window.requested_start or not any(
+            _due(day, next_day, f) for f in cross.frequencies
+        ):
+            continue
+        eligible = eligible_subjects_on_session(inputs, day)
+        frame = indexed.get(day)
+        available = set() if frame is None else set(frame.loc[frame.score.notna(), "security_sid"])
+        if eligible - available:
+            gaps.append(day)
+    return tuple(gaps)
+
+
 def build_framework_targets(
     selection: FrameworkExperimentSelection,
     inputs: ResolvedRunInputs,
@@ -192,7 +216,12 @@ def build_framework_targets(
                         else pd.DataFrame(columns=["security_sid", "score"])
                     )
                     if available.score.isna().any() or set(available.security_sid) != eligible:
-                        raise ValueError("cross_sectional_score_coverage_incomplete")
+                        missing = sorted(
+                            eligible - set(available.loc[available.score.notna(), "security_sid"])
+                        )
+                        raise ValueError(
+                            f"cross_sectional_score_coverage_incomplete:{day}:missing={missing}"
+                        )
                     selected = (
                         available.sort_values(["score", "security_sid"], ascending=[False, True])
                         .head(cross.top_k)

@@ -25,6 +25,7 @@ def compose():
     from sqlalchemy import text
 
     from style_rotation.api.app import _production_runtime, create_app
+    from style_rotation.catalog.asset_information import AssetInformationService
     from style_rotation.config.runtime_release import runtime_contract_release
     from style_rotation.data.baseline import V024BaselineRepository
     from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
@@ -134,6 +135,7 @@ def compose():
         reader=Reader(),
         static_directory=ROOT / "frontend/dist",
         asset_pools=production.asset_pools,
+        asset_information=AssetInformationService(engine),
         experiment_tasks=production.tasks,
         experiment_compiler=production.compiler,
         framework_sessions=production.framework_sessions,

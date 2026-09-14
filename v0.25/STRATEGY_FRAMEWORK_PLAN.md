@@ -85,4 +85,4 @@
 
 ## 6. 当前下一步
 
-WP0 已完成（19f0055 / a69a177）。WP1 设计及严格配置类型见 FRAMEWORK_CONTRACT_DESIGN.md：因运行服务/产品/数据库均绑定旧 hash，五组件 JSON 的整体替换延后到新运行实现和迁移验证具备条件时执行。当前不生成第二套候选 JSON，不热改 release。WP2 独立来源解析与输入物化已实现，见 FRAMEWORK_INPUTS.md。WP3 程序接口的模型组装、输出映射、三模式与统一执行已实现，见 FRAMEWORK_EXECUTION.md。WP4 网页会话/API 编译入口及实验生命周期已完成，见 FRAMEWORK_UI.md；真实网页三模式 6+6+18 条路径通过。下一阶段 WP5 迁移产品与清退旧输入路径；现有产品尚未迁移，不能把实验验收当作统一发布。
+WP0 已完成（19f0055 / a69a177）。WP1 设计及严格配置类型见 FRAMEWORK_CONTRACT_DESIGN.md：因运行服务/产品/数据库均绑定旧 hash，五组件 JSON 的整体替换延后到新运行实现和迁移验证具备条件时执行。当前不生成第二套候选 JSON，不热改 release。WP2 独立来源解析与输入物化已实现，见 FRAMEWORK_INPUTS.md。WP3 程序接口的模型组装、输出映射、三模式与统一执行已实现，见 FRAMEWORK_EXECUTION.md。WP4 网页会话/API 编译入口及实验生命周期已完成，见 FRAMEWORK_UI.md；真实网页三模式 6+6+18 条路径通过。用户已暂停 WP5。本轮 WP4 前端修订完成，见 FRAMEWORK_UI.md；等待用户检查界面，当前不进入产品迁移。现有产品尚未迁移，不能把实验验收当作统一发布。

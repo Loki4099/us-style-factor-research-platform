@@ -44,11 +44,10 @@ function installApi(expired = false) {
 beforeEach(() => { queryClient.clear(); sessionStorage.clear(); window.history.replaceState({}, "", "/experiment-launch?lang=zh-CN"); seed(); });
 afterEach(() => {vi.unstubAllGlobals();});
 
-test("preview is explicit and launch submits the reviewed independent framework once", async () => {
+test("earliest window resolves automatically but launch remains explicit", async () => {
   const calls = installApi(); render(<App />);
   await screen.findByText(/当前选择展开为 6/);
-  expect(calls.some(c => c.url.endsWith("/compilations"))).toBe(false);
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await waitFor(() => expect(calls.some(c => c.url.endsWith("/compilations"))).toBe(true));
   const run = await screen.findByRole("button", {name: "启动完整实验"});
   expect(screen.getByText(/2012-05-28/)).toBeInTheDocument();
   expect(calls.some(c => c.url.endsWith("/framework/tasks"))).toBe(false);
@@ -85,7 +84,7 @@ test("editing dates invalidates a prepared launch and preserves the typed date",
   installApi(); render(<App />);
   fireEvent.click(await screen.findByRole("button", {name: "校验配置并解析窗口"}));
   await screen.findByRole("button", {name: "启动完整实验"});
-  fireEvent.input(screen.getByLabelText("开始日期（留空由服务端解析）"), {target: {value: "2026-01-05"}});
+  fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2026-01-05"}});
   await waitFor(() => expect(screen.queryByRole("button", {name: "启动完整实验"})).not.toBeInTheDocument());
   expect(readFramework().start).toBe("2026-01-05");
 });
@@ -105,9 +104,9 @@ test("old draft is retained until explicit acknowledgement without inferring sou
 
 test("asset information remains readable without changing investment membership", async () => {
   installApi(); window.history.replaceState({}, "", "/research-context"); render(<App />);
-  await screen.findByRole("option", {name: "Apple · AAPL"});
+  await screen.findByRole("link", {name: "查看 AAPL 资料"});
   const before = readFramework().investment;
-  fireEvent.change(screen.getByRole("combobox", {name: "查看资产资料"}), {target: {value: ID}});
+  fireEvent.click(screen.getByRole("link", {name: "查看 AAPL 资料"}));
   await screen.findByText("资料不改变投资资格");
   expect(readFramework().investment).toEqual(before);
 });
@@ -130,4 +129,33 @@ test("expired task becomes a terminal recovery state and stops polling", async (
   expect(sessionStorage.getItem(FRAMEWORK_SESSION_KEY)).toBe("{broken draft");
   fireEvent.click(screen.getByRole("button", {name: "开始新框架配置"}));
   expect(JSON.parse(sessionStorage.getItem(FRAMEWORK_SESSION_KEY)!).branches.cross_sectional.signals.sources).toEqual([]);
+});
+
+test("invalid custom dates show the allowed range and all-history restores automatic dates", async () => {
+  installApi(); render(<App />);
+  await screen.findByRole("button", {name: "启动完整实验"});
+  expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02");
+  fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2007-01-02"}});
+  expect(await screen.findByText(/所选日期超出当前配置的可用范围/)).toBeInTheDocument();
+  expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", {name: "使用全部可用历史"}));
+  expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02");
+  expect(readFramework().start).toBe("");
+});
+
+test("asset card selection and search survive a profile round trip", async () => {
+  installApi(); window.history.replaceState({}, "", "/research-context");
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  render(<App />);
+  await screen.findByRole("link", {name: "查看 AAPL 资料"});
+  fireEvent.change(screen.getByRole("combobox", {name: "资产选择"}), {target: {value: "subset"}});
+  fireEvent.click(screen.getByRole("checkbox", {name: "选择 AAPL"}));
+  fireEvent.change(screen.getByRole("textbox", {name: "搜索资产"}), {target: {value: "AAPL"}});
+  fireEvent.click(screen.getByRole("link", {name: "查看 AAPL 资料"}));
+  await screen.findByText("资料不改变投资资格");
+  fireEvent.click(screen.getByRole("link", {name: "← 返回资产列表"}));
+  expect(await screen.findByRole("checkbox", {name: "选择 AAPL"})).toBeChecked();
+  expect(screen.getByRole("textbox", {name: "搜索资产"})).toHaveValue("AAPL");
+  expect(readFramework().investment.selection.subject_keys).toEqual(["us:xnas:AAPL"]);
+  scroll.mockRestore();
 });

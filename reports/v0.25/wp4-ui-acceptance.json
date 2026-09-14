@@ -1,0 +1,32 @@
+{
+  "date": "2026-09-14",
+  "scope": "WP4 UI repair",
+  "wp5": "paused",
+  "backend_tests": 551,
+  "frontend_tests": 52,
+  "ruff": "passed",
+  "mypy_source_files": 5,
+  "frontend_lint_build": "passed",
+  "browser_task": "30964a7e-3c6d-4cb2-9e85-723ea11cf90d",
+  "browser_paths_completed": 18,
+  "window": [
+    "2015-01-06",
+    "2026-08-27"
+  ],
+  "sessions_per_path": 2831,
+  "coverage_diagnostic": "159909 missing cross-sectional score 2015-01-05; default starts after gap, explicit invalid range rejected; no imputation",
+  "asset_detail_sid": "6c353e76-c87a-5f91-93a3-df562b62274d",
+  "asset_detail_asof": "2026-08-27",
+  "safecapital_connected": false,
+  "manifest_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "product_count": {
+    "CN": 7,
+    "US": 3
+  },
+  "temporary_logs_removed": [
+    "wp4-ui-tests.log",
+    "wp4-ui-backend.log",
+    "wp4-ui-targeted.log",
+    "wp4-window-diagnostic.log"
+  ]
+}

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
@@ -14,10 +14,19 @@ from uuid import UUID, uuid4
 from pydantic import Field, model_validator
 
 from style_rotation.api.errors import public_diagnostic_summary
-from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection, Frequency
+from style_rotation.catalog.research_methods import current_research_method_registry
+from style_rotation.catalog.strategy_framework import (
+    FrameworkExperimentSelection,
+    Frequency,
+    SubjectSelection,
+)
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.core.contract_types import StrictModel
-from style_rotation.data.asset_pool import AssetPoolService
+from style_rotation.data.asset_pool import AssetPoolService, ResolvedAssetPool
+from style_rotation.experiment.asset_eligibility import (
+    build_dynamic_pool_eligibility,
+    build_strict_subset_eligibility,
+)
 from style_rotation.experiment.compilation import _model_readiness_sessions, _pool_sessions
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
@@ -25,6 +34,7 @@ from style_rotation.experiment.framework_inputs import (
 )
 from style_rotation.experiment.framework_runtime import (
     FrameworkExperimentResult,
+    prepare_framework_execution,
     run_framework_experiment,
 )
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
@@ -33,6 +43,7 @@ from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import ModelRunRequest
 from style_rotation.signal.materialization import SignalMaterializationService
+from style_rotation.strategy.framework_runtime import cross_sectional_coverage_gaps
 
 
 class FrameworkDraft(StrictModel):
@@ -56,6 +67,7 @@ class FrameworkCompiled(StrictModel):
     history_start: date
     branch_count: int
     selection: FrameworkExperimentSelection
+    window_notes: list[str] = Field(default_factory=list)
 
 
 class FrameworkSubmit(StrictModel):
@@ -188,6 +200,9 @@ class FrameworkSessionService:
             coverage_start=start,
             coverage_end=end,
         )
+        if not sessions:
+            raise ValueError("framework_history_insufficient")
+        end = min(end, sessions[-1])
         definitions = {f.definition_id: f for f in load_factor_registry().definitions}
         try:
             history = max(
@@ -197,24 +212,88 @@ class FrameworkSessionService:
             )
         except KeyError as error:
             raise ValueError("framework_factor_unknown") from error
-        warmup = max(
-            b.rule.minimum_reference_observations
-            if b.framework == "timing"
-            else _model_readiness_sessions(
-                ModelRunRequest(
-                    "framework-readiness",
-                    b.signals.model.family_key,
-                    tuple(f.signal_key for f in b.signals.factors),
-                    target_key=b.signals.model.target_key,
-                    training_preset_key=b.signals.model.training_preset_key,
+        quality = current_research_method_registry().experiment_window_policy.quality_floor
+        timelines = []
+
+        def qualify(
+            pool: ResolvedAssetPool,
+            selected: SubjectSelection,
+            factor_history: int,
+            model_history: int,
+            population: int,
+        ) -> None:
+            sids = tuple(
+                {
+                    m.security_sid
+                    for m in pool.asset_states
+                    if m.population_available
+                    and (selected.mode == "all_pool" or m.security_key in selected.subject_keys)
+                }
+            )
+            if selected.mode == "all_pool":
+                timeline = build_dynamic_pool_eligibility(
+                    pool,
+                    sessions=sessions,
+                    security_sids=sids,
+                    factor_history_sessions=factor_history,
+                    model_readiness_sessions=model_history,
+                    minimum_strategy_population=population,
+                    minimum_factor_coverage_ratio=float(quality.minimum_factor_coverage_ratio),
+                    minimum_member_coverage_ratio=float(
+                        quality.historical_membership_population_floor_ratio
+                    )
+                    if pool.membership_mode in {"historical_membership", "reconstructed", "pit"}
+                    else 0.0,
+                )
+            else:
+                timeline = build_strict_subset_eligibility(
+                    pool,
+                    sessions=sessions,
+                    security_sids=sids,
+                    factor_history_sessions=factor_history,
+                    model_readiness_sessions=model_history,
+                    minimum_strategy_population=population,
+                    minimum_factor_coverage_ratio=float(quality.minimum_factor_coverage_ratio),
+                )
+            timelines.append(timeline.start_qualified)
+
+        population = max(
+            (b.top_k for b in selection.branches if b.framework == "cross_sectional"), default=1
+        )
+        qualify(investment, selection.investment.selection, 0, 0, population)
+        for configured_branch in selection.branches:
+            model_history = (
+                configured_branch.rule.minimum_reference_observations
+                if configured_branch.framework == "timing"
+                else _model_readiness_sessions(
+                    ModelRunRequest(
+                        "framework-readiness",
+                        configured_branch.signals.model.family_key,
+                        tuple(f.signal_key for f in configured_branch.signals.factors),
+                        target_key=configured_branch.signals.model.target_key,
+                        training_preset_key=configured_branch.signals.model.training_preset_key,
+                    )
                 )
             )
-            for b in selection.branches
+            for configured_source in configured_branch.signals.sources:
+                source_history = max(
+                    definitions[f.definition_id].history.input_history_sessions
+                    for f in configured_branch.signals.factors
+                    if f.source_key == configured_source.source_key
+                )
+                qualify(
+                    pools[configured_source.activation_channel],
+                    configured_source.selection,
+                    source_history,
+                    model_history,
+                    1,
+                )
+        ready_index = next(
+            (i for i in range(len(sessions)) if all(t[i] for t in timelines)), len(sessions)
         )
-        ready_index = history + warmup
-        if ready_index + 2 >= len(sessions):
+        if ready_index + 1 >= len(sessions):
             raise ValueError("framework_history_insufficient")
-        requested_start = draft.start or max(sessions[ready_index], end - timedelta(days=365))
+        requested_start = draft.start or sessions[ready_index]
         requested_end = draft.end or end
         if requested_start < sessions[ready_index] or requested_end > end:
             raise ValueError(
@@ -236,6 +315,45 @@ class FrameworkSessionService:
             result_end_session=result_days[-1],
         )
         resolved = self.resolver.resolve(selection, window=window)
+        window_notes: list[str] = []
+        # Use the same materialization, alignment and model output as execution.
+        # No NAV is computed during preview; never hide incomplete eligible scores.
+        if any(b.framework == "cross_sectional" for b in selection.branches):
+            prepared_inputs = self.lane.submit(
+                prepare_framework_execution,
+                selection,
+                window=window,
+                resolver=self.resolver,
+                contexts=self.contexts,
+                factors=self.factors,
+                signals=self.signals,
+                maximum_signal_age=timedelta(days=draft.maximum_signal_age_days),
+                resolved_inputs=resolved,
+            ).result()
+            gaps = cross_sectional_coverage_gaps(
+                selection, prepared_inputs.investment, prepared_inputs.scores
+            )
+            if gaps:
+                complete_days = [d for d in result_days if d > gaps[-1]]
+                if len(complete_days) < 2:
+                    raise ValueError(f"framework_signal_coverage_incomplete_at_end:{gaps[-1]}")
+                if draft.start is not None:
+                    raise ValueError(
+                        f"framework_window_outside_ready_coverage:{complete_days[0]}:{end}"
+                    )
+                window_notes.append(
+                    f"历史信号在 {gaps[-1]} 及更早日期存在覆盖缺口，"
+                    "默认区间从后续完整交易日开始；缺失信号未填充。"
+                )
+                result_days = complete_days
+                window = replace(
+                    window,
+                    requested_start=result_days[0],
+                    first_model_prediction_session=result_days[0],
+                    first_decision_session=result_days[0],
+                    first_execution_session=result_days[1],
+                )
+                resolved = self.resolver.resolve(selection, window=window)
         # Detect publication while compiling; execution uses the exact resolved revisions.
         for resolved_branch in resolved.branches:
             for resolved_source in resolved_branch.sources:
@@ -261,6 +379,7 @@ class FrameworkSessionService:
             history_start=start,
             branch_count=len(selection.frequency_pairs()) * 2,
             selection=selection,
+            window_notes=window_notes,
         )
         with self.lock:
             for existing in self.plans.values():

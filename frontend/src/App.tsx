@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 
+import { AssetDetailPage } from "./pages/AssetDetailPage";
 import { AppShell } from "./components/AppShell";
 import { ApiPage } from "./pages/ApiPage";
 import { ExperimentsPage } from "./pages/ExperimentsPage";
@@ -33,6 +34,7 @@ export function AppRoutes() {
           element={<ResearchWorkspacePage view={route.view} />}
         />)}
       </Route>
+      <Route path="asset-details" element={<AssetDetailPage />} />
       <Route path="experiments" element={<ExperimentsPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="products/:productKey" element={<ProductsPage />} />

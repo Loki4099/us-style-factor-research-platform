@@ -379,6 +379,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/framework/asset-market/{channel}/{security_sid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Market */
+        get: operations["market_api_v2_current_framework_asset_market__channel___security_sid__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/framework/compilations": {
         parameters: {
             query?: never;
@@ -782,6 +799,26 @@ export interface components {
             source_type: string;
             /** Uri */
             uri?: string | null;
+        };
+        /** AssetMarketView */
+        AssetMarketView: {
+            /** Bars */
+            bars: components["schemas"]["MarketBar"][];
+            /**
+             * Price Basis
+             * @default total_return_adjusted_close
+             */
+            price_basis: string;
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /**
+             * Security Sid
+             * Format: uuid
+             */
+            security_sid: string;
         };
         /** CapabilitiesResponse */
         CapabilitiesResponse: {
@@ -3126,6 +3163,8 @@ export interface components {
              * Format: date
              */
             start: string;
+            /** Window Notes */
+            window_notes?: string[];
         };
         /** FrameworkDraft */
         FrameworkDraft: {
@@ -3321,6 +3360,18 @@ export interface components {
              * @enum {string}
              */
             method: "explicit_security_mapping";
+        };
+        /** MarketBar */
+        MarketBar: {
+            /** Close */
+            close: number;
+            /**
+             * Session Date
+             * Format: date
+             */
+            session_date: string;
+            /** Volume */
+            volume?: number | null;
         };
         /** ModelInteractionSpec */
         ModelInteractionSpec: {
@@ -5917,6 +5968,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CompiledFeaturePackSelection"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    market_api_v2_current_framework_asset_market__channel___security_sid__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel: string;
+                security_sid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetMarketView"];
                 };
             };
             /** @description Invalid request */

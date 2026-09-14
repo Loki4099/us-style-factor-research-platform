@@ -97,6 +97,39 @@
         "title": "AssetInformationSource",
         "type": "object"
       },
+      "AssetMarketView": {
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/MarketBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "price_basis": {
+            "default": "total_return_adjusted_close",
+            "title": "Price Basis",
+            "type": "string"
+          },
+          "revision_id": {
+            "format": "uuid",
+            "title": "Revision Id",
+            "type": "string"
+          },
+          "security_sid": {
+            "format": "uuid",
+            "title": "Security Sid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "security_sid",
+          "revision_id",
+          "bars"
+        ],
+        "title": "AssetMarketView",
+        "type": "object"
+      },
       "CapabilitiesResponse": {
         "additionalProperties": false,
         "properties": {
@@ -6129,6 +6162,13 @@
             "format": "date",
             "title": "Start",
             "type": "string"
+          },
+          "window_notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Window Notes",
+            "type": "array"
           }
         },
         "required": [
@@ -6657,6 +6697,36 @@
           "mappings"
         ],
         "title": "MappedOutput",
+        "type": "object"
+      },
+      "MarketBar": {
+        "properties": {
+          "close": {
+            "title": "Close",
+            "type": "number"
+          },
+          "session_date": {
+            "format": "date",
+            "title": "Session Date",
+            "type": "string"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          }
+        },
+        "required": [
+          "session_date",
+          "close"
+        ],
+        "title": "MarketBar",
         "type": "object"
       },
       "ModelInteractionSpec": {
@@ -10645,6 +10715,128 @@
         "summary": "Current Compile Feature Packs",
         "tags": [
           "factor-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/asset-market/{channel}/{security_sid}": {
+      "get": {
+        "operationId": "market_api_v2_current_framework_asset_market__channel___security_sid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "channel",
+            "required": true,
+            "schema": {
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "security_sid",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Security Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMarketView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Market",
+        "tags": [
+          "experiment-current"
         ]
       }
     },
