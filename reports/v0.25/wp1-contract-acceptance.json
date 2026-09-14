@@ -1,0 +1,36 @@
+{
+  "status": "passed_contract_design_and_validation_not_activated",
+  "baseline_commit": "a69a177",
+  "new_contract_tests": 32,
+  "regression_tests": 15,
+  "total_tests_passed": 47,
+  "strict_types": "passed_one_new_source_file_follow_imports_silent",
+  "ruff": "passed",
+  "release_json_unchanged": true,
+  "database_migration_executed": false,
+  "frontend_changed": false,
+  "candidate_product_keys_unchanged": true,
+  "remaining_activation_gate": "WP2-WP5 runtime integration and whole-release migration; no alternate JSON release generated",
+  "files": [
+    {
+      "path": "src/style_rotation/catalog/strategy_framework.py",
+      "sha256": "f3398d11ad009cf3bbb1081e6b8a1c24027c0645c5c3324401079553c8459584"
+    },
+    {
+      "path": "tests/unit/test_v025_strategy_framework_contract.py",
+      "sha256": "864884302ee4a22c216ceacb641474cd8d27920e1eb0127f71bc374546aeb957"
+    },
+    {
+      "path": "v0.25/FRAMEWORK_CONTRACT_DESIGN.md",
+      "sha256": "09a348b76a9d3b617276b2f971791bc7b2d96318fa04aa9a11fd04eacdf787a5"
+    },
+    {
+      "path": "v0.25/STRATEGY_FRAMEWORK_PLAN.md",
+      "sha256": "24f8b8caf649d799fda071408bad6a6e88ad61bb05b261913704ba34049ebc65"
+    },
+    {
+      "path": "v0.25/DEVELOPMENT.md",
+      "sha256": "ba3529c2a7d86d63602ccb695d1a002b34860026015527a98055340df6245913"
+    }
+  ]
+}

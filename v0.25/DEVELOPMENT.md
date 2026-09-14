@@ -187,3 +187,7 @@
 ## WP0：框架重构前基线整理（2026-09-14）
 
 见 reports/v0.25/BASELINE_ACCEPTANCE.md 与 baseline-inventory.json。基线源码检查点 19f0055；已撤回源码文本移出工作树，仅 Git 历史留档。15 项针对性检查通过，现有产品/数据与服务未变更。下一阶段为 STRATEGY_FRAMEWORK_PLAN.md 的 WP1 契约重构。
+
+## WP1：契约设计与严格配置类型（2026-09-14）
+
+详见 FRAMEWORK_CONTRACT_DESIGN.md。新增 catalog/strategy_framework.py 作为后续分支配置的单一类型定义；来源显式、投资独立、参数/频率/输出映射严格校验。当前 manifest/API/数据库不变；五组件原位替换必须等新引擎与迁移校验就绪，避免新契约配旧运行代码。此阶段不代表新实验或产品迁移已完成。
