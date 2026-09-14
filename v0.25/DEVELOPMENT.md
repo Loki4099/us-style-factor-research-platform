@@ -183,3 +183,7 @@
 本轮以 `reports/v0.25/FRONTEND_REPAIR_ACCEPTANCE.md` 为准。前端择时结构、EW3/F0/F50 实验及美股三产品前端复现/晋级/激活已完成；旧阶段关于美股证据无法读取的限制已解决。研究零误差对账见 `frontend-us-parity.json`。生产推荐验收单独记录，不能用历史回测替代。模拟账户页面与后台调度已由用户撤回，不作为本轮后续开发任务；正式统一切换仍待单独验收。
 
 最终验收：三个美股新版本已通过前端发布当前推荐，重启后逐条内容与身份不变；483 项后端与 43 项前端测试通过。最终机器清单 `reports/v0.25/frontend-repair-acceptance.json`。
+
+## WP0：框架重构前基线整理（2026-09-14）
+
+见 reports/v0.25/BASELINE_ACCEPTANCE.md 与 baseline-inventory.json。基线源码检查点 19f0055；已撤回源码文本移出工作树，仅 Git 历史留档。15 项针对性检查通过，现有产品/数据与服务未变更。下一阶段为 STRATEGY_FRAMEWORK_PLAN.md 的 WP1 契约重构。
