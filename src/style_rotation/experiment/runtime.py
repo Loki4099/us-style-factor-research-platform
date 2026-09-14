@@ -124,9 +124,7 @@ class ExperimentStageError(ExperimentRuntimeError):
         self.last_completed_stage = last_completed_stage
         self.run_context_id = run_context_id
         self.cause = cause
-        super().__init__(
-            f"{type(cause).__name__}: {cause}; last_completed={last_completed_stage}"
-        )
+        super().__init__(f"{type(cause).__name__}: {cause}; last_completed={last_completed_stage}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,10 +159,12 @@ class ExperimentTimingBinding:
 
     @property
     def configuration_fingerprint(self) -> str:
-        return sha256_hexdigest({
-            "method": self.method.model_dump(mode="json"),
-            "stream_fingerprint": self.stream.fingerprint,
-        })
+        return sha256_hexdigest(
+            {
+                "method": self.method.model_dump(mode="json"),
+                "stream_fingerprint": self.stream.fingerprint,
+            }
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +219,8 @@ class ExperimentPlan:
                 branch.defense_variant_key,
                 (
                     timing_by_cell[branch.cell_request_id].configuration_fingerprint
-                    if branch.cell_request_id in timing_by_cell else None
+                    if branch.cell_request_id in timing_by_cell
+                    else None
                 ),
             )
             costs_by_cell.setdefault(cell, set()).add(branch.cost_profile_key)
@@ -229,14 +230,14 @@ class ExperimentPlan:
     @property
     def fingerprint(self) -> str:
         identity = {
-                "schema": "migratory_bird.experiment_plan.v0.24",
-                "run_context_request": self.run_context_request,
-                "factor_request": self.factor_request,
-                "signal_view_fingerprints": tuple(
-                    item.signal_fingerprint for item in self.signal_views
-                ),
-                "model_requests": self.model_requests,
-                "branches": self.branches,
+            "schema": "migratory_bird.experiment_plan.v0.24",
+            "run_context_request": self.run_context_request,
+            "factor_request": self.factor_request,
+            "signal_view_fingerprints": tuple(
+                item.signal_fingerprint for item in self.signal_views
+            ),
+            "model_requests": self.model_requests,
+            "branches": self.branches,
         }
         if self.timing_bindings:
             identity["timing_configurations"] = tuple(
@@ -432,8 +433,7 @@ class ExperimentRuntime:
         def finish_branch_stage(stage: StageKey, total: int, failures_before: int) -> None:
             nonlocal completed_stage
             has_blocked_branch = any(
-                stage in failure.blocked_stages
-                for failure in branch_failures.values()
+                stage in failure.blocked_stages for failure in branch_failures.values()
             )
             status: ProgressStatus = (
                 "failed"
@@ -487,8 +487,7 @@ class ExperimentRuntime:
                 )
             )
             required_factor_ids.update(
-                current_research_method_registry()
-                .defense_source_factor_definition_id(variant_key)
+                current_research_method_registry().defense_source_factor_definition_id(variant_key)
                 for variant_key in defense_variant_keys
             )
             factor_request = replace(
@@ -561,9 +560,7 @@ class ExperimentRuntime:
             for ordinal, key in enumerate(schedule_keys, start=1):
                 _check_cancelled(cancelled)
                 try:
-                    schedule_results.append(
-                        self._schedules.build(bound_inputs, schedule_key=key)
-                    )
+                    schedule_results.append(self._schedules.build(bound_inputs, schedule_key=key))
                 except Exception as error:
                     for branch in plan.branches:
                         depends_on_key = branch.schedule_key == key or (
@@ -589,8 +586,9 @@ class ExperimentRuntime:
                         )
                     defense_variant_key = defense_variant_keys[0]
                     source_factor_definition_id = (
-                        current_research_method_registry()
-                        .defense_source_factor_definition_id(defense_variant_key)
+                        current_research_method_registry().defense_source_factor_definition_id(
+                            defense_variant_key
+                        )
                     )
                     defense_result = build_relative_strength_defense(
                         load_factor_dataset(factor_result, "factor_context_value_daily"),
@@ -657,8 +655,10 @@ class ExperimentRuntime:
                 branch = next(b for b in plan.branches if b.cell_request_id == cell_id)
                 try:
                     timing_results[cell_id] = build_market_timing_overlay(
-                        bound_inputs, strategy_results[cell_id],
-                        timing_binding.stream, timing_binding.method,
+                        bound_inputs,
+                        strategy_results[cell_id],
+                        timing_binding.stream,
+                        timing_binding.method,
                     )
                 except Exception as error:
                     fail_branch(branch, current_stage, error)
@@ -672,11 +672,7 @@ class ExperimentRuntime:
                         branch=branch,
                         model=model_by_member[branch.model_member_id],
                         strategy=strategy_results[branch.cell_request_id],
-                        defense=(
-                            defense_result
-                            if branch.defense_variant_key != "none"
-                            else None
-                        ),
+                        defense=(defense_result if branch.defense_variant_key != "none" else None),
                         timing=timing_results.get(branch.cell_request_id),
                     )
                 except Exception as error:
@@ -702,14 +698,11 @@ class ExperimentRuntime:
                             resolved.experiment_run_id,
                             branch.cost_profile_key,
                         ),
-                        (
-                            defense_result
-                            if branch.defense_variant_key != "none"
-                            else None
-                        ),
+                        (defense_result if branch.defense_variant_key != "none" else None),
                         **(
                             {"timing": timing_results[branch.cell_request_id]}
-                            if branch.cell_request_id in timing_results else {}
+                            if branch.cell_request_id in timing_results
+                            else {}
                         ),
                     )
                 except Exception as error:
@@ -846,9 +839,7 @@ class ExperimentTaskSnapshot:
     @property
     def promotion_allowed(self) -> bool:
         return (
-            self.status == "completed"
-            and self.result is not None
-            and self.result.promotion_allowed
+            self.status == "completed" and self.result is not None and self.result.promotion_allowed
         )
 
 
@@ -877,6 +868,11 @@ class ExperimentTaskScheduler:
         self._cancel: dict[uuid.UUID, threading.Event] = {}
         self._futures: dict[uuid.UUID, Future[None]] = {}
         self._plans: dict[uuid.UUID, ExperimentPlan] = {}
+
+    @property
+    def execution_lane(self) -> ThreadPoolExecutor:
+        """Shared serial lane for all session experiment structures."""
+        return self._executor
 
     def submit(self, plan: ExperimentPlan) -> ExperimentTaskSnapshot:
         now = datetime.now(UTC)
@@ -1119,23 +1115,20 @@ def _resolve_experiment_branch(
 
     methods = current_research_method_registry()
     policy = methods.backtest_policy
-    environment = methods.market_environment(
-        context.market_execution_environment_key
-    )
+    environment = methods.market_environment(context.market_execution_environment_key)
     reserve_role = (
         None
         if branch.defense_variant_key == "none"
-        else methods.defense_allocation(branch.defense_variant_key)
-        .reserve_balance.accrual_policy.dataset_role
+        else methods.defense_allocation(
+            branch.defense_variant_key
+        ).reserve_balance.accrual_policy.dataset_role
     )
     identity = {
         "contract_release_sha256": context.contract_release_sha256,
         "market_execution_environment_key": context.market_execution_environment_key,
         "asset_pool_revision_id": context.asset_pool_revision_id,
         "factor_dataset_ids": context.factor_dataset_ids,
-        "signal_fingerprints": tuple(
-            sorted(item.signal_fingerprint for item in plan.signal_views)
-        ),
+        "signal_fingerprints": tuple(sorted(item.signal_fingerprint for item in plan.signal_views)),
         "training_context_id": model.training_context.training_context_id,
         "model_score_dataset_id": model.score_dataset_id,
         "model_definition_and_preset": model.request,
@@ -1178,9 +1171,7 @@ def _resolve_experiment_branch(
         ),
     }
     if set(identity) != set(policy.experiment_identity_fields):
-        raise ExperimentRuntimeError(
-            "experiment_run_identity_fields_differ_from_contract"
-        )
+        raise ExperimentRuntimeError("experiment_run_identity_fields_differ_from_contract")
     if timing is not None:
         configuration = identity["strategy_definition_and_preset"]
         assert isinstance(configuration, dict)

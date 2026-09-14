@@ -40,6 +40,7 @@ from style_rotation.api.experiment_tasks import (
     experiment_task_response,
     experiment_task_summary_response,
 )
+from style_rotation.api.framework_experiments import framework_router
 from style_rotation.api.product_timing import product_timing_router
 from style_rotation.api.products import (
     product_catalog_response,
@@ -98,6 +99,7 @@ from style_rotation.config.settings import get_settings
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService
 from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
 from style_rotation.experiment.compilation import ExperimentCompilationError, ExperimentCompiler
+from style_rotation.experiment.framework_session import FrameworkSessionService
 from style_rotation.experiment.market_environment import (
     MarketExecutionEnvironmentError,
     resolve_market_execution_environment,
@@ -221,6 +223,7 @@ class _ProductionRuntime:
     run_contexts: RunContextService
     factors: FactorMaterializationService
     signals: SignalMaterializationService
+    framework_sessions: FrameworkSessionService
 
 
 def _production_runtime(
@@ -271,6 +274,14 @@ def _production_runtime(
         run_contexts=run_contexts,
         factors=factors,
         signals=signals,
+        framework_sessions=FrameworkSessionService(
+            asset_pools,
+            run_contexts,
+            factors,
+            signals,
+            data_root=data_root,
+            execution_lane=tasks.execution_lane,
+        ),
     )
 
 
@@ -284,6 +295,7 @@ def create_app(
     asset_information: AssetInformationReader | None = None,
     experiment_tasks: ExperimentTaskControl | None = None,
     experiment_compiler: ExperimentCompiler | None = None,
+    framework_sessions: FrameworkSessionService | None = None,
     product_promotions: ProductPromotionBoundary | None = None,
     product_management: ProductManagementService | None = None,
     product_recommendations: ProductRecommendationBoundary | None = None,
@@ -314,6 +326,7 @@ def create_app(
         asset_information = AssetInformationService(application_engine)
         experiment_tasks = production.tasks
         experiment_compiler = production.compiler
+        framework_sessions = production.framework_sessions
         product_root = _resolve_root(project_root, settings.data_root) / "product-evidence"
         product_promotions = ProductPromotionService(
             application_engine,
@@ -461,6 +474,14 @@ def create_app(
             503: {"model": ApiError, "description": "Service unavailable"},
         },
     )
+    app.include_router(
+        framework_router(
+            framework_sessions,
+            actor=lambda: require_actor_role(actor_context, required_role="researcher"),
+            mutation=require_research_mutation,
+        )
+    )
+    app.state.framework_sessions = framework_sessions
     app.state.asset_pools = asset_pools
     app.state.asset_information = asset_information
     app.state.experiment_tasks = experiment_tasks
@@ -1379,22 +1400,20 @@ def create_app(
         task_control().release(task_id, actor_key=actor_key)
         return Response(status_code=204)
 
-    if product_timing is not None:
+    def require_timing_read() -> None:
+        require_actor_role(actor_context, required_role="researcher")
 
-        def require_timing_read() -> None:
-            require_actor_role(actor_context, required_role="researcher")
+    def require_timing_write() -> None:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
 
-        def require_timing_write() -> None:
-            require_actor_role(actor_context, required_role="operator")
-            require_product_mutation()
-
-        app.include_router(
-            product_timing_router(
-                product_timing,
-                require_read=require_timing_read,
-                require_write=require_timing_write,
-            )
+    app.include_router(
+        product_timing_router(
+            product_timing,
+            require_read=require_timing_read,
+            require_write=require_timing_write,
         )
+    )
 
     static_dir = static_directory or DEFAULT_STATIC_DIR
     if static_dir.exists():

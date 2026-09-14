@@ -1,0 +1,361 @@
+{
+  "completed": true,
+  "cross_sectional": {
+    "task_id": "fecd005f-b9e8-498c-b2fc-db3e382b7e6d",
+    "input_fingerprint": "1ae90d5db467aaf5680eb624ca7349e5ebdc39075b6eee4e973710efb0fc9f6c",
+    "paths": [
+      {
+        "result_id": "1bf88d61-bb1a-5d1e-a50a-696e390215b8",
+        "cross_frequency": "daily",
+        "timing_frequency": null,
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.008170915350116825,
+        "maximum_drawdown": -0.1677228353092467,
+        "sessions": 243,
+        "target_fingerprint": "ecb14537af12e966726afd1293eb89a0ebcf127ca5165c6e1d0fb35655a6be16"
+      },
+      {
+        "result_id": "56f18124-aa1e-5870-83f2-1fb5d354d51c",
+        "cross_frequency": "daily",
+        "timing_frequency": null,
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.12671183750920956,
+        "maximum_drawdown": -0.23659200958045778,
+        "sessions": 243,
+        "target_fingerprint": "ecb14537af12e966726afd1293eb89a0ebcf127ca5165c6e1d0fb35655a6be16"
+      },
+      {
+        "result_id": "14830c94-4bd0-5857-8384-7c1445636224",
+        "cross_frequency": "weekly",
+        "timing_frequency": null,
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.11596805880830163,
+        "maximum_drawdown": -0.11942906317952529,
+        "sessions": 243,
+        "target_fingerprint": "b2611601ed31216a7b07f3cff27e8595febe16955252c84ebc0cfb0772072cc5"
+      },
+      {
+        "result_id": "6cdc70d1-5785-50e9-bc03-46b339a36aba",
+        "cross_frequency": "weekly",
+        "timing_frequency": null,
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": 0.04756377428686265,
+        "maximum_drawdown": -0.12652408894668732,
+        "sessions": 243,
+        "target_fingerprint": "b2611601ed31216a7b07f3cff27e8595febe16955252c84ebc0cfb0772072cc5"
+      },
+      {
+        "result_id": "dd2825a9-02ff-546a-a99d-e03ad860be05",
+        "cross_frequency": "monthly",
+        "timing_frequency": null,
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.013264677549245318,
+        "maximum_drawdown": -0.2217037823889505,
+        "sessions": 243,
+        "target_fingerprint": "867e2fc389249a455898326c09fb8f103001d1e6f7795c61ea5d8e320b09e53b"
+      },
+      {
+        "result_id": "ad84a3b2-874d-5286-8d05-d685c68b72c3",
+        "cross_frequency": "monthly",
+        "timing_frequency": null,
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.001854733681573073,
+        "maximum_drawdown": -0.22946650266589474,
+        "sessions": 243,
+        "target_fingerprint": "867e2fc389249a455898326c09fb8f103001d1e6f7795c61ea5d8e320b09e53b"
+      }
+    ]
+  },
+  "timing_initial_failure": "source_selected_subject_coverage_mismatch_repaired",
+  "validation_source": "browser_configured_and_submitted",
+  "timing": {
+    "task_id": "59f4966b-babe-4c44-be56-68c8792467f7",
+    "input_fingerprint": "911fb7f30250c8408b78ebe3962d8c0db2bc6b61d034a4c376b7cdef83e464ca",
+    "paths": [
+      {
+        "result_id": "17ae24ab-0b0e-54e1-bfe3-47212f1bd5e3",
+        "cross_frequency": null,
+        "timing_frequency": "daily",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.012239496425543894,
+        "maximum_drawdown": -0.09288762811485263,
+        "sessions": 158,
+        "target_fingerprint": "702fcfe144362226c34a23e9f791d96979b3388c13efb80c6932fd61eb8e24d0"
+      },
+      {
+        "result_id": "5dbbe530-6f62-5f32-93ed-e5400a7fd037",
+        "cross_frequency": null,
+        "timing_frequency": "daily",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": 0.00832745749633057,
+        "maximum_drawdown": -0.09321460083090716,
+        "sessions": 158,
+        "target_fingerprint": "702fcfe144362226c34a23e9f791d96979b3388c13efb80c6932fd61eb8e24d0"
+      },
+      {
+        "result_id": "a206d1b1-f49c-5f71-bdb7-6e0cdf35fae3",
+        "cross_frequency": null,
+        "timing_frequency": "weekly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": -0.014739522562360885,
+        "maximum_drawdown": -0.09572299730866052,
+        "sessions": 158,
+        "target_fingerprint": "1d972281ad21fbf51761ea8e38cad20a709f97f851806a607be0ffe47c3be7a3"
+      },
+      {
+        "result_id": "ee2a8fd5-0b91-5d09-80a8-5f82861c59b4",
+        "cross_frequency": null,
+        "timing_frequency": "weekly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.016871918497990412,
+        "maximum_drawdown": -0.09584443256552644,
+        "sessions": 158,
+        "target_fingerprint": "1d972281ad21fbf51761ea8e38cad20a709f97f851806a607be0ffe47c3be7a3"
+      },
+      {
+        "result_id": "39073f4d-5919-5be8-beae-076465b951ec",
+        "cross_frequency": null,
+        "timing_frequency": "monthly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.010223190484453415,
+        "maximum_drawdown": -0.08400248786603748,
+        "sessions": 158,
+        "target_fingerprint": "2c836681a42124f6821ade5976760c21aef3999c8749f344dc800e86f3402652"
+      },
+      {
+        "result_id": "996fdd22-acbb-538f-a34b-dc3555619439",
+        "cross_frequency": null,
+        "timing_frequency": "monthly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": 0.008264238817393021,
+        "maximum_drawdown": -0.0840024878660377,
+        "sessions": 158,
+        "target_fingerprint": "2c836681a42124f6821ade5976760c21aef3999c8749f344dc800e86f3402652"
+      }
+    ]
+  },
+  "combined": {
+    "task_id": "9b45701d-3248-42b0-85c6-10c3b8633150",
+    "input_fingerprint": "e656f438441a2b67ff68f8229bd3632aeb6ecf39c53f286f59d15c2371818cac",
+    "paths": [
+      {
+        "result_id": "334f2fcb-fae4-51f6-9749-36ebe483b3db",
+        "cross_frequency": "daily",
+        "timing_frequency": "daily",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.013644728008871398,
+        "maximum_drawdown": -0.11522933193599894,
+        "sessions": 158,
+        "target_fingerprint": "12a2fe2f2f6b7b0a1ef25c4d85e4b9a34d839c7d98cf21d0e74429fa9d4d4db4"
+      },
+      {
+        "result_id": "cd10781f-9904-58d8-a51c-433a734b9917",
+        "cross_frequency": "daily",
+        "timing_frequency": "daily",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.06892430864763666,
+        "maximum_drawdown": -0.14167577237786189,
+        "sessions": 158,
+        "target_fingerprint": "12a2fe2f2f6b7b0a1ef25c4d85e4b9a34d839c7d98cf21d0e74429fa9d4d4db4"
+      },
+      {
+        "result_id": "88f4d1f4-a0d0-59ba-b52c-bd7e04a25126",
+        "cross_frequency": "daily",
+        "timing_frequency": "weekly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.010833909416308352,
+        "maximum_drawdown": -0.09655605768416897,
+        "sessions": 158,
+        "target_fingerprint": "abd3921472b3cbdc265af98246bbc960396cda6b653dab687e5cbf48001696f2"
+      },
+      {
+        "result_id": "a741fffc-909e-5c20-9189-8050e918c179",
+        "cross_frequency": "daily",
+        "timing_frequency": "weekly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.06627424049279329,
+        "maximum_drawdown": -0.12126509291816656,
+        "sessions": 158,
+        "target_fingerprint": "abd3921472b3cbdc265af98246bbc960396cda6b653dab687e5cbf48001696f2"
+      },
+      {
+        "result_id": "9a99597f-f19d-5d6c-b530-9d4ff5c3c7f0",
+        "cross_frequency": "daily",
+        "timing_frequency": "monthly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": -0.04319953388952258,
+        "maximum_drawdown": -0.1432103791130933,
+        "sessions": 158,
+        "target_fingerprint": "0758b13aa0cd124cb98575b873c3653381676ca573e5be3cb3e3566d647c3231"
+      },
+      {
+        "result_id": "af0ceaae-3ce7-539d-80ff-1e389d81984c",
+        "cross_frequency": "daily",
+        "timing_frequency": "monthly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.124887037929995,
+        "maximum_drawdown": -0.17642594778948206,
+        "sessions": 158,
+        "target_fingerprint": "0758b13aa0cd124cb98575b873c3653381676ca573e5be3cb3e3566d647c3231"
+      },
+      {
+        "result_id": "8e3399e8-63ce-585f-9b62-d85f2c83855f",
+        "cross_frequency": "weekly",
+        "timing_frequency": "daily",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.03195157083055089,
+        "maximum_drawdown": -0.11942906317952395,
+        "sessions": 158,
+        "target_fingerprint": "c6d1c1d4e8d95e96195951ca7add7f70792aca1d0dc500e05e60d25a54d42836"
+      },
+      {
+        "result_id": "bed6159e-4938-5dfa-a5c8-2f5a53ae2f5e",
+        "cross_frequency": "weekly",
+        "timing_frequency": "daily",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.00254058864751483,
+        "maximum_drawdown": -0.12652408894668665,
+        "sessions": 158,
+        "target_fingerprint": "c6d1c1d4e8d95e96195951ca7add7f70792aca1d0dc500e05e60d25a54d42836"
+      },
+      {
+        "result_id": "5ed3f4ce-4498-589e-b98b-85b21613dcfc",
+        "cross_frequency": "weekly",
+        "timing_frequency": "weekly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.04486735308604417,
+        "maximum_drawdown": -0.11942906317952395,
+        "sessions": 158,
+        "target_fingerprint": "a44e927d3013095c6cfeda59c8d13493fdfeac47c6ad1cb7d8ab953d48622251"
+      },
+      {
+        "result_id": "2132708e-fc1c-5bba-a2de-13b04a2c2b4c",
+        "cross_frequency": "weekly",
+        "timing_frequency": "weekly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": 0.01207914280139466,
+        "maximum_drawdown": -0.12652408894668665,
+        "sessions": 158,
+        "target_fingerprint": "a44e927d3013095c6cfeda59c8d13493fdfeac47c6ad1cb7d8ab953d48622251"
+      },
+      {
+        "result_id": "d3e8a6e6-2417-58fb-92ce-cddc00c67b64",
+        "cross_frequency": "weekly",
+        "timing_frequency": "monthly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": 0.09009524926668377,
+        "maximum_drawdown": -0.11942906317952395,
+        "sessions": 158,
+        "target_fingerprint": "a3da36263781a8a44d2ec8888edf6c06dbb899785eac35ef6418ae6ab4bcf4d7"
+      },
+      {
+        "result_id": "d9b94b15-a8c1-594a-8a62-e84e48fd7ecf",
+        "cross_frequency": "weekly",
+        "timing_frequency": "monthly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": 0.052941184772598904,
+        "maximum_drawdown": -0.12652408894668665,
+        "sessions": 158,
+        "target_fingerprint": "a3da36263781a8a44d2ec8888edf6c06dbb899785eac35ef6418ae6ab4bcf4d7"
+      },
+      {
+        "result_id": "bd0b89db-e4c8-582b-920b-04dae118cbca",
+        "cross_frequency": "monthly",
+        "timing_frequency": "daily",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": -0.07389840191714181,
+        "maximum_drawdown": -0.1746898198333372,
+        "sessions": 158,
+        "target_fingerprint": "481975e49b6d13fcb60de50f23e147168c4f2f136598f5672e24100d7ef95155"
+      },
+      {
+        "result_id": "1b7bcdfb-ef57-5337-a589-ec1cacbed881",
+        "cross_frequency": "monthly",
+        "timing_frequency": "daily",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.08311023862963618,
+        "maximum_drawdown": -0.17881719024815146,
+        "sessions": 158,
+        "target_fingerprint": "481975e49b6d13fcb60de50f23e147168c4f2f136598f5672e24100d7ef95155"
+      },
+      {
+        "result_id": "8fb94ecc-32a3-54ee-9e3c-470e66f08c1a",
+        "cross_frequency": "monthly",
+        "timing_frequency": "weekly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": -0.07229837648343318,
+        "maximum_drawdown": -0.1746898198333372,
+        "sessions": 158,
+        "target_fingerprint": "e40c42d8a619095ad01a6334dd109ad937ad424dd244eb27ae168591f0a3ba9b"
+      },
+      {
+        "result_id": "bf947f2d-e18d-5c50-9ed3-082f208aad85",
+        "cross_frequency": "monthly",
+        "timing_frequency": "weekly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.08088185350687405,
+        "maximum_drawdown": -0.17881719024815146,
+        "sessions": 158,
+        "target_fingerprint": "e40c42d8a619095ad01a6334dd109ad937ad424dd244eb27ae168591f0a3ba9b"
+      },
+      {
+        "result_id": "1eac7c0a-bd48-50c9-897a-58461b2dba95",
+        "cross_frequency": "monthly",
+        "timing_frequency": "monthly",
+        "cost_profile": "standard_10bps_per_side",
+        "total_return": -0.13742409537938072,
+        "maximum_drawdown": -0.21017097841166776,
+        "sessions": 158,
+        "target_fingerprint": "0f94e7f257bb137183c459e4bc67dbb8e904329b0ba896fdbf359ca5898db704"
+      },
+      {
+        "result_id": "e326789a-b23b-5c94-81c2-59c23ff854b6",
+        "cross_frequency": "monthly",
+        "timing_frequency": "monthly",
+        "cost_profile": "stress_20bps_per_side",
+        "total_return": -0.14542645780010832,
+        "maximum_drawdown": -0.21490757355957435,
+        "sessions": 158,
+        "target_fingerprint": "0f94e7f257bb137183c459e4bc67dbb8e904329b0ba896fdbf359ca5898db704"
+      }
+    ]
+  },
+  "evidence_checks": {
+    "mode": "monthly_cross_daily_timing",
+    "target_count": 9,
+    "exposures": [
+      "0.300000000000000000",
+      "1.000000000000000000"
+    ],
+    "base_times_exposure": true,
+    "weights_plus_cash_equal_one": true,
+    "next_session_execution": true,
+    "browser_evidence_panel": true,
+    "supplementary_validation": "read_only_HTTP_after_browser_submission"
+  },
+  "browser_checks": {
+    "restart_expired_terminal": true,
+    "draft_preserved_after_restart": true,
+    "manual_dates": "2026-01-05/2026-08-27",
+    "selected_source_history_start": "2012-05-28",
+    "cross_top_k_retained": 2,
+    "timing_exposure_retained": 30,
+    "invalid_k_blocks_compile": true,
+    "cross_source": "research_cn_etf_industry6",
+    "timing_source": "research_cn_etf_style9_plus_star1:cn:xshg:510300",
+    "cross_factor": "core.total_return.w5",
+    "timing_factor": "core.normalized_atr.w20"
+  },
+  "final_service_repeat": {
+    "task_id": "d86fd100-9307-4b77-8985-a021d78d346a",
+    "paths": 18,
+    "all_path_metrics_and_target_fingerprints_equal": true,
+    "browser_completed": true,
+    "expired_test_references_removed": 4
+  },
+  "visual_checks": {
+    "narrow_viewport": true,
+    "result_tables_horizontal_scroll": true,
+    "action_buttons_do_not_wrap_vertically": true
+  }
+}

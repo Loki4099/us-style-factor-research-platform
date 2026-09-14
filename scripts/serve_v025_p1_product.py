@@ -86,6 +86,7 @@ def application():
         asset_pools=production.asset_pools,
         experiment_tasks=production.tasks,
         experiment_compiler=production.compiler,
+        framework_sessions=production.framework_sessions,
         product_management=ProductManagementService(engine, product_root=product_root),
         product_recommendations=parents,
         product_timing=timing,

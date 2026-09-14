@@ -1,3 +1,4 @@
+import { readFramework } from "../research/frameworkState";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,8 @@ import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
 function workspaceNavigation() {
   const researchItems = [
     ["nav.assets", "/research-context"],
+    ["nav.strategies", "/strategy-configuration"],
+    ["nav.signalSources", "/signal-sources"],
     ["nav.factors", "/factors"],
     ["nav.aggregation", "/aggregation"],
   ] as const;
@@ -21,7 +24,6 @@ function workspaceNavigation() {
     {
       label: "nav.execution",
       items: [
-        ["nav.strategies", "/strategy-configuration"],
         ["nav.experiments", "/experiments"],
         ["nav.products", "/products"],
       ],
@@ -57,6 +59,8 @@ export function buildNavigationSearch(
     contract,
   });
   if (destination === "/experiments") {
+    const frameworkId = new URLSearchParams(locationSearch).get("framework_task") ?? readFramework().taskIds.at(-1);
+    if (frameworkId) { params.set("framework_task", frameworkId); return `?${params.toString()}`; }
     const routeTaskId = new URLSearchParams(locationSearch).get("experiment_task");
     const taskId = routeTaskId ?? readCurrentExperimentTaskId();
     if (taskId) params.set("experiment_task", taskId);

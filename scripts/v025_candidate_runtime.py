@@ -20,9 +20,9 @@ def compose():
             "STYLE_ROTATION_SIGNAL_CACHE_DIRECTORY": str(OUTPUT / "deployment-signal-cache"),
         }
     )
-    from sqlalchemy import text
-
     from dataclasses import replace
+
+    from sqlalchemy import text
 
     from style_rotation.api.app import _production_runtime, create_app
     from style_rotation.config.runtime_release import runtime_contract_release
@@ -31,8 +31,8 @@ def compose():
     from style_rotation.factor.materialization import FactorMaterializationService
     from style_rotation.factor.series import PostgresFactorSeriesRepository
     from style_rotation.persistence.session import create_postgres_engine
-    from style_rotation.product.promotion import ProductPromotionService
     from style_rotation.product.management import ProductManagementService
+    from style_rotation.product.promotion import ProductPromotionService
     from style_rotation.product.rotation_scheduler import assemble_rotation_timing_service
     from style_rotation.product.runtime import ProductRecommendationService
     from style_rotation.product.timing_plan import TimingAnchorPlanFactory
@@ -81,11 +81,7 @@ def compose():
 
     class MarketRefresh:
         def ensure_current(self, activation_channel):
-            start = (
-                None
-                if activation_channel.startswith("production_us_")
-                else date(2012, 5, 28)
-            )
+            start = None if activation_channel.startswith("production_us_") else date(2012, 5, 28)
             return replace(refresh, history_start_session=start).ensure_current(activation_channel)
 
     market_refresh = MarketRefresh()
@@ -140,6 +136,7 @@ def compose():
         asset_pools=production.asset_pools,
         experiment_tasks=production.tasks,
         experiment_compiler=production.compiler,
+        framework_sessions=production.framework_sessions,
         product_management=management,
         product_promotions=ProductPromotionService(
             engine, product_root=OUTPUT / "product-evidence"

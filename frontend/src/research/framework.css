@@ -1,0 +1,30 @@
+.framework-workspace {max-width: 1280px; margin: auto;}
+.framework-steps,.framework-actions {display:flex; flex-wrap:wrap; gap:1rem; margin:2rem 0; align-items:center;}
+.framework-steps a {padding:.7rem; border-bottom:3px solid transparent;}
+.framework-steps a.active {border-color:#247061; font-weight:700;}
+.framework-content {border:0; padding:0; min-width:0;}
+.framework-cards,.framework-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1.5rem 0;}
+.framework-card {display:grid; gap:.75rem; padding:1.3rem; border:1px solid #a8b9ad; border-radius:8px; background:#f0f0e9;}
+.framework-card.enabled {background:#e1efe6; border-color:#247061;}
+.framework-card.editing {box-shadow:0 0 0 2px #247061;}
+.framework-workspace label {display:block; margin:.8rem 0;}
+.framework-workspace select,.framework-workspace input:not([type=checkbox]) {display:block; max-width:100%; width:100%; padding:.65rem; margin-top:.4rem; border:1px solid #a8b9ad; border-radius:4px; background:#fffef9; color:#153c34;}
+.framework-workspace input[type=checkbox] {margin-right:.6rem;}
+.framework-workspace button {padding:.6rem .9rem; margin:.35rem; cursor:pointer;}
+.framework-workspace button:disabled {opacity:.5; cursor:default;}
+.framework-source,.framework-notice {padding:1.2rem; margin:1.2rem 0; border:1px solid #a8b9ad; border-radius:6px;}
+.framework-notice {background:#f4eddc;}
+.framework-editing {font-weight:700; color:#247061;}
+.framework-subjects {max-height:350px; overflow:auto; border:1px solid #ccc; padding:1rem;}
+.framework-factor-list {display:flex; flex-wrap:wrap; gap:.2rem; max-height:380px; overflow:auto; margin:1rem 0;}
+.framework-factor {display:flex; gap:1rem; align-items:center; flex-wrap:wrap; padding:.7rem; border-bottom:1px solid #ddd;}
+.framework-factor select {width:auto;}
+.framework-error {background:#fff0ec; border-left:4px solid #9b4434; padding:1rem; white-space:pre-wrap; overflow-wrap:anywhere;}
+.framework-results {overflow-x:auto;}
+.framework-results table {width:100%; border-collapse:collapse;}
+.framework-results th,.framework-results td {padding:.8rem; text-align:left; border-bottom:1px solid #cad5cc;}
+@media(max-width:720px) {.framework-cards,.framework-grid {grid-template-columns:1fr;}}
+
+.framework-results table {min-width:760px;}
+.framework-results button {white-space:nowrap;}
+.framework-results code {display:block; max-width:32rem; overflow-wrap:anywhere; white-space:normal;}

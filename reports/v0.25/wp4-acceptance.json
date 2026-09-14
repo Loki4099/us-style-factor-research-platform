@@ -1,0 +1,39 @@
+{
+  "stage": "WP4",
+  "status": "passed",
+  "source_baseline": "c41b903",
+  "backend_unit_tests": 548,
+  "frontend_tests": 50,
+  "mypy_changed_source_files": 6,
+  "ruff": "passed",
+  "frontend_typecheck_lint_build": "passed",
+  "openapi_runtime_generated_equality": "passed",
+  "real_browser_paths": {
+    "cross_sectional": 6,
+    "timing": 6,
+    "combined": 18
+  },
+  "final_service_repeat_paths": 18,
+  "product_market_counts": {
+    "CN": 7,
+    "US": 3
+  },
+  "candidate_manifest_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "manifest_changed": false,
+  "main_worktree_changed": false,
+  "candidate_port": 18525,
+  "live_result_url": "http://127.0.0.1:18525/experiments?framework_task=d86fd100-9307-4b77-8985-a021d78d346a",
+  "removed_duplicate_api_files": [
+    "frontend/src/api/timing.openapi.generated.json",
+    "frontend/src/api/timing.schema.generated.ts",
+    "scripts/export_v025_timing_openapi.py"
+  ],
+  "temporary_test_logs_removed": true,
+  "next_stage": "WP5 product persistence, explicit migration and retirement of old input paths",
+  "limitations": [
+    "Session experiment results are process-local until product promotion is implemented in WP5.",
+    "Existing products have not been migrated to framework plans.",
+    "OHLCV sources only; hierarchical recipe and supervised scalar timing unavailable.",
+    "Formal v0.25 release and frozen product revalidation remain WP6."
+  ]
+}

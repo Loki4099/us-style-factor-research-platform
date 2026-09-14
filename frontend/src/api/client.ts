@@ -1,8 +1,7 @@
 import type { components } from "./schema.generated";
-import type { components as timingComponents } from "./timing.schema.generated";
 
-export type ProductTimingView = timingComponents["schemas"]["ProductTimingView"];
-export type ProductTimingAvailability = timingComponents["schemas"]["ProductTimingAvailability"];
+export type ProductTimingView = components["schemas"]["ProductTimingView"];
+export type ProductTimingAvailability = components["schemas"]["ProductTimingAvailability"];
 
 export type RuntimeStatus = components["schemas"]["CurrentRuntimeStatusResponse"];
 export type CurrentAssetPoolCatalog = components["schemas"]["CurrentAssetPoolCatalogResponse"];
@@ -97,7 +96,21 @@ async function pollExperimentTask(
   return { snapshot: await response.json() as CurrentExperimentTask, etag };
 }
 
+export type FrameworkDraft = components["schemas"]["FrameworkDraft"];
+export type FrameworkSelection = components["schemas"]["FrameworkExperimentSelection-Input"];
+export type FrameworkCompiled = components["schemas"]["FrameworkCompiled"];
+export type FrameworkTask = components["schemas"]["FrameworkTask"];
+export type FrameworkResult = components["schemas"]["FrameworkResultSummary"];
+export type FrameworkEvidence = components["schemas"]["FrameworkEvidence"];
+
 export const api = {
+  compileFramework: (draft: FrameworkDraft) => requestJson<FrameworkCompiled>("/api/v2/current/framework/compilations", {method: "POST", body: JSON.stringify(draft)}),
+  submitFramework: (compiledId: string, submissionKey: string) => requestJson<FrameworkTask>("/api/v2/current/framework/tasks", {method: "POST", body: JSON.stringify({compiled_id: compiledId, submission_key: submissionKey})}),
+  frameworkTask: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`),
+  releaseFramework: (id: string) => requestJson<void>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`, {method: "DELETE"}),
+  cancelFramework: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/cancel`, {method: "POST"}),
+  frameworkResult: (id: string) => requestJson<FrameworkResult>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result`),
+  frameworkEvidence: (id: string, result: string) => requestJson<FrameworkEvidence>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result/${encodeURIComponent(result)}`),
   runtimeStatus: () => requestJson<RuntimeStatus>("/api/v2/runtime-status"),
   assetPools: (profile: "research_backtest" | "production_current" = "research_backtest") =>
     requestJson<CurrentAssetPoolCatalog>(

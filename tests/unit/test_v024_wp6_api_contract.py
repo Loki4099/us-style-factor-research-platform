@@ -54,17 +54,13 @@ class _ProductManagement:
     def list(self) -> tuple[ProductSummary, ...]:
         return (
             ProductSummary(
-                product_definition_id=uuid.UUID(
-                    "11111111-1111-4111-8111-111111111111"
-                ),
+                product_definition_id=uuid.UUID("11111111-1111-4111-8111-111111111111"),
                 product_key="weekly_etf",
                 display_name="Weekly ETF",
                 description="Durable Product",
                 lifecycle_state="active",
                 deployment_generation=2,
-                active_product_version_id=uuid.UUID(
-                    "22222222-2222-4222-8222-222222222222"
-                ),
+                active_product_version_id=uuid.UUID("22222222-2222-4222-8222-222222222222"),
                 latest_version_number=1,
                 decision_schedule_key="weekly",
                 production_activation_channel="production_us_etf_exact20",
@@ -87,9 +83,7 @@ class _ProductRecommendations:
             product_run_id=uuid.UUID("33333333-3333-4333-8333-333333333333"),
             decision_session=date(2026, 9, 4),
             status="completed",
-            product_recommendation_id=uuid.UUID(
-                "44444444-4444-4444-8444-444444444444"
-            ),
+            product_recommendation_id=uuid.UUID("44444444-4444-4444-8444-444444444444"),
             reused=True,
             warning_codes=("historical_membership_retrospective",),
         )
@@ -253,12 +247,14 @@ def test_openapi_is_current_and_is_the_only_frontend_server_type_source() -> Non
     runtime_contract = create_app(_Reader()).openapi()
     generated_contract = json.loads(OPENAPI.read_text(encoding="utf-8"))
     schemas = generated_contract["components"]["schemas"]
-    method_property = schemas["CurrentResearchMethodCatalogResponse"]["properties"][
-        "methods"
-    ]
+    method_property = schemas["CurrentResearchMethodCatalogResponse"]["properties"]["methods"]
     client_source = CLIENT.read_text(encoding="utf-8")
 
     assert generated_contract == runtime_contract
+    assert "/api/v2/current/product-timing" in generated_contract["paths"]
+    assert "/api/v2/current/framework/tasks" in generated_contract["paths"]
+    assert not (OPENAPI.parent / "timing.openapi.generated.json").exists()
+    assert not (OPENAPI.parent / "timing.schema.generated.ts").exists()
     assert method_property == {"$ref": "#/components/schemas/CurrentResearchMethods"}
     assert schemas["ApiError"]["required"] == ["code", "message", "request_id"]
     assert "researcher_id" not in json.dumps(generated_contract)
@@ -312,12 +308,8 @@ def test_public_errors_are_stable_sanitized_and_correlated() -> None:
         internal = internal_client.get("/api/v2/health")
     with TestClient(create_app(_Reader())) as client:
         missing = client.get("/api/v2/current/factor-library/not-a-factor")
-    with TestClient(
-        create_app(_Reader(), actor_context=_OperatorOnlyActor())
-    ) as denied_client:
-        denied = denied_client.get(
-            f"/api/v2/current/experiment-tasks/{uuid.uuid4()}"
-        )
+    with TestClient(create_app(_Reader(), actor_context=_OperatorOnlyActor())) as denied_client:
+        denied = denied_client.get(f"/api/v2/current/experiment-tasks/{uuid.uuid4()}")
 
     internal_payload = _assert_correlated_error(
         internal,
@@ -379,9 +371,7 @@ def test_product_promotion_boundary_is_explicitly_available() -> None:
         capabilities = client.get("/api/v2/capabilities").json()
 
     product = next(item for item in capabilities["domains"] if item["key"] == "product")
-    app_source = (ROOT / "src" / "style_rotation" / "api" / "app.py").read_text(
-        encoding="utf-8"
-    )
+    app_source = (ROOT / "src" / "style_rotation" / "api" / "app.py").read_text(encoding="utf-8")
     assert runtime["product_operations_allowed"] is True
     assert product["availability"] == "available"
     assert product["delivery_milestone"] == "P4"
@@ -409,6 +399,4 @@ def test_product_catalog_and_manual_recommendation_use_current_typed_api() -> No
     assert run.status_code == 200
     assert run.json()["status"] == "completed"
     assert run.json()["reused"] is True
-    assert run.json()["product_recommendation_id"] == (
-        "44444444-4444-4444-8444-444444444444"
-    )
+    assert run.json()["product_recommendation_id"] == ("44444444-4444-4444-8444-444444444444")

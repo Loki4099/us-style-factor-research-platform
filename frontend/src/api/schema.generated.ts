@@ -379,6 +379,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/framework/compilations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compile Plan */
+        post: operations["compile_plan_api_v2_current_framework_compilations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/framework/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit */
+        post: operations["submit_api_v2_current_framework_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/framework/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v2_current_framework_tasks__task_id__get"];
+        put?: never;
+        post?: never;
+        /** Release */
+        delete: operations["release_api_v2_current_framework_tasks__task_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/framework/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancel_api_v2_current_framework_tasks__task_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/framework/tasks/{task_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Result */
+        get: operations["result_api_v2_current_framework_tasks__task_id__result_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evidence */
+        get: operations["evidence_api_v2_current_framework_tasks__task_id__result__result_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/operators": {
         parameters: {
             query?: never;
@@ -405,6 +508,23 @@ export interface paths {
         };
         /** Current Operator Detail */
         get: operations["current_operator_detail_api_v2_current_operators__operator_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/product-timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Availability */
+        get: operations["availability_api_v2_current_product_timing_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -494,6 +614,40 @@ export interface paths {
         put?: never;
         /** Suspend Current Product */
         post: operations["suspend_current_product_api_v2_current_products__product_key__suspend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{product_key}/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current */
+        get: operations["current_api_v2_current_products__product_key__timing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/products/{product_key}/timing/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_api_v2_current_products__product_key__timing_run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -839,6 +993,24 @@ export interface components {
              * @enum {string}
              */
             transform: "cross_event";
+        };
+        /** CrossSectionalBranch */
+        CrossSectionalBranch: {
+            /**
+             * Allocation
+             * @constant
+             */
+            allocation: "equal_weight_selected";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "cross_sectional";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            signals: components["schemas"]["SignalChain"];
+            /** Top K */
+            top_k: number;
         };
         /** CrossSectionalRankStep */
         CrossSectionalRankStep: {
@@ -2432,6 +2604,34 @@ export interface components {
             /** Upstream */
             upstream: string[];
         };
+        /** ExecutionSelection */
+        ExecutionSelection: {
+            /**
+             * Cash
+             * @constant
+             */
+            cash: "zero_return_no_leverage";
+            /**
+             * Composition
+             * @constant
+             */
+            composition: "latest_base_target_times_exposure";
+            /**
+             * Execution
+             * @constant
+             */
+            execution: "next_legal_investment_session_open";
+            /**
+             * Independent Timing Base
+             * @constant
+             */
+            independent_timing_base: "equal_weight_eligible_investments_at_decision";
+            /**
+             * Simultaneous Update
+             * @constant
+             */
+            simultaneous_update: "apply_both_then_net_once";
+        };
         /** @enum {string} */
         ExpressionAxis: "security_panel" | "reference_series" | "cross_section_context" | "scalar";
         /**
@@ -2728,6 +2928,17 @@ export interface components {
             /** Subdimension Zh */
             subdimension_zh: string;
         };
+        /** FactorSelection */
+        FactorSelection: {
+            /** Definition Id */
+            definition_id: string;
+            /** Signal Key */
+            signal_key: string;
+            /** Source Key */
+            source_key: string;
+            /** Transforms */
+            transforms: (components["schemas"]["CrossSectionalRankStep"] | components["schemas"]["CrossSectionalZScoreStep"] | components["schemas"]["SignedViewStep"] | components["schemas"]["ThresholdStateStep"] | components["schemas"]["CrossEventStep"])[];
+        };
         /** FactorSelectionResolution */
         FactorSelectionResolution: {
             /**
@@ -2888,6 +3099,179 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** FrameworkCompiled */
+        FrameworkCompiled: {
+            /** Branch Count */
+            branch_count: number;
+            /**
+             * Compiled Id
+             * Format: uuid
+             */
+            compiled_id: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * History Start
+             * Format: date
+             */
+            history_start: string;
+            selection: components["schemas"]["FrameworkExperimentSelection-Output"];
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /** FrameworkDraft */
+        FrameworkDraft: {
+            /** End */
+            end?: string | null;
+            /**
+             * Maximum Signal Age Days
+             * @default 10
+             */
+            maximum_signal_age_days: number;
+            selection: components["schemas"]["FrameworkExperimentSelection-Input"];
+            /** Start */
+            start?: string | null;
+        };
+        /** FrameworkEvidence */
+        FrameworkEvidence: {
+            /** Daily Path */
+            daily_path: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Timing Trace */
+            timing_trace: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** FrameworkExperimentSelection */
+        "FrameworkExperimentSelection-Input": {
+            /** Branches */
+            branches: (components["schemas"]["CrossSectionalBranch"] | components["schemas"]["TimingBranch-Input"])[];
+            execution: components["schemas"]["ExecutionSelection"];
+            investment: components["schemas"]["InvestmentSelection"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "v0.25.framework_experiment.v1";
+        };
+        /** FrameworkExperimentSelection */
+        "FrameworkExperimentSelection-Output": {
+            /** Branches */
+            branches: (components["schemas"]["CrossSectionalBranch"] | components["schemas"]["TimingBranch-Output"])[];
+            execution: components["schemas"]["ExecutionSelection"];
+            investment: components["schemas"]["InvestmentSelection"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "v0.25.framework_experiment.v1";
+        };
+        /** FrameworkPathSummary */
+        FrameworkPathSummary: {
+            /** Cost Profile */
+            cost_profile: string;
+            /** Cross Frequency */
+            cross_frequency: ("daily" | "weekly" | "monthly") | null;
+            /** Maximum Drawdown */
+            maximum_drawdown: number;
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /** Sessions */
+            sessions: number;
+            /** Target Fingerprint */
+            target_fingerprint: string;
+            /** Timing Frequency */
+            timing_frequency: ("daily" | "weekly" | "monthly") | null;
+            /** Total Return */
+            total_return: number;
+        };
+        /** FrameworkResultSummary */
+        FrameworkResultSummary: {
+            /** Input Fingerprint */
+            input_fingerprint: string;
+            /** Paths */
+            paths: components["schemas"]["FrameworkPathSummary"][];
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+        };
+        /** FrameworkSubmit */
+        FrameworkSubmit: {
+            /**
+             * Compiled Id
+             * Format: uuid
+             */
+            compiled_id: string;
+            /**
+             * Submission Key
+             * Format: uuid
+             */
+            submission_key: string;
+        };
+        /** FrameworkTask */
+        FrameworkTask: {
+            /**
+             * Cancellation Requested
+             * @default false
+             */
+            cancellation_requested: boolean;
+            /**
+             * Compiled Id
+             * Format: uuid
+             */
+            compiled_id: string;
+            /** Completed Units */
+            completed_units: number;
+            /** Error */
+            error?: string | null;
+            /** Stage */
+            stage: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Total Units */
+            total_units: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** HealthResponse */
         HealthResponse: {
             context: components["schemas"]["ApiContext"];
@@ -2903,6 +3287,40 @@ export interface components {
             required_calendar_history?: string | null;
             /** Required History Sessions */
             required_history_sessions: number;
+        };
+        /** IdentityOutput */
+        IdentityOutput: {
+            /**
+             * Axis
+             * @constant
+             */
+            axis: "investment_security";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "same_security_identity";
+        };
+        /** InvestmentSelection */
+        InvestmentSelection: {
+            /** Activation Channel */
+            activation_channel: string;
+            selection: components["schemas"]["SubjectSelection"];
+        };
+        /** MappedOutput */
+        MappedOutput: {
+            /**
+             * Axis
+             * @constant
+             */
+            axis: "investment_security";
+            /** Mappings */
+            mappings: components["schemas"]["SecurityMapping"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "explicit_security_mapping";
         };
         /** ModelInteractionSpec */
         ModelInteractionSpec: {
@@ -2920,6 +3338,19 @@ export interface components {
             operator: "multiply";
             /** Output Key */
             output_key: string;
+        };
+        /** ModelSelection */
+        ModelSelection: {
+            /** Family Key */
+            family_key: string;
+            /** Ordered Signal Keys */
+            ordered_signal_keys: string[];
+            /** Parameter Preset Key */
+            parameter_preset_key: string | null;
+            /** Target Key */
+            target_key: string | null;
+            /** Training Preset Key */
+            training_preset_key: string | null;
         };
         /** ModelTrainingFeatureValuesRef */
         ModelTrainingFeatureValuesRef: {
@@ -3023,6 +3454,67 @@ export interface components {
             schema_fingerprint: string;
             values_ref: components["schemas"]["ModelTrainingFeatureValuesRef"];
         };
+        /** ProductTimingAvailability */
+        ProductTimingAvailability: {
+            /** Can Run */
+            can_run: boolean;
+            /** Product Key */
+            product_key: string;
+            /**
+             * Product Version Id
+             * Format: uuid
+             */
+            product_version_id: string;
+        };
+        /** ProductTimingView */
+        ProductTimingView: {
+            /** Cash Weight */
+            cash_weight: string | null;
+            /** Decision Session */
+            decision_session: string | null;
+            /** Effective Session */
+            effective_session: string | null;
+            /** Emit Target */
+            emit_target: boolean;
+            /** Known At */
+            known_at: string | null;
+            /** Parent Decision Session */
+            parent_decision_session: string | null;
+            /** Percentile */
+            percentile: number | null;
+            /** Product Key */
+            product_key: string;
+            /** Product Version Id */
+            product_version_id: string | null;
+            /**
+             * Published Sessions
+             * @default []
+             */
+            published_sessions: string[];
+            /** Raw Value */
+            raw_value: number | null;
+            /** Ready */
+            ready: boolean;
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+            /** Risk Scalar */
+            risk_scalar: string | null;
+            /**
+             * Schema Version
+             * @default product_timing_view.v1
+             * @constant
+             */
+            schema_version: "product_timing_view.v1";
+            /** State */
+            state: ("neutral" | "defensive") | null;
+            /** Target Identity */
+            target_identity: string | null;
+            /** Weights */
+            weights: components["schemas"]["TimingTargetWeight"][];
+        };
         /** QualitySummary */
         QualitySummary: {
             /** Codes */
@@ -3032,6 +3524,26 @@ export interface components {
              * @enum {string}
              */
             state: "ok" | "partial" | "warning" | "error";
+        };
+        /** ScalarOutput */
+        ScalarOutput: {
+            /**
+             * Axis
+             * @constant
+             */
+            axis: "portfolio_scalar";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            method: "equal_weight_subject_mean" | "single_subject";
+        };
+        /** SecurityMapping */
+        SecurityMapping: {
+            /** Investment Security Key */
+            investment_security_key: string;
+            /** Source Subject Key */
+            source_subject_key: string;
         };
         /** SessionContextResponse */
         SessionContextResponse: {
@@ -3043,6 +3555,31 @@ export interface components {
             quality: components["schemas"]["QualitySummary"];
             /** Roles */
             roles: ("researcher" | "operator")[];
+        };
+        /** SignalChain */
+        SignalChain: {
+            /** Factors */
+            factors: components["schemas"]["FactorSelection"][];
+            model: components["schemas"]["ModelSelection"];
+            /** Output */
+            output: components["schemas"]["IdentityOutput"] | components["schemas"]["MappedOutput"] | components["schemas"]["ScalarOutput"];
+            /** Sources */
+            sources: components["schemas"]["SignalSourceSelection"][];
+        };
+        /** SignalSourceSelection */
+        SignalSourceSelection: {
+            /** Activation Channel */
+            activation_channel: string;
+            /** Dataset Role */
+            dataset_role: string;
+            selection: components["schemas"]["SubjectSelection"];
+            /** Source Key */
+            source_key: string;
+            /**
+             * Source Kind
+             * @constant
+             */
+            source_kind: "ohlcv";
         };
         /** SignalViewCompileRequest */
         SignalViewCompileRequest: {
@@ -3076,6 +3613,16 @@ export interface components {
              */
             transform: "signed_view";
         };
+        /** SubjectSelection */
+        SubjectSelection: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "all_pool" | "subset";
+            /** Subject Keys */
+            subject_keys: string[];
+        };
         /** ThresholdStateStep */
         ThresholdStateStep: {
             /**
@@ -3100,6 +3647,143 @@ export interface components {
              * @default 1
              */
             true_score: number;
+        };
+        /** TimingBranch */
+        "TimingBranch-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "timing";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            /**
+             * Neutral Target Exposure Percent
+             * @constant
+             */
+            neutral_target_exposure_percent: 100;
+            rule: components["schemas"]["TimingRule-Input"];
+            signals: components["schemas"]["SignalChain"];
+            /** Triggered Target Exposure Percent */
+            triggered_target_exposure_percent: number | string;
+        };
+        /** TimingBranch */
+        "TimingBranch-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "timing";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            /**
+             * Neutral Target Exposure Percent
+             * @constant
+             */
+            neutral_target_exposure_percent: 100;
+            rule: components["schemas"]["TimingRule-Output"];
+            signals: components["schemas"]["SignalChain"];
+            /** Triggered Target Exposure Percent */
+            triggered_target_exposure_percent: string;
+        };
+        /** TimingRule */
+        "TimingRule-Input": {
+            /** Entry Percentile */
+            entry_percentile: number | string;
+            /** Exit Percentile */
+            exit_percentile: number | string;
+            /**
+             * First Ready Policy
+             * @enum {string}
+             */
+            first_ready_policy: "neutral" | "apply_thresholds";
+            /**
+             * Method
+             * @constant
+             */
+            method: "expanding_percentile_hysteresis";
+            /** Minimum Reference Observations */
+            minimum_reference_observations: number;
+            /**
+             * Percentile Tie Policy
+             * @constant
+             */
+            percentile_tie_policy: "historical_less_than_or_equal";
+            /**
+             * Post Ready Missing State
+             * @constant
+             */
+            post_ready_missing_state: "carry_last_valid";
+            /**
+             * Pre Ready State
+             * @constant
+             */
+            pre_ready_state: "neutral";
+            /**
+             * Reference Frequency
+             * @constant
+             */
+            reference_frequency: "daily";
+            /**
+             * Reference Policy
+             * @constant
+             */
+            reference_policy: "finite_observations_strictly_before_current";
+            /** Risk Map */
+            risk_map: number;
+        };
+        /** TimingRule */
+        "TimingRule-Output": {
+            /** Entry Percentile */
+            entry_percentile: string;
+            /** Exit Percentile */
+            exit_percentile: string;
+            /**
+             * First Ready Policy
+             * @enum {string}
+             */
+            first_ready_policy: "neutral" | "apply_thresholds";
+            /**
+             * Method
+             * @constant
+             */
+            method: "expanding_percentile_hysteresis";
+            /** Minimum Reference Observations */
+            minimum_reference_observations: number;
+            /**
+             * Percentile Tie Policy
+             * @constant
+             */
+            percentile_tie_policy: "historical_less_than_or_equal";
+            /**
+             * Post Ready Missing State
+             * @constant
+             */
+            post_ready_missing_state: "carry_last_valid";
+            /**
+             * Pre Ready State
+             * @constant
+             */
+            pre_ready_state: "neutral";
+            /**
+             * Reference Frequency
+             * @constant
+             */
+            reference_frequency: "daily";
+            /**
+             * Reference Policy
+             * @constant
+             */
+            reference_policy: "finite_observations_strictly_before_current";
+            /** Risk Map */
+            risk_map: number;
+        };
+        /** TimingTargetWeight */
+        TimingTargetWeight: {
+            /** Security Sid */
+            security_sid: string;
+            /** Target Weight */
+            target_weight: string;
         };
         /** @enum {string} */
         TradableAssetType: "stock" | "adr" | "etf" | "etp";
@@ -5309,6 +5993,667 @@ export interface operations {
             };
         };
     };
+    compile_plan_api_v2_current_framework_compilations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrameworkDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkCompiled"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submit_api_v2_current_framework_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrameworkSubmit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    status_api_v2_current_framework_tasks__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    release_api_v2_current_framework_tasks__task_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    cancel_api_v2_current_framework_tasks__task_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    result_api_v2_current_framework_tasks__task_id__result_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkResultSummary"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    evidence_api_v2_current_framework_tasks__task_id__result__result_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkEvidence"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     current_operators_api_v2_current_operators_get: {
         parameters: {
             query?: never;
@@ -5419,6 +6764,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OperatorSpec"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    availability_api_v2_current_product_timing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTimingAvailability"][];
                 };
             };
             /** @description Invalid request */
@@ -6092,6 +7529,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentProductLifecycleResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    current_api_v2_current_products__product_key__timing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTimingView"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    run_api_v2_current_products__product_key__timing_run_post: {
+        parameters: {
+            query?: {
+                expected_product_version_id?: string | null;
+            };
+            header?: never;
+            path: {
+                product_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductTimingView"];
                 };
             };
             /** @description Invalid request */

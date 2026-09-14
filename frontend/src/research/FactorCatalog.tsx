@@ -17,26 +17,21 @@ import {
   type FactorDefinitionSummary,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/QueryState";
-import { useResearchWorkspace } from "./ResearchWorkspaceContext";
-import type { ResearchWorkspaceCatalog } from "./workspaceState";
+import type { ResearchAssetType } from "./workspaceState";
 
 const PAGE_SIZE = 40;
 type FactorScope = "asset" | "context";
 type FactorNamespace = "core" | "qlib_alpha158_no_vwap_v0_9_7" | "xs";
 
 export function FactorCatalog({
-  chinese,
-  catalog,
-  selectedFactors,
+  chinese, selectedFactors, selectedFactorIds, assetType, onToggleFactor,
 }: {
   chinese: boolean;
-  catalog: ResearchWorkspaceCatalog;
   selectedFactors: FactorDefinitionSummary[];
+  selectedFactorIds: string[];
+  assetType: ResearchAssetType | undefined;
+  onToggleFactor: (factor: FactorDefinitionSummary) => void;
 }) {
-  const workspace = useResearchWorkspace();
-  const assetType = catalog.activationChannels.find(
-    (item) => item.activationChannel === workspace.state.activationChannel,
-  )?.assetType;
   const [scope, setScope] = useState<FactorScope>("asset");
   const [namespace, setNamespace] = useState<FactorNamespace | "">("");
   const [search, setSearch] = useState("");
@@ -97,27 +92,13 @@ export function FactorCatalog({
     retry: false,
   });
   const totalCount = pages.data?.pages[0]?.total_count ?? 0;
-  const selectedIds = new Set(workspace.state.selectedFactorIds);
-  const model = catalog.methods.models.find(
-    (item) => item.family_key === workspace.state.modelFamilyKey,
-  );
-  const maximumInputs = model?.maximum_inputs ?? 256;
+  const selectedIds = new Set(selectedFactorIds);
+  const maximumInputs = 256;
   const changeScope = (next: FactorScope) => {
     setScope(next);
     setNamespace("");
   };
-  const toggle = (factor: FactorDefinitionSummary) => {
-    workspace.transition({
-      type: "toggle_factor",
-      definitionId: factor.definition_id,
-    }, {
-      ...catalog,
-      availableFactorIds: [...new Set([
-        ...catalog.availableFactorIds,
-        factor.definition_id,
-      ])],
-    });
-  };
+  const toggle = onToggleFactor;
 
   return <section className="catalog-section factor-workbench">
     <div className="section-heading factor-workbench-heading"><div>
@@ -127,8 +108,8 @@ export function FactorCatalog({
         : "The server searches and pages the catalog. Paging never changes selected Factors outside the current page."}</p>
     </div><div className="factor-workbench-status">
       <span>{chinese ? "已选模型输入" : "Selected model inputs"}</span>
-      <strong>{workspace.state.selectedFactorIds.length}</strong>
-      <code>{model ? `${model.minimum_inputs}–${model.maximum_inputs}` : "—"}</code>
+      <strong>{selectedFactorIds.length}</strong>
+      <code>{`1–${maximumInputs}`}</code>
     </div></div>
 
     <div className="factor-workbench-layout">
@@ -191,7 +172,7 @@ export function FactorCatalog({
             const atLimit = !selected && selectedIds.size >= maximumInputs;
             return <div className={`factor-table-row${selected ? " selected" : ""}`}
               key={factor.definition_id}>
-              <input type="checkbox" checked={selected} disabled={atLimit}
+              <input type="checkbox" checked={selected} disabled={atLimit || factor.entity_axis !== "security_panel"}
                 aria-label={`${selected ? "Remove" : "Select"} ${factor.definition_id}`}
                 onChange={() => toggle(factor)} />
               <span><strong>{factor.display_name}</strong><code>{factor.definition_id}</code></span>

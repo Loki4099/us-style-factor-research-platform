@@ -246,9 +246,10 @@ def test_timing_api_respects_existing_mutation_controls(tmp_path, mode, operator
     assert refresh.calls == 0 and store.read(config.product_version_id) is None
 
 
-def test_candidate_routes_are_absent_from_default_application():
+def test_unconfigured_timing_runtime_has_stable_routes_and_explicit_unavailability():
     with _client() as client:
-        assert client.get("/api/v2/current/products/rotation/timing").status_code == 404
+        assert client.get("/api/v2/current/products/rotation/timing").status_code == 503
+        assert client.get("/api/v2/current/product-timing").status_code == 503
 
 
 def test_canonical_source_uses_separate_anchor_plan_and_passed_head(tmp_path, monkeypatch):

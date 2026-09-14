@@ -76,13 +76,18 @@ def timing_view(product_key: str, record: ProductTimingDailyRecord | None) -> Pr
 
 
 def product_timing_router(
-    service: ProductTimingService,
+    service: ProductTimingService | None,
     *,
     require_read: Callable[[], None],
     require_write: Callable[[], None],
 ) -> APIRouter:
-    """Only composed when the caller explicitly supplies the candidate service."""
+    """Stable API shape; optional runtime availability is checked at request time."""
     router = APIRouter(tags=["product-timing"])
+
+    def runtime() -> ProductTimingService:
+        if service is None:
+            raise HTTPException(status_code=503, detail="product_timing_runtime_unavailable")
+        return service
 
     @router.get("/api/v2/current/product-timing", response_model=list[ProductTimingAvailability])
     def availability() -> list[ProductTimingAvailability]:
@@ -100,15 +105,15 @@ def product_timing_router(
             can_run = False
         return [
             ProductTimingAvailability(
-                product_key=key, product_version_id=service.product_version(key), can_run=can_run
+                product_key=key, product_version_id=runtime().product_version(key), can_run=can_run
             )
-            for key in service.product_keys()
+            for key in runtime().product_keys()
         ]
 
     @router.get("/api/v2/current/products/{product_key}/timing", response_model=ProductTimingView)
     def current(product_key: str) -> ProductTimingView:
         require_read()
-        return timing_view(product_key, service.current(product_key))
+        return timing_view(product_key, runtime().current(product_key))
 
     @router.post(
         "/api/v2/current/products/{product_key}/timing/run", response_model=ProductTimingView
@@ -117,10 +122,10 @@ def product_timing_router(
         require_write()
         if (
             expected_product_version_id is not None
-            and expected_product_version_id != service.product_version(product_key)
+            and expected_product_version_id != runtime().product_version(product_key)
         ):
             raise TimingProductError("timing_selected_product_version_changed")
-        result = service.run_due(product_key)
+        result = runtime().run_due(product_key)
         return timing_view(product_key, result.current).model_copy(
             update={
                 "published_sessions": result.published_sessions,

@@ -217,6 +217,7 @@ def build_framework_targets(
                     "risk_percentile": None if event is None else event.risk_percentile,
                     "state": state,
                     "base_decision_session": parent_day,
+                    "base_asset_weights": {sid: str(weight) for sid, weight in base.items()},
                 }
             )
         fingerprint = sha256_hexdigest(

@@ -1,782 +1,108 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-
-import {
-  api,
-  type CurrentAssetInformation,
-  type CurrentAssetPoolCatalog,
-  type CurrentAssetPoolSelectableCatalog,
-  type CurrentExperimentDraft,
-  type FactorDefinitionSummary,
-  type ResearchMethods,
-} from "../api/client";
-import { ErrorState, LoadingState } from "../components/QueryState";
-import {
-  buildCurrentExperimentDraft,
-  type ExperimentFactorChoice,
-} from "../experiment/draft";
-import {
-  currentExperimentSubmissionKey,
-  readCurrentExperimentDraft,
-  storeCurrentExperimentDraft,
-  storeCurrentExperimentTask,
-} from "../experiment/session";
-import { useResearchWorkspace } from "../research/ResearchWorkspaceContext";
 import { FactorCatalog } from "../research/FactorCatalog";
-import {
-  RESEARCH_WORKSPACE_ROUTES,
-  type ResearchWorkspaceView,
-} from "../research/routes";
-import {
-  assetTypeFromInstrumentFamilies,
-  validateResearchWorkspace,
-  type ResearchWorkspaceBlocker,
-  type ResearchWorkspaceCatalog,
-  type ResearchWorkspaceChange,
-} from "../research/workspaceState";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { NavLink, useNavigate } from "react-router-dom";
+import { api, ApiClientError, type CurrentAssetPoolCatalog, type FrameworkCompiled } from "../api/client";
+import type { components } from "../api/schema.generated";
+import { RESEARCH_WORKSPACE_ROUTES, type ResearchWorkspaceView } from "../research/routes";
+import { branchCount, frameworkBlockers, frameworkSelection, readFramework, updateBranch, writeFramework, hasPreviousResearch, recoveryContent, type BranchDraft, type Chain, type FrameworkKey } from "../research/frameworkState";
+import "../research/framework.css";
 
-export function ResearchWorkspacePage({ view }: { view: ResearchWorkspaceView }) {
-  const { i18n } = useTranslation();
-  const chinese = i18n.resolvedLanguage === "zh-CN";
+type SubjectSelection = components["schemas"]["SubjectSelection"];
+type Source = components["schemas"]["SignalSourceSelection"];
+const label = (key: FrameworkKey, zh: boolean) => key === "timing" ? (zh ? "择时策略" : "Timing") : (zh ? "横截面策略" : "Cross-sectional");
+function failure(error: unknown) {
+  if (error instanceof ApiClientError) return [error.code, error.message, JSON.stringify(error.details)].filter(Boolean).join(" · ");
+  return String(error);
+}
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], {type: "application/json"}));
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+}
+
+export function ResearchWorkspacePage({view}: {view: ResearchWorkspaceView}) {
+  const zh = useTranslation().i18n.resolvedLanguage === "zh-CN";
   const navigate = useNavigate();
-  const location = useLocation();
-  const workspace = useResearchWorkspace();
-  const reconcileWorkspace = workspace.reconcile;
-  const needsCatalog = view !== "context" || workspace.pendingReconciliation;
-  const pools = useQuery({
-    queryKey: ["current", "asset-pools", "research_backtest"],
-    queryFn: () => api.assetPools("research_backtest"),
-    retry: false,
-  });
-  const selectedPool = pools.data?.items.find(
-    (item) => item.activation_channel === workspace.state.activationChannel,
-  );
-  const assetType = selectedPool
-    ? assetTypeFromInstrumentFamilies(selectedPool.instrument_families)
-    : null;
-  const selectableAssets = useQuery({
-    queryKey: [
-      "current",
-      "asset-pool-assets",
-      workspace.state.activationChannel,
-      "research_backtest",
-    ],
-    queryFn: () => api.assetPoolAssets(
-      workspace.state.activationChannel,
-      "research_backtest",
-    ),
-    enabled: workspace.state.activationChannel.length > 0,
-    retry: false,
-  });
-  const methods = useQuery({
-    queryKey: ["current", "research-methods", workspace.state.activationChannel],
-    queryFn: () => api.researchMethods(workspace.state.activationChannel),
-    enabled: needsCatalog && workspace.state.activationChannel.length > 0,
-    retry: false,
-  });
-  const selectedFactorResolution = useQuery({
-    queryKey: [
-      "current",
-      "factor-selections",
-      assetType,
-      workspace.state.selectedFactorIds,
-    ],
-    queryFn: () => {
-      if (!assetType) throw new Error("asset_pool_runtime_identity_is_unavailable");
-      return api.resolveFactorSelection(
-        assetType,
-        workspace.state.selectedFactorIds,
-      );
-    },
-    enabled: needsCatalog && assetType !== null && workspace.state.selectedFactorIds.length > 0,
-    placeholderData: (previous) => previous,
-    retry: false,
-  });
-  const selectedFactors: FactorDefinitionSummary[] =
-    selectedFactorResolution.data?.items ?? [];
-  const catalog = useMemo<ResearchWorkspaceCatalog | null>(() => {
-    const selectionReady = !workspace.state.selectedFactorIds.length || (
-      selectedFactorResolution.data
-      && !(workspace.pendingReconciliation && selectedFactorResolution.isPlaceholderData)
-    );
-    if (
-      !needsCatalog
-      || !pools.data
-      || !selectableAssets.data
-      || !methods.data
-      || !selectedPool
-      || !assetType
-      || methods.data.scope.activation_channel !== workspace.state.activationChannel
-      || methods.data.scope.asset_pool_revision_id !== selectedPool.asset_pool_revision_id
-      || methods.data.scope.instrument_family !== assetType
-      || !selectionReady
-    ) return null;
-    const resolvedIds = selectedFactorResolution.data?.items.map(
-      (item) => item.definition_id,
-    ) ?? [];
-    const availableFactorIds = selectedFactorResolution.isPlaceholderData
-      ? [...new Set([...resolvedIds, ...workspace.state.selectedFactorIds])]
-      : resolvedIds;
-    return {
-      methods: methods.data.methods,
-      activationChannels: pools.data.items.flatMap((item) => {
-        const itemAssetType = assetTypeFromInstrumentFamilies(item.instrument_families);
-        return itemAssetType === null ? [] : [{
-          activationChannel: item.activation_channel,
-          assetType: itemAssetType,
-        }];
-      }),
-      availableFactorIds,
-      availableSecuritySids: selectableAssets.data.items.map((item) => item.security_sid),
-    };
-  }, [
-    methods.data,
-    needsCatalog,
-    pools.data,
-    selectedFactorResolution.data,
-    selectedFactorResolution.isPlaceholderData,
-    selectableAssets.data,
-    selectedPool,
-    assetType,
-    workspace.pendingReconciliation,
-    workspace.state.activationChannel,
-    workspace.state.selectedFactorIds,
-  ]);
-  useEffect(() => {
-    if (catalog) reconcileWorkspace(catalog);
-  }, [catalog, reconcileWorkspace]);
-
-  const loading = pools.isLoading || selectableAssets.isLoading || (needsCatalog && (
-    methods.isLoading
-    || (workspace.state.selectedFactorIds.length > 0 && selectedFactorResolution.isLoading)
-    || (workspace.pendingReconciliation && selectedFactorResolution.isPlaceholderData)
-  ));
-  const loadError = pools.error ?? selectableAssets.error ?? (needsCatalog
-    ? methods.error ?? selectedFactorResolution.error
-    : null);
-  const titles: Record<ResearchWorkspaceView, [string, string]> = {
-    context: ["资产池", "Asset Pool"],
-    factors: ["因子与信号", "Factors and signals"],
-    model: ["模型", "Model"],
-    strategy: ["策略与调仓", "Strategy and schedules"],
-    launch: ["实验确认", "Experiment review"],
+  const [state, setState] = useState(readFramework);
+  const [legacy, setLegacy] = useState(hasPreviousResearch);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [prepared, setPrepared] = useState<{compiled: FrameworkCompiled; signature: string; key: string} | null>(null);
+  const pools = useQuery({queryKey: ["current", "asset-pools", "research_backtest"], queryFn: () => api.assetPools("research_backtest"), retry: false});
+  useEffect(() => { if (!legacy) writeFramework(state); }, [state, legacy]);
+  const branch = state.branches[state.editing];
+  const patch = (value: Partial<BranchDraft>) => setState(s => updateBranch(s, s.editing, value));
+  const request = {selection: frameworkSelection(state), start: state.start || null, end: state.end || null, maximum_signal_age_days: state.maximumAge};
+  const signature = JSON.stringify(request);
+  const validPrepared = prepared?.signature === signature ? prepared : null;
+  const blockers = frameworkBlockers(state);
+  const prepare = async () => {
+    setBusy(true); setError("");
+    try { setPrepared({compiled: await api.compileFramework(request), signature, key: crypto.randomUUID()}); }
+    catch (e) { setError(failure(e)); }
+    finally { setBusy(false); }
   };
-
-  return <div className="page graph-workspace-page">
-    <header className="page-heading"><div>
-      <p className="eyebrow">MIGRATORYBIRD / SESSION RESEARCH</p>
-      <h1>{titles[view][chinese ? 0 : 1]}</h1>
-      <p>{chinese
-        ? "每次上游变更都会重新校验下游选择；只有完整合法的会话状态才能进入实验编译。"
-        : "Every upstream change revalidates downstream choices. Only a complete legal session state can reach experiment compilation."}</p>
-    </div><button type="button" className="secondary-button" onClick={workspace.reset}>
-      {chinese ? "重置会话配置" : "Reset session draft"}
-    </button></header>
-
-    <nav className="graph-stage-tabs" aria-label={chinese ? "研究配置步骤" : "Research steps"}>
-      {RESEARCH_WORKSPACE_ROUTES.map((route) => <NavLink
-        className={({ isActive }) => isActive ? "active" : ""}
-        key={route.path}
-        to={{ pathname: route.path, search: location.search }}
-      >{route.label}</NavLink>)}
-    </nav>
-
-    <WorkspaceNotices
-      chinese={chinese}
-      notices={workspace.notices}
-      pending={workspace.pendingReconciliation}
-      dismiss={workspace.dismissNotices}
-    />
-    {loading ? <LoadingState /> : null}
-    {loadError ? <ErrorState error={loadError} /> : null}
-    {view === "context" && pools.data ? <AssetPoolStep
-      chinese={chinese}
-      pools={pools.data}
-      assets={selectableAssets.data ?? null}
-    /> : null}
-    {catalog && methods.data ? <>
-      {view === "factors" ? <FactorCatalog
-        chinese={chinese}
-        catalog={catalog}
-        selectedFactors={selectedFactors}
-      /> : null}
-      {view === "model" ? <ModelStep chinese={chinese} methods={methods.data.methods} catalog={catalog} /> : null}
-      {view === "strategy" ? <StrategyStep chinese={chinese} methods={methods.data.methods} catalog={catalog} /> : null}
-      {view === "launch" ? <LaunchStep
-        chinese={chinese}
-        methods={methods.data.methods}
-        factors={selectedFactors}
-        catalog={catalog}
-        onSubmitted={(taskId) => navigate({
-          pathname: "/experiments",
-          search: `?${new URLSearchParams({
-            ...Object.fromEntries(new URLSearchParams(location.search)),
-            experiment_task: taskId,
-          })}`,
-        })}
-      /> : null}
-    </> : null}
+  const launch = async () => {
+    if (!validPrepared) return;
+    setBusy(true); setError("");
+    try {
+      const task = await api.submitFramework(validPrepared.compiled.compiled_id, validPrepared.key);
+      writeFramework({...state, taskIds: [...new Set([...state.taskIds, task.task_id])]});
+      navigate(`/experiments?framework_task=${task.task_id}`);
+    } catch (e) { setError(failure(e)); } finally { setBusy(false); }
+  };
+  return <div className="page framework-workspace">
+    <p className="eyebrow">MIGRATORYBIRD / SESSION RESEARCH</p>
+    <h1>{zh ? "独立策略研究" : "Strategy research"}</h1>
+    <p>{zh ? "先确定投资资产，再为每个启用的策略配置独立信号来源、因子与模型。" : "Choose investments, then configure independent sources, factors and models for each framework."}</p>
+    {legacy && <section role="alert" className="framework-notice"><h2>{zh ? "旧会话需要重新配置" : "Previous session needs reconfiguration"}</h2><p>{zh ? "会话结构已变化或无法解析，不能自动转换。先下载原配置；只有点击下方按钮才开始保存新草稿。" : "This session is incompatible or unreadable. Export it before starting a new draft."}</p><button onClick={() => download("previous-research-session.json", recoveryContent())}>{zh ? "下载旧会话" : "Export previous session"}</button><button onClick={() => setLegacy(false)}>{zh ? "开始新框架配置" : "Start framework configuration"}</button></section>}
+    <nav className="framework-steps" aria-label="Research steps">{RESEARCH_WORKSPACE_ROUTES.map(r => <NavLink key={r.path} to={r.path}>{r.label}</NavLink>)}</nav>
+    {pools.isError && <p role="alert">{failure(pools.error)}</p>}
+    <fieldset disabled={legacy || busy} className="framework-content">
+      {view === "context" && <><h2>{zh ? "投资资产池" : "Investment assets"}</h2><p>{zh ? "用于持仓、收益计算与成交。信号来源在后续步骤独立选择。" : "Used for holdings, valuation and execution."}</p><PoolSelect pools={pools.data} value={state.investment.activation_channel} zh={zh} onChange={channel => setState(s => ({...s, investment: {activation_channel: channel, selection: {mode: "all_pool", subject_keys: []}}}))}/><Subjects channel={state.investment.activation_channel} value={state.investment.selection} zh={zh} onChange={selection => setState(s => ({...s, investment: {...s.investment, selection}}))}/></>}
+      {view !== "context" && <div className="framework-cards">{(["cross_sectional", "timing"] as const).map(key => <section key={key} className={`framework-card ${state.branches[key].enabled ? "enabled" : ""} ${state.editing === key ? "editing" : ""}`}><label><input type="checkbox" checked={state.branches[key].enabled} onChange={e => setState(s => updateBranch(s, key, {enabled: e.target.checked}))}/>{zh ? "启用" : "Enable"} {label(key, zh)}</label><button type="button" aria-pressed={state.editing === key} onClick={() => setState(s => ({...s, editing: key}))}>{state.editing === key ? (zh ? "正在编辑" : "Editing") : (zh ? "编辑配置" : "Edit configuration")}</button><small>{state.branches[key].signals.sources.length} {zh ? "个来源" : "sources"} · {state.branches[key].signals.factors.length} {zh ? "个因子" : "factors"}</small></section>)}</div>}
+      {view !== "context" && view !== "launch" && <p className="framework-editing">{zh ? "当前编辑：" : "Editing: "}{label(state.editing, zh)} {!branch.enabled && (zh ? "（已停用，配置保留）" : "(disabled, configuration retained)")}</p>}
+      {view === "strategy" && <><h2>{zh ? "策略参数与频率" : "Parameters and frequencies"}</h2><fieldset><legend>{zh ? "分别运行所选频率" : "Run selected frequencies separately"}</legend>{(["daily", "weekly", "monthly"] as const).map((f, i) => <label key={f}><input type="checkbox" checked={branch.frequencies.includes(f)} onChange={e => patch({frequencies: e.target.checked ? [...branch.frequencies, f] : branch.frequencies.filter(x => x !== f)})}/>{zh ? ["日频", "周频", "月频"][i] : f}</label>)}</fieldset>{state.editing === "cross_sectional" ? <label>Top-K<input type="number" min={1} step={1} value={Number.isNaN(branch.topK) ? "" : branch.topK} onChange={e => patch({topK: e.target.valueAsNumber})}/></label> : <><label>{zh ? "触发后目标总仓位（%）" : "Triggered target exposure (%)"}<input type="number" min={0} max={100} step="any" value={Number.isNaN(branch.exposure) ? "" : branch.exposure} onChange={e => patch({exposure: e.target.valueAsNumber})}/></label><p>{zh ? "解除后恢复 100%；独立择时对投资池等权配置。" : "Returns to 100% when released. Independent timing equally weights investments."}</p><div className="framework-grid"><label>{zh ? "进入风险分位" : "Entry percentile"}<input type="number" min={0} max={1} step="0.01" value={String(branch.rule.entry_percentile)} onChange={e => patch({rule: {...branch.rule, entry_percentile: e.target.value}})}/></label><label>{zh ? "退出风险分位" : "Exit percentile"}<input type="number" min={0} max={1} step="0.01" value={String(branch.rule.exit_percentile)} onChange={e => patch({rule: {...branch.rule, exit_percentile: e.target.value}})}/></label><label>{zh ? "历史参考观察数" : "Reference observations"}<input type="number" min={1} value={branch.rule.minimum_reference_observations} onChange={e => patch({rule: {...branch.rule, minimum_reference_observations: e.target.valueAsNumber}})}/></label><label>{zh ? "风险方向" : "Risk direction"}<select value={branch.rule.risk_map} onChange={e => patch({rule: {...branch.rule, risk_map: Number(e.target.value)}})}><option value={1}>{zh ? "高信号为高风险" : "Higher signal, higher risk"}</option><option value={-1}>{zh ? "低信号为高风险" : "Lower signal, higher risk"}</option></select></label></div></>}</>}
+      {view === "sources" && <><h2>{zh ? "显式信号来源" : "Explicit signal sources"}</h2><p>{zh ? "来源仅用于计算信号，可以与投资资产完全不同。每个来源都需配置因子。" : "Sources provide signals and can differ from investments. Configure factors for every source."}</p>{branch.signals.sources.map(source => <section className="framework-source" key={source.source_key}><h3>{source.source_key}</h3><PoolSelect pools={pools.data} value={source.activation_channel} zh={zh} onChange={channel => patch({signals: {...branch.signals, sources: branch.signals.sources.map(s => s.source_key === source.source_key ? {...s, activation_channel: channel, selection: {mode: "all_pool", subject_keys: []}} : s)}})}/><Subjects channel={source.activation_channel} value={source.selection} zh={zh} onChange={selection => patch({signals: {...branch.signals, sources: branch.signals.sources.map(s => s.source_key === source.source_key ? {...s, selection} : s)}})}/><button onClick={() => patch({signals: {...branch.signals, sources: branch.signals.sources.filter(s => s.source_key !== source.source_key), factors: branch.signals.factors.filter(f => f.source_key !== source.source_key)}})}>{zh ? "移除此来源及关联因子" : "Remove source and its factors"}</button></section>)}<button onClick={() => patch({signals: {...branch.signals, sources: [...branch.signals.sources, {source_key: `source_${crypto.randomUUID().slice(0, 8)}`, source_kind: "ohlcv", activation_channel: "", dataset_role: "valuation_market", selection: {mode: "all_pool", subject_keys: []}}]}})}>{zh ? "添加信号来源" : "Add signal source"}</button></>}
+      {view === "factors" && <><h2>{zh ? "来源因子与信号转换" : "Source factors and transforms"}</h2>{!branch.signals.sources.length && <p>{zh ? "请先添加信号来源。" : "Add a signal source first."}</p>}{branch.signals.sources.map(source => <FactorSource key={`${state.editing}:${source.source_key}`} source={source} signals={branch.signals} onChange={signals => patch({signals})} zh={zh}/>)}</>}
+      {view === "model" && <ModelEditor branch={branch} framework={state.editing} onChange={patch} zh={zh}/ >}
+      {view === "launch" && <><h2>{zh ? "实验检查与启动" : "Review and launch"}</h2><p>{zh ? `当前选择展开为 ${branchCount(state)} 条回测路径（含 10/20bps 两档成本）。` : `${branchCount(state)} paths, including 10/20bps costs.`}</p><div className="framework-grid"><label>{zh ? "开始日期（留空由服务端解析）" : "Start date (blank: resolve automatically)"}<input type="date" value={state.start} onInput={e => {const value = e.currentTarget.value; setState(s => ({...s, start: value}));}}/></label><label>{zh ? "结束日期（留空使用数据截止日）" : "End date (blank: latest coverage)"}<input type="date" value={state.end} onInput={e => {const value = e.currentTarget.value; setState(s => ({...s, end: value}));}}/></label><label>{zh ? "信号最长延续天数" : "Maximum signal age in days"}<input type="number" min={1} max={60} value={state.maximumAge} onChange={e => setState(s => ({...s, maximumAge: e.target.valueAsNumber}))}/></label></div>{blockers.length > 0 && <ul role="alert">{blockers.map(b => <li key={b}>{b}</li>)}</ul>}<button disabled={!!blockers.length} onClick={prepare}>{zh ? "校验配置并解析窗口" : "Validate and resolve window"}</button>{validPrepared && <section className="framework-notice"><strong>{validPrepared.compiled.start} → {validPrepared.compiled.end}</strong><p>{zh ? "历史输入始于" : "History begins"} {validPrepared.compiled.history_start} · {validPrepared.compiled.branch_count} {zh ? "条路径" : "paths"}</p>{request.selection.branches.map(b => <p key={b.framework}>{label(b.framework, zh)} · {b.frequencies.join(" / ")} · {b.signals.sources.map(s => s.activation_channel).join(", ")} · {b.signals.factors.length} {zh ? "因子" : "factors"} · {b.signals.model.family_key}</p>)}<button onClick={launch}>{zh ? "启动完整实验" : "Run experiment"}</button></section>}</>}
+    </fieldset>
+    {busy && <p role="status">{zh ? "正在处理，请稍候…" : "Processing…"}</p>}{error && <p role="alert" className="framework-error">{error}</p>}
+    <div className="framework-actions"><button onClick={() => download("framework-draft.json", JSON.stringify(state, null, 2))}>{zh ? "导出当前配置" : "Export draft"}</button>{RESEARCH_WORKSPACE_ROUTES.findIndex(r => r.view === view) < RESEARCH_WORKSPACE_ROUTES.length - 1 && <NavLink to={RESEARCH_WORKSPACE_ROUTES[RESEARCH_WORKSPACE_ROUTES.findIndex(r => r.view === view) + 1].path}>{zh ? "下一步 →" : "Next →"}</NavLink>}</div>
   </div>;
 }
 
-function WorkspaceNotices({
-  chinese,
-  notices,
-  pending,
-  dismiss,
-}: {
-  chinese: boolean;
-  notices: ResearchWorkspaceChange[];
-  pending: boolean;
-  dismiss: () => void;
-}) {
-  if (!pending && !notices.length) return null;
-  return <section className="workspace-reconciliation" role="status">
-    <div><strong>{chinese ? "已重新校验下游选择" : "Downstream selections revalidated"}</strong>
-      {pending ? <p>{chinese ? "正在读取新资产池的合法因子与策略范围…" : "Loading the new Asset Pool's legal factor and Strategy scope…"}</p> : null}
-      {notices.filter((item) => item.code !== "catalog_revalidation_pending").map((item) =>
-        <p key={`${item.code}:${item.field}`}>{workspaceChangeLabel(item, chinese)}</p>)}
-    </div>{notices.length ? <button type="button" className="secondary-button" onClick={dismiss}>
-      {chinese ? "知道了" : "Dismiss"}
-    </button> : null}
-  </section>;
+function PoolSelect({pools, value, onChange, zh}: {pools?: CurrentAssetPoolCatalog; value: string; onChange: (s: string) => void; zh: boolean}) {
+  return <label>{zh ? "数据池" : "Data pool"}<select value={value} onChange={e => onChange(e.target.value)}><option value="">{zh ? "请选择…" : "Choose…"}</option>{pools?.items.map(p => <option key={p.activation_channel} value={p.activation_channel}>{p.display_name ?? p.universe_key ?? p.activation_channel}</option>)}</select></label>;
 }
-
-function AssetPoolStep({
-  chinese,
-  pools,
-  assets,
-}: {
-  chinese: boolean;
-  pools: CurrentAssetPoolCatalog;
-  assets: CurrentAssetPoolSelectableCatalog | null;
-}) {
-  const workspace = useResearchWorkspace();
+function Subjects({channel, value, onChange, zh}: {channel: string; value: SubjectSelection; onChange: (s: SubjectSelection) => void; zh: boolean}) {
   const [search, setSearch] = useState("");
-  const [informationSecuritySid, setInformationSecuritySid] = useState<string | null>(null);
-  const filteredAssets = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase();
-    if (!assets) return [];
-    return assets.items.filter((item) => !needle || (
-      item.symbol.toLocaleLowerCase().includes(needle)
-      || item.name.toLocaleLowerCase().includes(needle)
-      || item.venue_mic.toLocaleLowerCase().includes(needle)
-    ));
-  }, [assets, search]);
-  const visibleAssets = filteredAssets.slice(0, 120);
-  const requestedInformationSecuritySid = assets?.items.some(
-    (item) => item.security_sid === informationSecuritySid,
-  ) ? informationSecuritySid : null;
-  const information = useQuery({
-    queryKey: [
-      "current",
-      "asset-information",
-      assets?.activation_channel,
-      requestedInformationSecuritySid,
-    ],
-    queryFn: () => api.assetInformation(
-      assets!.activation_channel,
-      requestedInformationSecuritySid!,
-      "research_backtest",
-    ),
-    enabled: assets !== null && requestedInformationSecuritySid !== null,
-    retry: false,
-  });
-  return <section className="catalog-section">
-    <div className="section-heading"><div>
-      <h2>{chinese ? "通过质量门的研究资产池" : "Quality-passed research Asset Pools"}</h2>
-      <p>{chinese ? "切换资产类型后，旧因子和策略会按新目录重新校验。" : "Changing asset type revalidates Factors and Strategies against the new catalog."}</p>
-    </div></div>
-    <div className="review-grid">
-      {pools.items.map((pool) => <label className="aggregation-card" key={pool.activation_channel}>
-        <input
-          type="radio"
-          name="asset-pool"
-          checked={workspace.state.activationChannel === pool.activation_channel}
-          onChange={() => workspace.transition({
-            type: "select_asset_pool",
-            activationChannel: pool.activation_channel,
-          })}
-        />
-        <strong>{pool.display_name ?? pool.universe_key}</strong>
-        <code>{pool.activation_channel}</code>
-        <span>{pool.coverage_start} → {pool.coverage_end}</span>
-        <small>{pool.available_security_count} {chinese ? "个可用资产身份" : "available Security identities"}</small>
-      </label>)}
-    </div>
-    <div className="asset-selection-panel">
-      <div className="section-heading"><div>
-        <h3>{chinese ? "实验资产组合" : "Experiment asset composition"}</h3>
-        <p>{chinese
-          ? "全池模式按历史时点动态进入和退出；自选模式使用固定白名单，并要求全部入选资产连同暖机数据共同就绪后才允许开始。"
-          : "All-pool mode follows time-local entry and exit. Subset mode uses a fixed whitelist and starts only after every selected asset, including warmup, is ready."}</p>
-      </div></div>
-      <div className="asset-selection-modes">
-        <label><input type="radio" name="asset-selection-mode"
-          checked={workspace.state.assetSelectionMode === "all_pool"}
-          onChange={() => workspace.transition({ type: "select_asset_selection_mode", mode: "all_pool" })} />
-        {chinese ? "动态整池（按历史时点解析）" : "Dynamic pool (time-local)"}</label>
-        <label><input type="radio" name="asset-selection-mode"
-          checked={workspace.state.assetSelectionMode === "subset"}
-          onChange={() => workspace.transition({ type: "select_asset_selection_mode", mode: "subset" })} />
-        {chinese ? "严格人工子集（固定白名单）" : "Strict manual subset (fixed whitelist)"}</label>
-      </div>
-      <div className="asset-selection-toolbar">
-        <label>{chinese ? "搜索代码、名称或市场" : "Search symbol, name, or venue"}
-          <input value={search} onChange={(event) => setSearch(event.target.value)} />
-        </label>
-        {workspace.state.assetSelectionMode === "subset" ? <>
-          <span>{workspace.state.selectedSecuritySids.length} {chinese ? "个已选" : "selected"}</span>
-          <button type="button" className="secondary-button" disabled={!filteredAssets.length}
-            onClick={() => workspace.transition({
-              type: "select_assets",
-              securitySids: [
-                ...workspace.state.selectedSecuritySids,
-                ...filteredAssets.map((item) => item.security_sid),
-              ],
-            })}>{chinese ? "全部加入固定子集" : "Add all matches to fixed subset"}</button>
-          <button type="button" className="secondary-button"
-            onClick={() => workspace.transition({ type: "clear_selected_assets" })}>
-            {chinese ? "清空" : "Clear"}</button>
-        </> : <span>{assets?.items.length ?? 0} {chinese ? "个资产资料" : "Asset profiles"}</span>}
-      </div>
-      {workspace.state.assetSelectionMode === "subset" ? <p className="scope-note">{chinese
-          ? "这里的“全部加入”会把当前搜索结果固定为实验白名单，不等于动态整池；动态整池会在每个历史时点解析当时的合法成员。"
-          : "Adding all matches freezes those identities as the experiment whitelist. It is not the dynamic pool, which resolves eligible members at each historical point."}</p>
-        : <p className="scope-note">{chinese
-          ? "动态整池仍按历史时点决定实验成员；下方目录仅用于查看资产资料，不会把当前名单固定进实验。"
-          : "Dynamic-pool membership remains time-local. The directory below is informational and does not freeze today's list into an Experiment."}</p>}
-      <div className="asset-checklist">
-        {visibleAssets.map((item) => <article key={item.security_sid}>
-          {workspace.state.assetSelectionMode === "subset" ? <label>
-            <input type="checkbox"
-              checked={workspace.state.selectedSecuritySids.includes(item.security_sid)}
-              onChange={() => workspace.transition({ type: "toggle_asset", securitySid: item.security_sid })} />
-            <strong>{item.symbol}</strong><span>{item.name}</span>
-          </label> : <div className="asset-directory-identity">
-            <strong>{item.symbol}</strong><span>{item.name}</span>
-          </div>}
-          <small>{item.venue_mic} · {item.available_from ?? "—"} → {item.available_to ?? "current"}</small>
-          <button type="button" className="asset-information-button"
-            aria-label={chinese ? `查看 ${item.symbol} 资料` : `View ${item.symbol} information`}
-            onClick={() => setInformationSecuritySid(item.security_sid)}>
-            {chinese ? "查看资料" : "View profile"}
-          </button>
-        </article>)}
-      </div>
-      {filteredAssets.length > visibleAssets.length ? <p className="scope-note">
-        {chinese
-          ? `当前显示前 ${visibleAssets.length} 项；搜索可定位其他资产${workspace.state.assetSelectionMode === "subset" ? `，“全部加入固定子集”会加入全部 ${filteredAssets.length} 项` : ""}。`
-          : `Showing the first ${visibleAssets.length}; search locates other Assets${workspace.state.assetSelectionMode === "subset" ? `, while “Add all matches” adds all ${filteredAssets.length}` : ""}.`}
-      </p> : null}
-      {requestedInformationSecuritySid ? <AssetInformationPanel
-        chinese={chinese}
-        information={information.data ?? null}
-        loading={information.isLoading}
-        error={information.error}
-        close={() => setInformationSecuritySid(null)}
-        retry={() => void information.refetch()}
-      /> : null}
-    </div>
-  </section>;
+  const [infoSid, setInfoSid] = useState("");
+  const information = useQuery({queryKey: ["framework-asset-information", channel, infoSid], queryFn: () => api.assetInformation(channel, infoSid), enabled: !!channel && !!infoSid, retry: false});
+  const assets = useQuery({queryKey: ["framework-assets", channel], queryFn: () => api.assetPoolAssets(channel), enabled: !!channel, retry: false});
+  return <><label>{zh ? "资产选择" : "Selection"}<select value={value.mode} onChange={e => onChange({mode: e.target.value as SubjectSelection["mode"], subject_keys: []})}><option value="all_pool">{zh ? "全池时点合格资产" : "All eligible pool members"}</option><option value="subset">{zh ? "指定资产" : "Select assets"}</option></select></label>{assets.isError && <p role="alert">{failure(assets.error)}</p>}<label>{zh ? "查看资产资料" : "Inspect asset information"}<select value={infoSid} onChange={e => setInfoSid(e.target.value)}><option value="">{zh ? "选择资产查看资料" : "Choose an asset to inspect"}</option>{assets.data?.items.map(a => <option key={a.security_sid} value={a.security_sid}>{a.name} · {a.symbol}</option>)}</select></label>{information.data && <section className="framework-notice"><h3>{information.data.name}</h3><p>{zh ? information.data.summary_zh : information.data.summary_en}</p><p>{zh ? information.data.research_notes_zh : information.data.research_notes_en}</p><small>{information.data.available_from} → {information.data.available_to ?? (zh ? "持续更新" : "current")}</small></section>}{information.isError && <p role="alert">{failure(information.error)}</p>}{value.mode === "subset" && <><input aria-label={zh ? "搜索资产" : "Search assets"} placeholder={zh ? "代码或名称" : "Code or name"} value={search} onChange={e => setSearch(e.target.value)}/><p>{value.subject_keys.join(", ")}</p><div className="framework-subjects">{assets.data?.items.filter(a => `${a.security_key} ${a.name}`.toLowerCase().includes(search.toLowerCase())).map(a => <label key={a.security_key}><input type="checkbox" checked={value.subject_keys.includes(a.security_key)} onChange={e => onChange({...value, subject_keys: e.target.checked ? [...value.subject_keys, a.security_key] : value.subject_keys.filter(s => s !== a.security_key)})}/>{a.name} · {a.security_key}</label>)}</div></>}</>;
 }
-
-function AssetInformationPanel({
-  chinese,
-  information,
-  loading,
-  error,
-  close,
-  retry,
-}: {
-  chinese: boolean;
-  information: CurrentAssetInformation | null;
-  loading: boolean;
-  error: Error | null;
-  close: () => void;
-  retry: () => void;
-}) {
-  return <section className="asset-information-panel" aria-live="polite">
-    <header><div>
-      <p className="eyebrow">ASSET RESEARCH INFORMATION</p>
-      <h3>{information
-        ? `${information.symbol} · ${information.name}`
-        : chinese ? "资产资料" : "Asset information"}</h3>
-    </div><button type="button" className="secondary-button" onClick={close}>
-      {chinese ? "关闭" : "Close"}
-    </button></header>
-    {loading ? <LoadingState /> : null}
-    {error ? <ErrorState error={error} retry={retry} /> : null}
-    {information ? <>
-      <div className="asset-information-status">
-        <strong>{information.information_quality === "curated"
-          ? chinese ? "已整理说明" : "Curated profile"
-          : chinese ? "身份级说明" : "Identity-only profile"}</strong>
-        <code>{String(information.classification.classification_key ?? "identity_only")}</code>
-        <span>{chinese ? "仅供研究理解，不参与实验准入" : "For research understanding; never an Experiment gate"}</span>
-      </div>
-      <p className="asset-information-summary">{chinese
-        ? information.summary_zh
-        : information.summary_en}</p>
-      <p>{chinese ? information.research_notes_zh : information.research_notes_en}</p>
-      <dl className="asset-information-coordinates">
-        <div><dt>{chinese ? "市场 / 类型" : "Market / family"}</dt><dd>{information.market_key} / {information.instrument_family}</dd></div>
-        <div><dt>{chinese ? "市场场所 / 币种" : "Venue / currency"}</dt><dd>{information.venue_mic} / {information.currency}</dd></div>
-        <div><dt>{chinese ? "交易日历" : "Calendar"}</dt><dd>{information.calendar_key}</dd></div>
-        <div><dt>{chinese ? "数据可用区间" : "Available data"}</dt><dd>{information.available_from ?? "—"} → {information.available_to ?? (chinese ? "当前" : "current")}</dd></div>
-      </dl>
-      {Object.entries(information.classification).some(
-        ([key, value]) => !["classification_key", "classification_role"].includes(key) && value !== null,
-      ) ? <dl className="asset-information-classification">
-        {Object.entries(information.classification).flatMap(([key, value]) => (
-          ["classification_key", "classification_role"].includes(key) || value === null
-            ? []
-            : [<div key={key}><dt>{assetInformationFieldLabel(key, chinese)}</dt><dd>{String(value)}</dd></div>]
-        ))}
-      </dl> : null}
-      <div className="asset-information-sources">
-        <strong>{chinese ? "资料来源" : "Sources"}</strong>
-        {information.sources.length ? <ul>{information.sources.map((source, index) => <li key={`${source.label}-${index}`}>
-          {source.uri?.startsWith("http")
-            ? <a href={source.uri} target="_blank" rel="noreferrer">{source.label}</a>
-            : <span>{source.label}</span>}
-          {source.as_of ? <small>{source.as_of}</small> : null}
-        </li>)}</ul> : <p>{chinese ? "当前仅有资产身份证据。" : "Only identity evidence is currently available."}</p>}
-      </div>
-    </> : null}
-  </section>;
+function FactorSource({source, signals, onChange, zh}: {source: Source; signals: Chain; onChange: (s: Chain) => void; zh: boolean}) {
+  const assets = useQuery({queryKey: ["framework-assets", source.activation_channel], queryFn: () => api.assetPoolAssets(source.activation_channel), enabled: !!source.activation_channel, retry: false});
+  const family = assets.data?.items[0]?.instrument_family;
+  const assetType = family === "stock" || family === "etf" ? family : undefined;
+  const selectedIds = signals.factors.filter(f => f.source_key === source.source_key).map(f => f.definition_id);
+  const selected = useQuery({queryKey: ["framework-factor-selection", assetType, selectedIds], queryFn: () => api.resolveFactorSelection(assetType!, selectedIds), enabled: !!assetType && !!selectedIds.length, retry: false});
+  const chosen = signals.factors.filter(f => f.source_key === source.source_key);
+  return <section className="framework-source"><h3>{source.activation_channel || source.source_key}</h3>{chosen.map(f => <div className="framework-factor" key={f.signal_key}><code>{f.definition_id}</code><select aria-label={`${f.definition_id} transform`} value={f.transforms[0]?.transform ?? "raw"} onChange={e => onChange({...signals, factors: signals.factors.map(x => x.signal_key === f.signal_key ? {...x, transforms: e.target.value === "raw" ? [] : e.target.value === "cs_rank" ? [{transform: "cs_rank", direction: 1}] : [{transform: "cs_zscore"}]} : x)})}><option value="raw">{zh ? "原始因子" : "Raw factor"}</option><option value="cs_rank">{zh ? "横截面排名" : "Cross-sectional rank"}</option><option value="cs_zscore">Z-score</option></select><button onClick={() => onChange({...signals, factors: signals.factors.filter(x => x.signal_key !== f.signal_key)})}>{zh ? "移除" : "Remove"}</button></div>)}<FactorCatalog chinese={zh} assetType={assetType} selectedFactorIds={selectedIds} selectedFactors={selected.data?.items ?? []} onToggleFactor={factor => onChange({...signals, factors: selectedIds.includes(factor.definition_id) ? signals.factors.filter(f => f.source_key !== source.source_key || f.definition_id !== factor.definition_id) : [...signals.factors, {signal_key: `signal_${crypto.randomUUID().slice(0, 8)}`, source_key: source.source_key, definition_id: factor.definition_id, transforms: []}]})}/>
+</section>;
 }
-
-function assetInformationFieldLabel(key: string, chinese: boolean): string {
-  const labels: Record<string, [string, string]> = {
-    gics_sector: ["GICS 行业", "GICS sector"],
-    gics_sub_industry: ["GICS 子行业", "GICS sub-industry"],
-    headquarters: ["总部", "Headquarters"],
-    date_added_reference: ["参考名单加入日", "Reference index-add date"],
-    cik: ["SEC CIK", "SEC CIK"],
-    founded: ["成立时间", "Founded"],
-    reference_as_of: ["资料截止日", "Reference as of"],
-  };
-  return labels[key]?.[chinese ? 0 : 1] ?? key;
-}
-
-function ModelStep({
-  chinese,
-  methods,
-  catalog,
-}: {
-  chinese: boolean;
-  methods: ResearchMethods;
-  catalog: ResearchWorkspaceCatalog;
-}) {
-  const workspace = useResearchWorkspace();
-  const selected = methods.models.find((item) => item.family_key === workspace.state.modelFamilyKey);
-  return <section className="catalog-section">
-    <div className="section-heading"><div><h2>{chinese ? "模型运行方法" : "Model runtime"}</h2>
-      <p>{chinese ? "更换模型时只保留新模型明确支持的 target 和 training preset。" : "Changing Model preserves only target and training presets explicitly supported by the new Model."}</p></div></div>
-    <div className="review-grid">{methods.models.map((model) => <label className="aggregation-card" key={model.family_key}>
-      <input type="radio" name="model" checked={selected?.family_key === model.family_key}
-        onChange={() => workspace.transition({ type: "select_model", familyKey: model.family_key }, catalog)} />
-      <strong>{model.name}</strong><code>{model.family_key}</code>
-      <small>{model.execution_mode} · {model.minimum_inputs}–{model.maximum_inputs} inputs</small>
-    </label>)}</div>
-    {selected?.execution_mode === "supervised" ? <div className="research-definition-grid">
-      <label>{chinese ? "预测目标" : "Target"}<select value={workspace.state.targetKey ?? ""}
-        onChange={(event) => workspace.transition({ type: "select_target", targetKey: event.target.value || null }, catalog)}>
-        <option value="">{chinese ? "请选择合法目标" : "Select a legal target"}</option>
-        {selected.target_keys.map((key) => <option key={key} value={key}>{key}</option>)}
-      </select></label>
-      <label>{chinese ? "训练预设" : "Training preset"}<select value={workspace.state.trainingPresetKey ?? ""}
-        onChange={(event) => workspace.transition({ type: "select_training_preset", trainingPresetKey: event.target.value || null }, catalog)}>
-        <option value="">{chinese ? "请选择合法训练预设" : "Select a legal training preset"}</option>
-        {selected.training_preset_keys.map((key) => <option key={key} value={key}>{key}</option>)}
-      </select></label>
-    </div> : null}
-  </section>;
-}
-
-function StrategyStep({
-  chinese,
-  methods,
-  catalog,
-}: {
-  chinese: boolean;
-  methods: ResearchMethods;
-  catalog: ResearchWorkspaceCatalog;
-}) {
-  const workspace = useResearchWorkspace();
-  const strategies = methods.strategies;
-  const selected = strategies.find((item) => item.variant_key === workspace.state.strategyVariantKey);
-  const presets = methods.strategy_presets.filter(
-    (item) => item.strategy_variant_key === workspace.state.strategyVariantKey,
-  );
-  return <section className="catalog-section">
-    <div className="section-heading"><div><h2>{chinese ? "策略、频率与防御" : "Strategy, schedules and defense"}</h2>
-      <p>{chinese ? "只显示后端为当前资产池身份解析出的合法策略与防御方法；变体变更后必须重新确认预设。" : "Only Strategies and defenses resolved by the backend for the exact Asset Pool identity are shown. A new variant requires an explicit preset."}</p>
-    </div></div>
-    <div className="review-grid">{strategies.map((strategy) => <label className="aggregation-card" key={strategy.variant_key}>
-      <input type="radio" name="strategy" checked={selected?.variant_key === strategy.variant_key}
-        onChange={() => workspace.transition({ type: "select_strategy", variantKey: strategy.variant_key }, catalog)} />
-      <strong>{strategy.name}</strong><code>{strategy.variant_key}</code>
-    </label>)}</div>
-    <div className="research-definition-grid">
-      <label>{chinese ? "参数预设" : "Strategy preset"}<select value={workspace.state.strategyPresetKey}
-        disabled={!selected}
-        onChange={(event) => workspace.transition({ type: "select_strategy_preset", presetKey: event.target.value }, catalog)}>
-        <option value="">{chinese ? "请选择合法预设" : "Select a legal preset"}</option>
-        {presets.map((item) => <option key={item.preset_key} value={item.preset_key}>{item.name}</option>)}
-      </select></label>
-      <fieldset><legend>{chinese ? "调仓频率" : "Decision schedules"}</legend>
-        {(["weekly", "monthly"] as const).map((key) => <label key={key}><input type="checkbox"
-          disabled={!selected || !selected.decision_schedule_keys.includes(key)}
-          checked={workspace.state.schedules.includes(key)}
-          onChange={() => workspace.transition({ type: "toggle_schedule", scheduleKey: key }, catalog)} />{key}</label>)}
-      </fieldset>
-      <label>{chinese ? "市场择时结构" : "Market timing overlay"}<select value={workspace.state.timing?.method_key ?? ""}
-        onChange={(event) => workspace.transition({ type: "select_timing", timing: event.target.value ? {
-          method_key: event.target.value, factor_definition_id: workspace.state.timing?.factor_definition_id ?? "core.normalized_atr.w20",
-          anchor_activation_channel: workspace.state.timing?.anchor_activation_channel ?? workspace.state.activationChannel,
-          anchor_security: workspace.state.timing?.anchor_security ?? "",
-        } : null }, catalog)}>
-        <option value="">{chinese ? "不使用择时" : "No timing"}</option>
-        {(methods.timing_methods ?? []).map((item) => <option key={item.method_key} value={item.method_key}>{item.name}</option>)}
-      </select></label>
-      {workspace.state.timing && <>
-        <p>{chinese ? "每日计算择时，下一交易日生效；缩放最近一次父策略目标，自融资执行。锚资产仅指定输入，因子公式适用于各资产自身数据。" : "Daily timing takes effect next session and scales the latest parent target with self-financing execution."}</p>
-        <label>{chinese ? "择时因子 ID" : "Timing factor ID"}<input value={workspace.state.timing.factor_definition_id}
-          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, factor_definition_id: event.target.value } }, catalog)} /></label>
-        <label>{chinese ? "锚资产数据池" : "Anchor asset pool"}<input value={workspace.state.timing.anchor_activation_channel}
-          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, anchor_activation_channel: event.target.value } }, catalog)} /></label>
-        <label>{chinese ? "锚资产标识" : "Anchor security key"}<input value={workspace.state.timing.anchor_security} placeholder="cn:xshg:510300"
-          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, anchor_security: event.target.value } }, catalog)} /></label>
-      </>}
-      <label>{chinese ? "组合防御" : "Portfolio defense"}<select value={workspace.state.defenseVariantKey}
-        onChange={(event) => workspace.transition({
-          type: "select_defense",
-          variantKey: event.target.value as typeof workspace.state.defenseVariantKey,
-        }, catalog)}>
-        <option value="none">none</option>
-        {methods.defenses.map((item) => <option key={item.variant_key} value={item.variant_key}>{item.name} ({item.research_status})</option>)}
-      </select></label>
-    </div>
-  </section>;
-}
-
-function LaunchStep({
-  chinese,
-  methods,
-  factors,
-  catalog,
-  onSubmitted,
-}: {
-  chinese: boolean;
-  methods: ResearchMethods;
-  factors: ExperimentFactorChoice[];
-  catalog: ResearchWorkspaceCatalog;
-  onSubmitted: (taskId: string) => void;
-}) {
-  const workspace = useResearchWorkspace();
-  const [busy, setBusy] = useState(false);
-  const [launchError, setLaunchError] = useState<string | null>(null);
-  const blockers = useMemo(
-    () => validateResearchWorkspace(workspace.state, catalog),
-    [catalog, workspace.state],
-  );
-  const draft = useMemo<CurrentExperimentDraft | null>(() => {
-    if (blockers.length) return null;
-    try {
-      const resolvedAssetType = catalog.activationChannels.find(
-        (item) => item.activationChannel === workspace.state.activationChannel,
-      )?.assetType;
-      if (!resolvedAssetType) return null;
-      return buildCurrentExperimentDraft(
-        workspace.state,
-        methods,
-        factors,
-        resolvedAssetType,
-      );
-    } catch {
-      return null;
-    }
-  }, [blockers.length, catalog.activationChannels, factors, methods, workspace.state]);
-  const draftIdentity = draft ? JSON.stringify(draft) : "blocked";
-  const [windowSelection, setWindowSelection] = useState(() => {
-    const stored = readCurrentExperimentDraft();
-    return {
-      draftIdentity: stored ? JSON.stringify(stored.draft) : "",
-      choiceId: stored?.windowChoiceId ?? null,
-    };
-  });
-  const choices = useQuery({
-    queryKey: ["current", "experiment-window-choices", draft],
-    queryFn: () => api.experimentWindowChoices(draft!),
-    enabled: draft !== null,
-    retry: false,
-    staleTime: 0,
-  });
-  const selectedWindowChoiceId = choices.data
-    && windowSelection.draftIdentity === draftIdentity
-    && choices.data.choices.some((item) => item.choice_id === windowSelection.choiceId)
-    ? windowSelection.choiceId
-    : null;
-  const selectedWindowChoice = choices.data?.choices.find(
-    (item) => item.choice_id === selectedWindowChoiceId,
-  ) ?? null;
-  useEffect(() => {
-    if (!draft) return;
-    const stored = readCurrentExperimentDraft();
-    if (!stored || JSON.stringify(stored.draft) !== draftIdentity) {
-      storeCurrentExperimentDraft(draft);
-    }
-  }, [draft, draftIdentity]);
-  useEffect(() => {
-    if (
-      draft
-      && choices.data
-      && windowSelection.draftIdentity === draftIdentity
-      && windowSelection.choiceId
-      && !choices.data.choices.some((item) => item.choice_id === windowSelection.choiceId)
-    ) {
-      storeCurrentExperimentDraft(draft);
-    }
-  }, [choices.data, draft, draftIdentity, windowSelection]);
-
-  const selectWindow = (choiceId: string) => {
-    if (!draft) return;
-    setWindowSelection({ draftIdentity, choiceId });
-    storeCurrentExperimentDraft(draft, { windowChoiceId: choiceId });
-  };
-  const launch = async () => {
-    const selectedChoice = choices.data?.choices.find(
-      (item) => item.choice_id === selectedWindowChoiceId,
-    );
-    if (!draft || !selectedChoice) {
-      setLaunchError("experiment_window_choice_must_be_explicitly_selected");
-      return;
-    }
-    setBusy(true);
-    setLaunchError(null);
-    try {
-      const compiled = await api.compileExperiment(draft, selectedChoice.choice_id);
-      storeCurrentExperimentDraft(draft, {
-        windowChoiceId: selectedChoice.choice_id,
-        compiledExperimentId: compiled.compiled_experiment_id,
-      });
-      const task = await api.submitExperimentTask(
-        compiled.compiled_experiment_id,
-        currentExperimentSubmissionKey(compiled.compiled_experiment_id),
-      );
-      storeCurrentExperimentTask(task.task_id, {
-        compiledExperimentId: compiled.compiled_experiment_id,
-        status: task.status,
-        revision: task.revision,
-        submittedAt: task.submitted_at,
-      });
-      onSubmitted(task.task_id);
-    } catch (caught) {
-      setLaunchError(caught instanceof Error ? `${caught.message}${"code" in caught ? ` (${caught.code})` : ""}` : String(caught));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return <section className="catalog-section">
-    <div className="section-heading"><div><h2>{chinese ? "确认配置与合法窗口" : "Confirm configuration and legal window"}</h2>
-      <p>{chinese ? "后端只提供通过数据就绪检查的窗口；即使只有一个选项，也必须由研究者明确确认。" : "The backend returns only data-ready windows. Even a single option must be explicitly confirmed by the researcher."}</p></div></div>
-    <div className="research-definition-grid">
-      <section><span>Asset Pool</span><strong>{workspace.state.activationChannel || "—"}</strong></section>
-      <section><span>Asset selection</span><strong>{workspace.state.assetSelectionMode === "all_pool"
-        ? (chinese ? "动态全池" : "Dynamic full pool")
-        : `${workspace.state.selectedSecuritySids.length} ${chinese ? "个自选资产" : "selected assets"}`}</strong></section>
-      <section><span>Factors</span><strong>{workspace.state.selectedFactorIds.length}</strong></section>
-      <section><span>Model</span><strong>{workspace.state.modelFamilyKey || "—"}</strong></section>
-      <section><span>Strategy</span><strong>{workspace.state.strategyVariantKey || "—"} / {workspace.state.strategyPresetKey || "—"}</strong></section>
-      <section><span>Schedules</span><strong>{workspace.state.schedules.join(" + ") || "—"}</strong></section>
-      <section><span>Costs</span><strong>10 bps + 20 bps / side</strong></section>
-    </div>
-    {blockers.length ? <div className="graph-message error" role="alert">
-      <strong>{chinese ? "配置尚不可运行" : "Configuration is not runnable"}</strong>
-      {blockers.map((item) => <span key={`${item.code}:${item.field}`}>{workspaceBlockerLabel(item, chinese)}</span>)}
-    </div> : null}
-    {!blockers.length ? <section className="experiment-window-choices">
-      <h3>{chinese ? "选择回测窗口" : "Select a backtest window"}</h3>
-      {choices.isLoading ? <LoadingState /> : null}
-      {choices.error ? <ErrorState error={choices.error} retry={() => void choices.refetch()} /> : null}
-      {choices.data ? <label className="experiment-window-selector">
-        <span>{chinese ? "回测评价起点（仅列出合法日期）" : "Evaluation start (legal dates only)"}</span>
-        <select value={selectedWindowChoiceId ?? ""}
-          aria-label={chinese ? "回测评价起点" : "Backtest evaluation start"}
-          onChange={(event) => selectWindow(event.target.value)}>
-          <option value="" disabled>{chinese ? "请选择合法起点" : "Select a legal start"}</option>
-          {choices.data.choices.map((choice) => <option key={choice.choice_id} value={choice.choice_id}>
-            {choice.window.requested_start} · {choice.policy_choice_key === "earliest_complete"
-              ? (chinese ? "最早完整窗口" : "earliest complete")
-              : (chinese ? `${choice.window.requested_start.slice(0, 4)} 年度起点` : `${choice.window.requested_start.slice(0, 4)} annual start`)}
-          </option>)}
-        </select>
-      </label> : null}
-      {selectedWindowChoice ? <article className="experiment-window-detail">
-        <header><strong>{selectedWindowChoice.label}</strong>
-          {selectedWindowChoice.is_default ? <em>{chinese ? "最早完整" : "Earliest complete"}</em> : null}</header>
-        <span><small>{selectedWindowChoice.window.requested_start} → {selectedWindowChoice.window.requested_end}
-            {` · ${selectedWindowChoice.window.first_execution_session} execution start`}</small>
-          <small>{chinese
-            ? `${selectedWindowChoice.eligibility_algorithm_key === "dynamic_time_local_pool_v1" ? "逐日动态成员" : "严格固定白名单"} · ${selectedWindowChoice.selected_security_count} 个资产身份 · 因子暖机 ${selectedWindowChoice.required_factor_history_sessions} 日 · 模型就绪 ${selectedWindowChoice.required_model_readiness_sessions} 日 · 策略最小横截面 ${selectedWindowChoice.minimum_strategy_population} · 起点质量横截面 ${selectedWindowChoice.required_start_population} · 因子覆盖率 ≥ ${(selectedWindowChoice.minimum_factor_coverage_ratio * 100).toFixed(0)}%${selectedWindowChoice.eligibility_algorithm_key === "dynamic_time_local_pool_v1" ? ` · 历史成员覆盖率 ≥ ${(selectedWindowChoice.minimum_member_coverage_ratio * 100).toFixed(0)}%` : ""}`
-            : `${selectedWindowChoice.eligibility_algorithm_key === "dynamic_time_local_pool_v1" ? "time-local dynamic membership" : "strict fixed whitelist"} · ${selectedWindowChoice.selected_security_count} Security identities · ${selectedWindowChoice.required_factor_history_sessions} factor-warmup sessions · ${selectedWindowChoice.required_model_readiness_sessions} model-readiness sessions · strategy minimum ${selectedWindowChoice.minimum_strategy_population} · start-quality population ${selectedWindowChoice.required_start_population} · factor coverage ≥ ${(selectedWindowChoice.minimum_factor_coverage_ratio * 100).toFixed(0)}%${selectedWindowChoice.eligibility_algorithm_key === "dynamic_time_local_pool_v1" ? ` · member coverage ≥ ${(selectedWindowChoice.minimum_member_coverage_ratio * 100).toFixed(0)}%` : ""}`}</small>
-          <small>{chinese
-            ? `起点诊断：${selectedWindowChoice.factor_ready_start_population}/${selectedWindowChoice.active_start_population} 个时点成员因子就绪${selectedWindowChoice.expected_member_start_population === null ? "（固定白名单）" : `；历史证据期望成员 ${selectedWindowChoice.expected_member_start_population} 个`}`
-            : `Start diagnostic: ${selectedWindowChoice.factor_ready_start_population}/${selectedWindowChoice.active_start_population} time-local members are factor-ready${selectedWindowChoice.expected_member_start_population === null ? " (fixed whitelist)" : `; ${selectedWindowChoice.expected_member_start_population} historical members expected`}`}</small>
-          <small>{chinese
-            ? `配置数据：暖机依赖从 ${selectedWindowChoice.history_coverage_start} 可用（${selectedWindowChoice.history_dataset_roles.join("、")}）；评价依赖从 ${selectedWindowChoice.result_coverage_start} 可用，公共结束 ${selectedWindowChoice.configuration_coverage_end}。${selectedWindowChoice.window.requested_start} 以现金净值、策略净值及 市场基准均为 1 开始比较。`
-            : `Configuration data: warm-up inputs are available from ${selectedWindowChoice.history_coverage_start} (${selectedWindowChoice.history_dataset_roles.join(", ")}); evaluation inputs are available from ${selectedWindowChoice.result_coverage_start}, with a common end of ${selectedWindowChoice.configuration_coverage_end}. Cash, strategy NAV, and market benchmark all start at 1 on ${selectedWindowChoice.window.requested_start}.`}</small></span>
-      </article> : null}
-      {choices.data && selectedWindowChoiceId === null ? <p className="scope-note">
-        {chinese ? "尚未选择窗口；系统不会自动编译或提交。" : "No window selected. The system will not compile or submit automatically."}
-      </p> : null}
-    </section> : null}
-    {launchError ? <div className="graph-message error" role="alert"><strong>{chinese ? "无法启动实验" : "Experiment launch failed"}</strong><span>{launchError}</span></div> : null}
-    <button type="button" disabled={busy || !draft || !selectedWindowChoiceId}
-      onClick={() => void launch()}>{busy
-        ? (chinese ? "正在编译并提交…" : "Compiling and submitting…")
-        : (chinese ? "确认窗口并启动实验" : "Confirm window and launch")}</button>
-  </section>;
-}
-
-function workspaceChangeLabel(change: ResearchWorkspaceChange, chinese: boolean): string {
-  const labels: Record<ResearchWorkspaceChange["code"], [string, string]> = {
-    catalog_revalidation_pending: ["正在重新校验。", "Revalidation is pending."],
-    assets_removed_for_asset_pool: [`已移除 ${change.count ?? 0} 个不属于当前资产池的自选资产。`, `${change.count ?? 0} selected assets outside the current Asset Pool were removed.`],
-    factors_removed_for_asset_pool: [`已移除 ${change.count ?? 0} 个不适用于新资产池的因子。`, `${change.count ?? 0} Factors unavailable in the new Asset Pool were removed.`],
-    model_cleared: ["旧模型不在当前方法目录中，已清除。", "The old Model is absent from the current catalog and was cleared."],
-    target_cleared: ["预测目标与新模型不兼容，请重新选择。", "The target is incompatible with the new Model; select it again."],
-    training_preset_cleared: ["训练预设与新模型不兼容，请重新选择。", "The training preset is incompatible with the new Model; select it again."],
-    strategy_cleared_for_asset_pool: ["旧策略与当前资产类型不兼容，已清除。", "The old Strategy is incompatible with the current asset type and was cleared."],
-    strategy_preset_cleared: ["策略预设已清除，请为当前变体重新选择。", "The Strategy preset was cleared; select one for the current variant."],
-    schedules_cleared: ["策略频率已清除，请在选定策略后重新确认。", "Schedules were cleared; confirm them after selecting a Strategy."],
-    schedules_removed: [`已移除 ${change.count ?? 0} 个不受新策略支持的频率。`, `${change.count ?? 0} unsupported schedules were removed.`],
-    defense_cleared: ["防御方法与新配置不兼容，已恢复为 none。", "The defense is incompatible with the new configuration and was reset to none."],
-  };
-  return labels[change.code][chinese ? 0 : 1];
-}
-
-function workspaceBlockerLabel(blocker: ResearchWorkspaceBlocker, chinese: boolean): string {
-  const labels: Record<ResearchWorkspaceBlocker["code"], [string, string]> = {
-    asset_pool_is_unknown: ["必须选择当前发布的资产池。", "Select a currently published Asset Pool."],
-    asset_subset_is_required: ["自定义资产子集至少需要选择一个资产。", "Select at least one asset for a custom subset."],
-    asset_is_not_available: ["自选资产中仍有不属于当前资产池的身份。", "A selected asset is unavailable in the current Asset Pool."],
-    asset_subset_is_smaller_than_strategy: ["自选资产数量小于当前 Top-K 策略要求。", "The selected asset subset is smaller than the current Top-K Strategy."],
-    factor_selection_is_required: ["至少选择一个合法因子。", "Select at least one legal Factor."],
-    factor_is_not_available: ["因子选择中仍有不属于当前资产池的项。", "A selected Factor is unavailable for the current Asset Pool."],
-    model_is_unknown: ["必须选择当前方法目录中的模型。", "Select a Model from the current method catalog."],
-    model_input_count_is_outside_contract: ["当前因子数量超出所选模型的输入范围。", "The selected Factor count is outside the Model input contract."],
-    model_target_is_required: ["必须重新选择模型支持的预测目标。", "Select a target supported by the Model."],
-    model_training_preset_is_required: ["必须重新选择模型支持的训练预设。", "Select a training preset supported by the Model."],
-    strategy_is_unknown_or_incompatible: ["必须选择与当前资产类型兼容的策略。", "Select a Strategy compatible with the current asset type."],
-    strategy_preset_is_required: ["必须为当前策略选择合法预设。", "Select a legal preset for the current Strategy."],
-    strategy_schedule_is_required_or_incompatible: ["至少选择一个当前策略支持的调仓频率。", "Select at least one schedule supported by the Strategy."],
-    defense_is_unknown: ["所选防御方法不在当前目录中。", "The selected defense is absent from the current catalog."],
-  };
-  return labels[blocker.code][chinese ? 0 : 1];
+function ModelEditor({branch, framework, onChange, zh}: {branch: BranchDraft; framework: FrameworkKey; onChange: (p: Partial<BranchDraft>) => void; zh: boolean}) {
+  const channel = branch.signals.sources[0]?.activation_channel ?? "";
+  const methods = useQuery({queryKey: ["framework-methods", channel], queryFn: () => api.researchMethods(channel), enabled: !!channel, retry: false});
+  const model = branch.signals.model;
+  const selected = methods.data?.methods.models.find(m => m.family_key === model.family_key);
+  const update = (patch: Partial<Chain["model"]>) => onChange({signals: {...branch.signals, model: {...model, ...patch}}});
+  const output = branch.signals.output;
+  return <><h2>{zh ? "聚合模型与信号输出" : "Model and signal output"}</h2>{methods.isError && <p role="alert">{failure(methods.error)}</p>}<label>{zh ? "模型" : "Model"}<select value={model.family_key} onChange={e => update({family_key: e.target.value, target_key: null, training_preset_key: null})}>{methods.data?.methods.models.filter(m => framework !== "timing" || m.execution_mode === "deterministic").filter(m => m.family_key !== "hierarchical_weighted_mean").map(m => <option key={m.family_key} value={m.family_key}>{m.name}</option>)}</select></label>{selected?.execution_mode === "supervised" && <><label>{zh ? "投资收益标签" : "Investment return target"}<select value={model.target_key ?? ""} onChange={e => update({target_key: e.target.value || null})}><option value="">{zh ? "请选择" : "Choose"}</option>{selected.target_keys.map(k => <option key={k}>{k}</option>)}</select></label><label>{zh ? "训练参数预设" : "Training preset"}<select value={model.training_preset_key ?? ""} onChange={e => update({training_preset_key: e.target.value || null})}><option value="">{zh ? "请选择" : "Choose"}</option>{selected.training_preset_keys.map(k => <option key={k}>{k}</option>)}</select></label></>}
+    <label>{zh ? "输出对应关系" : "Output binding"}<select value={output.method} onChange={e => onChange({signals: {...branch.signals, output: framework === "timing" ? {axis: "portfolio_scalar", method: e.target.value as "single_subject" | "equal_weight_subject_mean"} : e.target.value === "same_security_identity" ? {axis: "investment_security", method: "same_security_identity"} : {axis: "investment_security", method: "explicit_security_mapping", mappings: []}}})}>{framework === "timing" ? <><option value="single_subject">{zh ? "单一来源资产信号" : "Single subject"}</option><option value="equal_weight_subject_mean">{zh ? "来源资产信号等权平均" : "Equal-weight subject mean"}</option></> : <><option value="same_security_identity">{zh ? "按相同资产身份评分" : "Same security identity"}</option><option value="explicit_security_mapping">{zh ? "明确映射到投资资产" : "Explicit investment mapping"}</option></>}</select></label>
+    {output.method === "explicit_security_mapping" && <section>{output.mappings.map((m, i) => <div className="framework-grid" key={i}><label>{zh ? "来源资产 ID" : "Source subject ID"}<input value={m.source_subject_key} onChange={e => onChange({signals: {...branch.signals, output: {...output, mappings: output.mappings.map((x, j) => j === i ? {...x, source_subject_key: e.target.value} : x)}}})}/></label><label>{zh ? "投资资产 ID" : "Investment ID"}<input value={m.investment_security_key} onChange={e => onChange({signals: {...branch.signals, output: {...output, mappings: output.mappings.map((x, j) => j === i ? {...x, investment_security_key: e.target.value} : x)}}})}/></label><button onClick={() => onChange({signals: {...branch.signals, output: {...output, mappings: output.mappings.filter((_, j) => j !== i)}}})}>{zh ? "移除映射" : "Remove mapping"}</button></div>)}<button onClick={() => onChange({signals: {...branch.signals, output: {...output, mappings: [...output.mappings, {source_subject_key: "", investment_security_key: ""}]}}})}>{zh ? "添加映射" : "Add mapping"}</button></section>}
+    <p>{zh ? "择时输出一条组合级信号，仅控制总风险暴露；监督模型的标签始终对应投资资产。" : "Timing emits one portfolio signal. Supervised outcomes always belong to investments."}</p></>;
 }

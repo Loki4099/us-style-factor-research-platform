@@ -585,6 +585,52 @@
         "title": "CrossEventStep",
         "type": "object"
       },
+      "CrossSectionalBranch": {
+        "additionalProperties": false,
+        "properties": {
+          "allocation": {
+            "const": "equal_weight_selected",
+            "title": "Allocation",
+            "type": "string"
+          },
+          "framework": {
+            "const": "cross_sectional",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/SignalChain"
+          },
+          "top_k": {
+            "exclusiveMinimum": 0.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "top_k",
+          "allocation"
+        ],
+        "title": "CrossSectionalBranch",
+        "type": "object"
+      },
       "CrossSectionalRankStep": {
         "additionalProperties": false,
         "properties": {
@@ -4795,6 +4841,45 @@
         "title": "DomainCapability",
         "type": "object"
       },
+      "ExecutionSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "cash": {
+            "const": "zero_return_no_leverage",
+            "title": "Cash",
+            "type": "string"
+          },
+          "composition": {
+            "const": "latest_base_target_times_exposure",
+            "title": "Composition",
+            "type": "string"
+          },
+          "execution": {
+            "const": "next_legal_investment_session_open",
+            "title": "Execution",
+            "type": "string"
+          },
+          "independent_timing_base": {
+            "const": "equal_weight_eligible_investments_at_decision",
+            "title": "Independent Timing Base",
+            "type": "string"
+          },
+          "simultaneous_update": {
+            "const": "apply_both_then_net_once",
+            "title": "Simultaneous Update",
+            "type": "string"
+          }
+        },
+        "required": [
+          "composition",
+          "independent_timing_base",
+          "simultaneous_update",
+          "execution",
+          "cash"
+        ],
+        "title": "ExecutionSelection",
+        "type": "object"
+      },
       "ExpressionAxis": {
         "enum": [
           "security_panel",
@@ -5550,6 +5635,67 @@
         "title": "FactorResearchTaxonomy",
         "type": "object"
       },
+      "FactorSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "definition_id": {
+            "minLength": 1,
+            "title": "Definition Id",
+            "type": "string"
+          },
+          "signal_key": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "source_key": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Source Key",
+            "type": "string"
+          },
+          "transforms": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_event": "#/components/schemas/CrossEventStep",
+                  "cs_rank": "#/components/schemas/CrossSectionalRankStep",
+                  "cs_zscore": "#/components/schemas/CrossSectionalZScoreStep",
+                  "signed_view": "#/components/schemas/SignedViewStep",
+                  "threshold_state": "#/components/schemas/ThresholdStateStep"
+                },
+                "propertyName": "transform"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CrossSectionalRankStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossSectionalZScoreStep"
+                },
+                {
+                  "$ref": "#/components/schemas/SignedViewStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ThresholdStateStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossEventStep"
+                }
+              ]
+            },
+            "title": "Transforms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "signal_key",
+          "source_key",
+          "definition_id",
+          "transforms"
+        ],
+        "title": "FactorSelection",
+        "type": "object"
+      },
       "FactorSelectionResolution": {
         "additionalProperties": false,
         "properties": {
@@ -5950,6 +6096,432 @@
         "title": "FormulaSymbol",
         "type": "object"
       },
+      "FrameworkCompiled": {
+        "additionalProperties": false,
+        "properties": {
+          "branch_count": {
+            "title": "Branch Count",
+            "type": "integer"
+          },
+          "compiled_id": {
+            "format": "uuid",
+            "title": "Compiled Id",
+            "type": "string"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "history_start": {
+            "format": "date",
+            "title": "History Start",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "compiled_id",
+          "fingerprint",
+          "start",
+          "end",
+          "history_start",
+          "branch_count",
+          "selection"
+        ],
+        "title": "FrameworkCompiled",
+        "type": "object"
+      },
+      "FrameworkDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "maximum_signal_age_days": {
+            "default": 10,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Maximum Signal Age Days",
+            "type": "integer"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/FrameworkExperimentSelection-Input"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "selection"
+        ],
+        "title": "FrameworkDraft",
+        "type": "object"
+      },
+      "FrameworkEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "daily_path": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Daily Path",
+            "type": "array"
+          },
+          "result_id": {
+            "format": "uuid",
+            "title": "Result Id",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "timing_trace": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Timing Trace",
+            "type": "array"
+          }
+        },
+        "required": [
+          "task_id",
+          "result_id",
+          "daily_path",
+          "targets",
+          "timing_trace"
+        ],
+        "title": "FrameworkEvidence",
+        "type": "object"
+      },
+      "FrameworkExperimentSelection-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_sectional": "#/components/schemas/CrossSectionalBranch",
+                  "timing": "#/components/schemas/TimingBranch-Input"
+                },
+                "propertyName": "framework"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CrossSectionalBranch"
+                },
+                {
+                  "$ref": "#/components/schemas/TimingBranch-Input"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Branches",
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSelection"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/InvestmentSelection"
+          },
+          "schema_version": {
+            "const": "v0.25.framework_experiment.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "investment",
+          "branches",
+          "execution"
+        ],
+        "title": "FrameworkExperimentSelection",
+        "type": "object"
+      },
+      "FrameworkExperimentSelection-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_sectional": "#/components/schemas/CrossSectionalBranch",
+                  "timing": "#/components/schemas/TimingBranch-Output"
+                },
+                "propertyName": "framework"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CrossSectionalBranch"
+                },
+                {
+                  "$ref": "#/components/schemas/TimingBranch-Output"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Branches",
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSelection"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/InvestmentSelection"
+          },
+          "schema_version": {
+            "const": "v0.25.framework_experiment.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "investment",
+          "branches",
+          "execution"
+        ],
+        "title": "FrameworkExperimentSelection",
+        "type": "object"
+      },
+      "FrameworkPathSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_profile": {
+            "title": "Cost Profile",
+            "type": "string"
+          },
+          "cross_frequency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cross Frequency"
+          },
+          "maximum_drawdown": {
+            "title": "Maximum Drawdown",
+            "type": "number"
+          },
+          "result_id": {
+            "format": "uuid",
+            "title": "Result Id",
+            "type": "string"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          },
+          "target_fingerprint": {
+            "title": "Target Fingerprint",
+            "type": "string"
+          },
+          "timing_frequency": {
+            "anyOf": [
+              {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing Frequency"
+          },
+          "total_return": {
+            "title": "Total Return",
+            "type": "number"
+          }
+        },
+        "required": [
+          "result_id",
+          "cross_frequency",
+          "timing_frequency",
+          "cost_profile",
+          "total_return",
+          "maximum_drawdown",
+          "sessions",
+          "target_fingerprint"
+        ],
+        "title": "FrameworkPathSummary",
+        "type": "object"
+      },
+      "FrameworkResultSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "input_fingerprint": {
+            "title": "Input Fingerprint",
+            "type": "string"
+          },
+          "paths": {
+            "items": {
+              "$ref": "#/components/schemas/FrameworkPathSummary"
+            },
+            "title": "Paths",
+            "type": "array"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "input_fingerprint",
+          "paths"
+        ],
+        "title": "FrameworkResultSummary",
+        "type": "object"
+      },
+      "FrameworkSubmit": {
+        "additionalProperties": false,
+        "properties": {
+          "compiled_id": {
+            "format": "uuid",
+            "title": "Compiled Id",
+            "type": "string"
+          },
+          "submission_key": {
+            "format": "uuid",
+            "title": "Submission Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "compiled_id",
+          "submission_key"
+        ],
+        "title": "FrameworkSubmit",
+        "type": "object"
+      },
+      "FrameworkTask": {
+        "additionalProperties": false,
+        "properties": {
+          "cancellation_requested": {
+            "default": false,
+            "title": "Cancellation Requested",
+            "type": "boolean"
+          },
+          "compiled_id": {
+            "format": "uuid",
+            "title": "Compiled Id",
+            "type": "string"
+          },
+          "completed_units": {
+            "title": "Completed Units",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "total_units": {
+            "title": "Total Units",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "compiled_id",
+          "status",
+          "stage",
+          "completed_units",
+          "total_units",
+          "updated_at"
+        ],
+        "title": "FrameworkTask",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "properties": {
@@ -6017,6 +6589,76 @@
         "title": "HistoryContract",
         "type": "object"
       },
+      "IdentityOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "const": "investment_security",
+            "title": "Axis",
+            "type": "string"
+          },
+          "method": {
+            "const": "same_security_identity",
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "axis"
+        ],
+        "title": "IdentityOutput",
+        "type": "object"
+      },
+      "InvestmentSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_channel": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Activation Channel",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/SubjectSelection"
+          }
+        },
+        "required": [
+          "activation_channel",
+          "selection"
+        ],
+        "title": "InvestmentSelection",
+        "type": "object"
+      },
+      "MappedOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "const": "investment_security",
+            "title": "Axis",
+            "type": "string"
+          },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityMapping"
+            },
+            "minItems": 1,
+            "title": "Mappings",
+            "type": "array"
+          },
+          "method": {
+            "const": "explicit_security_mapping",
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "axis",
+          "mappings"
+        ],
+        "title": "MappedOutput",
+        "type": "object"
+      },
       "ModelInteractionSpec": {
         "additionalProperties": false,
         "properties": {
@@ -6054,6 +6696,70 @@
           "interaction_fingerprint"
         ],
         "title": "ModelInteractionSpec",
+        "type": "object"
+      },
+      "ModelSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "family_key": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Family Key",
+            "type": "string"
+          },
+          "ordered_signal_keys": {
+            "items": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Ordered Signal Keys",
+            "type": "array"
+          },
+          "parameter_preset_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameter Preset Key"
+          },
+          "target_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Key"
+          },
+          "training_preset_key": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Preset Key"
+          }
+        },
+        "required": [
+          "family_key",
+          "ordered_signal_keys",
+          "parameter_preset_key",
+          "training_preset_key",
+          "target_key"
+        ],
+        "title": "ModelSelection",
         "type": "object"
       },
       "ModelTrainingFeatureValuesRef": {
@@ -6296,6 +7002,225 @@
         "title": "OrderedModelFeatureSchema",
         "type": "object"
       },
+      "ProductTimingAvailability": {
+        "properties": {
+          "can_run": {
+            "title": "Can Run",
+            "type": "boolean"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_version_id": {
+            "format": "uuid",
+            "title": "Product Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_key",
+          "product_version_id",
+          "can_run"
+        ],
+        "title": "ProductTimingAvailability",
+        "type": "object"
+      },
+      "ProductTimingView": {
+        "additionalProperties": false,
+        "properties": {
+          "cash_weight": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Weight"
+          },
+          "decision_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Session"
+          },
+          "effective_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Session"
+          },
+          "emit_target": {
+            "title": "Emit Target",
+            "type": "boolean"
+          },
+          "known_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known At"
+          },
+          "parent_decision_session": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Decision Session"
+          },
+          "percentile": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percentile"
+          },
+          "product_key": {
+            "title": "Product Key",
+            "type": "string"
+          },
+          "product_version_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Version Id"
+          },
+          "published_sessions": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Published Sessions",
+            "type": "array"
+          },
+          "raw_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Value"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "reused": {
+            "default": false,
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "risk_scalar": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Scalar"
+          },
+          "schema_version": {
+            "const": "product_timing_view.v1",
+            "default": "product_timing_view.v1",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "neutral",
+                  "defensive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "target_identity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Identity"
+          },
+          "weights": {
+            "items": {
+              "$ref": "#/components/schemas/TimingTargetWeight"
+            },
+            "title": "Weights",
+            "type": "array"
+          }
+        },
+        "required": [
+          "product_key",
+          "product_version_id",
+          "decision_session",
+          "effective_session",
+          "known_at",
+          "parent_decision_session",
+          "state",
+          "ready",
+          "raw_value",
+          "percentile",
+          "risk_scalar",
+          "cash_weight",
+          "emit_target",
+          "target_identity",
+          "weights"
+        ],
+        "title": "ProductTimingView",
+        "type": "object"
+      },
       "QualitySummary": {
         "additionalProperties": false,
         "properties": {
@@ -6321,6 +7246,51 @@
           "state"
         ],
         "title": "QualitySummary",
+        "type": "object"
+      },
+      "ScalarOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "const": "portfolio_scalar",
+            "title": "Axis",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "single_subject",
+              "equal_weight_subject_mean"
+            ],
+            "title": "Method",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method",
+          "axis"
+        ],
+        "title": "ScalarOutput",
+        "type": "object"
+      },
+      "SecurityMapping": {
+        "additionalProperties": false,
+        "properties": {
+          "investment_security_key": {
+            "minLength": 1,
+            "title": "Investment Security Key",
+            "type": "string"
+          },
+          "source_subject_key": {
+            "minLength": 1,
+            "title": "Source Subject Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_subject_key",
+          "investment_security_key"
+        ],
+        "title": "SecurityMapping",
         "type": "object"
       },
       "SessionContextResponse": {
@@ -6360,6 +7330,98 @@
           "authentication_source"
         ],
         "title": "SessionContextResponse",
+        "type": "object"
+      },
+      "SignalChain": {
+        "additionalProperties": false,
+        "properties": {
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/FactorSelection"
+            },
+            "minItems": 1,
+            "title": "Factors",
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "output": {
+            "discriminator": {
+              "mapping": {
+                "equal_weight_subject_mean": "#/components/schemas/ScalarOutput",
+                "explicit_security_mapping": "#/components/schemas/MappedOutput",
+                "same_security_identity": "#/components/schemas/IdentityOutput",
+                "single_subject": "#/components/schemas/ScalarOutput"
+              },
+              "propertyName": "method"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IdentityOutput"
+              },
+              {
+                "$ref": "#/components/schemas/MappedOutput"
+              },
+              {
+                "$ref": "#/components/schemas/ScalarOutput"
+              }
+            ],
+            "title": "Output"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SignalSourceSelection"
+            },
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sources",
+          "factors",
+          "model",
+          "output"
+        ],
+        "title": "SignalChain",
+        "type": "object"
+      },
+      "SignalSourceSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "activation_channel": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Activation Channel",
+            "type": "string"
+          },
+          "dataset_role": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Dataset Role",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/SubjectSelection"
+          },
+          "source_key": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Source Key",
+            "type": "string"
+          },
+          "source_kind": {
+            "const": "ohlcv",
+            "title": "Source Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_key",
+          "source_kind",
+          "activation_channel",
+          "dataset_role",
+          "selection"
+        ],
+        "title": "SignalSourceSelection",
         "type": "object"
       },
       "SignalViewCompileRequest": {
@@ -6456,6 +7518,33 @@
         "title": "SignedViewStep",
         "type": "object"
       },
+      "SubjectSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "enum": [
+              "all_pool",
+              "subset"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "subject_keys": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Subject Keys",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "subject_keys"
+        ],
+        "title": "SubjectSelection",
+        "type": "object"
+      },
       "ThresholdStateStep": {
         "additionalProperties": false,
         "properties": {
@@ -6495,6 +7584,310 @@
           "threshold"
         ],
         "title": "ThresholdStateStep",
+        "type": "object"
+      },
+      "TimingBranch-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "framework": {
+            "const": "timing",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "neutral_target_exposure_percent": {
+            "const": 100,
+            "title": "Neutral Target Exposure Percent",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/TimingRule-Input"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/SignalChain"
+          },
+          "triggered_target_exposure_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Triggered Target Exposure Percent"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "rule",
+          "triggered_target_exposure_percent",
+          "neutral_target_exposure_percent"
+        ],
+        "title": "TimingBranch",
+        "type": "object"
+      },
+      "TimingBranch-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "framework": {
+            "const": "timing",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "neutral_target_exposure_percent": {
+            "const": 100,
+            "title": "Neutral Target Exposure Percent",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/TimingRule-Output"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/SignalChain"
+          },
+          "triggered_target_exposure_percent": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Triggered Target Exposure Percent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "rule",
+          "triggered_target_exposure_percent",
+          "neutral_target_exposure_percent"
+        ],
+        "title": "TimingBranch",
+        "type": "object"
+      },
+      "TimingRule-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_percentile": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Entry Percentile"
+          },
+          "exit_percentile": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Exit Percentile"
+          },
+          "first_ready_policy": {
+            "enum": [
+              "neutral",
+              "apply_thresholds"
+            ],
+            "title": "First Ready Policy",
+            "type": "string"
+          },
+          "method": {
+            "const": "expanding_percentile_hysteresis",
+            "title": "Method",
+            "type": "string"
+          },
+          "minimum_reference_observations": {
+            "exclusiveMinimum": 0.0,
+            "title": "Minimum Reference Observations",
+            "type": "integer"
+          },
+          "percentile_tie_policy": {
+            "const": "historical_less_than_or_equal",
+            "title": "Percentile Tie Policy",
+            "type": "string"
+          },
+          "post_ready_missing_state": {
+            "const": "carry_last_valid",
+            "title": "Post Ready Missing State",
+            "type": "string"
+          },
+          "pre_ready_state": {
+            "const": "neutral",
+            "title": "Pre Ready State",
+            "type": "string"
+          },
+          "reference_frequency": {
+            "const": "daily",
+            "title": "Reference Frequency",
+            "type": "string"
+          },
+          "reference_policy": {
+            "const": "finite_observations_strictly_before_current",
+            "title": "Reference Policy",
+            "type": "string"
+          },
+          "risk_map": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Risk Map",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "minimum_reference_observations",
+          "entry_percentile",
+          "exit_percentile",
+          "risk_map",
+          "first_ready_policy",
+          "reference_frequency",
+          "reference_policy",
+          "percentile_tie_policy",
+          "pre_ready_state",
+          "post_ready_missing_state"
+        ],
+        "title": "TimingRule",
+        "type": "object"
+      },
+      "TimingRule-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "entry_percentile": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Entry Percentile",
+            "type": "string"
+          },
+          "exit_percentile": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Exit Percentile",
+            "type": "string"
+          },
+          "first_ready_policy": {
+            "enum": [
+              "neutral",
+              "apply_thresholds"
+            ],
+            "title": "First Ready Policy",
+            "type": "string"
+          },
+          "method": {
+            "const": "expanding_percentile_hysteresis",
+            "title": "Method",
+            "type": "string"
+          },
+          "minimum_reference_observations": {
+            "exclusiveMinimum": 0.0,
+            "title": "Minimum Reference Observations",
+            "type": "integer"
+          },
+          "percentile_tie_policy": {
+            "const": "historical_less_than_or_equal",
+            "title": "Percentile Tie Policy",
+            "type": "string"
+          },
+          "post_ready_missing_state": {
+            "const": "carry_last_valid",
+            "title": "Post Ready Missing State",
+            "type": "string"
+          },
+          "pre_ready_state": {
+            "const": "neutral",
+            "title": "Pre Ready State",
+            "type": "string"
+          },
+          "reference_frequency": {
+            "const": "daily",
+            "title": "Reference Frequency",
+            "type": "string"
+          },
+          "reference_policy": {
+            "const": "finite_observations_strictly_before_current",
+            "title": "Reference Policy",
+            "type": "string"
+          },
+          "risk_map": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Risk Map",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "minimum_reference_observations",
+          "entry_percentile",
+          "exit_percentile",
+          "risk_map",
+          "first_ready_policy",
+          "reference_frequency",
+          "reference_policy",
+          "percentile_tie_policy",
+          "pre_ready_state",
+          "post_ready_missing_state"
+        ],
+        "title": "TimingRule",
+        "type": "object"
+      },
+      "TimingTargetWeight": {
+        "properties": {
+          "security_sid": {
+            "title": "Security Sid",
+            "type": "string"
+          },
+          "target_weight": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Target Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "security_sid",
+          "target_weight"
+        ],
+        "title": "TimingTargetWeight",
         "type": "object"
       },
       "TradableAssetType": {
@@ -9255,6 +10648,794 @@
         ]
       }
     },
+    "/api/v2/current/framework/compilations": {
+      "post": {
+        "operationId": "compile_plan_api_v2_current_framework_compilations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameworkDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkCompiled"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Compile Plan",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks": {
+      "post": {
+        "operationId": "submit_api_v2_current_framework_tasks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameworkSubmit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Submit",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks/{task_id}": {
+      "delete": {
+        "operationId": "release_api_v2_current_framework_tasks__task_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Release",
+        "tags": [
+          "experiment-current"
+        ]
+      },
+      "get": {
+        "operationId": "status_api_v2_current_framework_tasks__task_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks/{task_id}/cancel": {
+      "post": {
+        "operationId": "cancel_api_v2_current_framework_tasks__task_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks/{task_id}/result": {
+      "get": {
+        "operationId": "result_api_v2_current_framework_tasks__task_id__result_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkResultSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Result",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}": {
+      "get": {
+        "operationId": "evidence_api_v2_current_framework_tasks__task_id__result__result_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkEvidence"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Evidence",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
     "/api/v2/current/operators": {
       "get": {
         "operationId": "current_operators_api_v2_current_operators_get",
@@ -9465,6 +11646,111 @@
         "summary": "Current Operator Detail",
         "tags": [
           "factor-current"
+        ]
+      }
+    },
+    "/api/v2/current/product-timing": {
+      "get": {
+        "operationId": "availability_api_v2_current_product_timing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductTimingAvailability"
+                  },
+                  "title": "Response Availability Api V2 Current Product Timing Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Availability",
+        "tags": [
+          "product-timing"
         ]
       }
     },
@@ -10296,6 +12582,247 @@
         "summary": "Suspend Current Product",
         "tags": [
           "product-current"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}/timing": {
+      "get": {
+        "operationId": "current_api_v2_current_products__product_key__timing_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTimingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Current",
+        "tags": [
+          "product-timing"
+        ]
+      }
+    },
+    "/api/v2/current/products/{product_key}/timing/run": {
+      "post": {
+        "operationId": "run_api_v2_current_products__product_key__timing_run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_key",
+            "required": true,
+            "schema": {
+              "title": "Product Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_product_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Product Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductTimingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Run",
+        "tags": [
+          "product-timing"
         ]
       }
     },

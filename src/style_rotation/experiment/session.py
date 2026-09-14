@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
@@ -37,6 +38,10 @@ class ExperimentTaskControl:
         self._plans: dict[uuid.UUID, tuple[str, ExperimentPlan, datetime]] = {}
         self._task_owners: dict[uuid.UUID, str] = {}
         self._submissions: dict[tuple[str, uuid.UUID], tuple[uuid.UUID, uuid.UUID]] = {}
+
+    @property
+    def execution_lane(self) -> ThreadPoolExecutor:
+        return self._scheduler.execution_lane
 
     def register(self, plan: ExperimentPlan, *, actor_key: str) -> CompiledExperimentPlan:
         """Register one server-compiled plan and return an opaque session identity."""
@@ -122,9 +127,7 @@ class ExperimentTaskControl:
             stale_submissions = tuple(
                 key for key, value in self._submissions.items() if value[1] == task_id
             )
-            compiled_ids = {
-                self._submissions[key][0] for key in stale_submissions
-            }
+            compiled_ids = {self._submissions[key][0] for key in stale_submissions}
             for key in stale_submissions:
                 self._submissions.pop(key, None)
             active_compiled_ids = {value[0] for value in self._submissions.values()}

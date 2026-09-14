@@ -1,3 +1,4 @@
+import { blankFramework, writeFramework } from "../research/frameworkState";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -339,6 +340,11 @@ function installApi() {
 beforeEach(() => {
   queryClient.clear();
   window.sessionStorage.clear();
+  const state = blankFramework();
+  state.investment.activation_channel = "research_us_stock_sp500_historical";
+  state.branches.cross_sectional.signals.sources = [{source_key: "source", source_kind: "ohlcv", activation_channel: "research_us_stock_sp500_historical", dataset_role: "valuation_market", selection: {mode: "all_pool", subject_keys: []}}];
+  state.branches.cross_sectional.signals.factors = [{signal_key: "f", source_key: "source", definition_id: "core.total_return.w20", transforms: []}];
+  writeFramework(state);
   window.history.replaceState({}, "", "/factors?lang=zh-CN");
 });
 
@@ -357,8 +363,8 @@ test("mounted Factor catalog reaches every unique definition across pages", asyn
   fireEvent.click(screen.getByRole("button", { name: /加载下一页|Load next page/ }));
 
   expect(await screen.findByText("85 / 85")).toBeInTheDocument();
-  expect(screen.getAllByRole("checkbox")).toHaveLength(85);
-  expect(new Set(screen.getAllByRole("checkbox").map(
+  expect(screen.getAllByRole("checkbox", {name: /^(Select|Remove) /})).toHaveLength(85);
+  expect(new Set(screen.getAllByRole("checkbox", {name: /^(Select|Remove) /}).map(
     (item) => item.getAttribute("aria-label"),
   )).size).toBe(85);
   expect(screen.getByRole("checkbox", {

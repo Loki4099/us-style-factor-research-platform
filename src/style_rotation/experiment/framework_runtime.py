@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import NAMESPACE_URL, uuid5
@@ -24,6 +25,7 @@ from style_rotation.experiment.backtest_runtime import (
 )
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
+    ResolvedFrameworkInputs,
     align_framework_features,
 )
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
@@ -60,11 +62,20 @@ def run_framework_experiment(
     factors: FactorMaterializationService,
     signals: SignalMaterializationService,
     maximum_signal_age: timedelta,
+    resolved_inputs: ResolvedFrameworkInputs | None = None,
+    on_progress: Callable[[str, int, int], None] | None = None,
 ) -> FrameworkExperimentResult:
     selection = selection.model_copy(
         update={"branches": tuple(sorted(selection.branches, key=lambda b: b.framework))}
     )
-    resolved = resolver.resolve(selection, window=window)
+
+    def progress(stage: str, done: int = 0, total: int = 1) -> None:
+        if on_progress is not None:
+            on_progress(stage, done, total)
+
+    progress("resolve_inputs")
+    resolved = resolved_inputs or resolver.resolve(selection, window=window)
+    progress("materialize_signals")
     materialized = resolver.materialize(resolved, factors=factors, signals=signals)
     investment = contexts.load_required_inputs(resolved.investment)
     calendar = daily_decision_calendar(investment)
@@ -78,6 +89,7 @@ def run_framework_experiment(
     investment_ids = {
         s.security_key: str(s.security_sid) for s in resolved.investment.security_asset_states
     }
+    progress("model_scores")
     for branch in resolved.branches:
         definition = definitions[branch.framework]
         request = branch.model_request
@@ -173,13 +185,18 @@ def run_framework_experiment(
         }
     )
     targets = build_framework_targets(selection, investment, scores, input_fingerprint=identity)
-    backtests = tuple(
-        run_investment_target_plan(
-            investment,
-            target.plan,
-            BacktestRunRequest(uuid5(NAMESPACE_URL, target.plan.fingerprint + cost), cost),
-        )
-        for target in targets
-        for cost in ("standard_10bps_per_side", "stress_20bps_per_side")
-    )
+    backtest_items: list[InvestmentBacktestResult] = []
+    total = len(targets) * 2
+    for target in targets:
+        for cost in ("standard_10bps_per_side", "stress_20bps_per_side"):
+            progress("simulate_backtest", len(backtest_items), total)
+            backtest_items.append(
+                run_investment_target_plan(
+                    investment,
+                    target.plan,
+                    BacktestRunRequest(uuid5(NAMESPACE_URL, target.plan.fingerprint + cost), cost),
+                )
+            )
+    backtests = tuple(backtest_items)
+    progress("completed", total, total)
     return FrameworkExperimentResult(identity, scores, targets, backtests, trained_models)
