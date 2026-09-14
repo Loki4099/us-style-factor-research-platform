@@ -28,5 +28,17 @@
     "wp4-ui-backend.log",
     "wp4-ui-targeted.log",
     "wp4-window-diagnostic.log"
-  ]
+  ],
+  "followup": {
+    "frontend_tests": 53,
+    "targeted_backend_tests": 9,
+    "stale_end_browser_verified": true,
+    "market_assets_verified": [
+      "A",
+      "CAR"
+    ],
+    "market_bars_each": 754,
+    "market_asof": "2026-06-30",
+    "wp5": "paused"
+  }
 }

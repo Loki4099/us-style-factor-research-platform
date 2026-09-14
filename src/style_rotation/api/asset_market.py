@@ -32,18 +32,27 @@ def read_asset_market(
         raise LookupError("asset_not_in_selected_pool")
     binding = pool.binding("valuation_market")
     end = min(pool.coverage_end, binding.coverage_end)
-    start = max(binding.coverage_start, end - timedelta(days=3 * 366))
-    frame = pools.load_dataset(
+    # Profile observations are independent of historical pool membership eligibility.
+    # Resolve listings from this bound pool, not all catalog versions of a Security.
+    listings = sorted({str(s.listing_sid) for s in pool.asset_states
+                       if s.security_sid == security_sid})
+    frames = [pools.load_dataset(
         pool,
         role="valuation_market",
         data_root=root,
-        start=start,
+        start=binding.coverage_start,
         end=end,
-        reference_security_key=member.security_key,
-    )
+        dataset_subject_key=listing,
+        enforce_asset_state=False,
+    ) for listing in listings]
+    frame = pd.concat(frames, ignore_index=True)
     frame = frame.loc[frame.security_sid.astype(str) == str(security_sid)].sort_values(
         "session_date"
     )
+    if not frame.empty:
+        last = pd.to_datetime(frame.session_date).max().date()
+        frame = frame.loc[pd.to_datetime(frame.session_date).dt.date >=
+                          last - timedelta(days=3 * 366)]
     bars = []
     for row in frame.to_dict("records"):
         close = pd.to_numeric(row.get("close_adj"), errors="coerce")

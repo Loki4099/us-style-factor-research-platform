@@ -209,3 +209,30 @@ def test_automatic_window_discloses_signal_gaps_and_custom_window_is_not_silentl
             FrameworkDraft(selection=doc, start=date(2007, 1, 2), end=date(2007, 1, 10)),
             actor="one",
         )
+
+
+def test_market_profile_uses_bound_listing_and_asset_own_history(service, monkeypatch):
+    import pandas as pd
+
+    from style_rotation.api.asset_market import read_asset_market
+
+    channel = request().selection.investment.activation_channel
+    pool = service.pools.resolve(profile="research_backtest", activation_channel=channel)
+    member = pool.asset_states[0]
+    calls = []
+
+    def history(*args, **kwargs):
+        calls.append(kwargs)
+        return pd.DataFrame({
+            "security_sid": [str(member.security_sid)] * 2,
+            "session_date": [date(2000, 1, 3), date(2000, 1, 4)],
+            "close_adj": [10.0, 11.0],
+            "volume_provider_split_normalized": [100.0, 200.0],
+        })
+
+    monkeypatch.setattr(service.pools, "load_dataset", history)
+    result = read_asset_market(service.pools, service.data_root, channel, member.security_sid)
+    assert result.bars[-1].session_date == date(2000, 1, 4)
+    assert calls[0]["dataset_subject_key"] == str(member.listing_sid)
+    assert calls[0]["enforce_asset_state"] is False
+    assert "reference_security_key" not in calls[0]

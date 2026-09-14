@@ -159,3 +159,23 @@ test("asset card selection and search survive a profile round trip", async () =>
   expect(readFramework().investment.selection.subject_keys).toEqual(["us:xnas:AAPL"]);
   scroll.mockRestore();
 });
+
+
+test("stale end date cannot block discovering the automatic window", async () => {
+  const state = readFramework(); state.end = "2099-01-01"; writeFramework(state);
+  installApi();
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (String(input).endsWith("/framework/compilations") && body.end === "2099-01-01") {
+      return Response.json({code: "framework_configuration_invalid", message: "invalid", details: {reason: "framework_window_outside_ready_coverage:2025-01-02:2026-08-27"}}, {status: 422});
+    }
+    return original(input, init);
+  }));
+  render(<App />);
+  await waitFor(() => expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02"));
+  expect(screen.getByLabelText("结束日期")).toHaveValue("2099-01-01");
+  expect(screen.getByText(/所选日期超出当前配置的可用范围/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", {name: "使用全部可用历史"}));
+  await waitFor(() => expect(screen.getByLabelText("结束日期")).toHaveValue("2026-08-27"));
+});
