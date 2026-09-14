@@ -22,6 +22,80 @@ class DatasetFieldRefSeed(StrictModel):
     field_name: Key
 
 
+class ExpandingPercentileTimingRuleSeed(StrictModel):
+    """Asset selection belongs to the strategy binding, never to the factor formula."""
+
+    rule_type: Literal["expanding_percentile_hysteresis"]
+    minimum_reference_observations: int = Field(ge=1)
+    entry_percentile: CanonicalDecimal
+    exit_percentile: CanonicalDecimal
+    risk_map: Literal[1, -1]
+    percentile_tie_policy: Literal["historical_less_than_or_equal"]
+    reference_policy: Literal["finite_observations_strictly_before_current"]
+    first_ready_policy: Literal["neutral", "apply_thresholds"]
+    pre_ready_state: Literal["neutral"]
+    post_ready_missing_state: Literal["carry_last_valid"]
+    observation_frequency: Literal["daily"]
+    activation: Literal["next_session"]
+
+    @model_validator(mode="after")
+    def validate_thresholds(self) -> ExpandingPercentileTimingRuleSeed:
+        if (
+            not Decimal(0)
+            <= Decimal(self.exit_percentile)
+            < Decimal(self.entry_percentile)
+            <= Decimal(1)
+        ):
+            raise ValueError("Timing thresholds must satisfy 0 <= exit < entry <= 1")
+        return self
+
+
+class MarketTimingInputBindingSeed(StrictModel):
+    scope: Literal["MARKET"]
+    factor_definition_id: str = Field(min_length=1)
+    anchor_security: str = Field(min_length=1)
+    factor_series_revision_id: str = Field(min_length=1)
+
+
+class ScalarRiskOverlayRuleSeed(StrictModel):
+    neutral_exposure: CanonicalDecimal
+    defensive_floor: CanonicalDecimal
+    cash_mode: Literal["CASH_ZERO"]
+
+    @model_validator(mode="after")
+    def validate_exposure(self) -> ScalarRiskOverlayRuleSeed:
+        if Decimal(self.neutral_exposure) != 1:
+            raise ValueError("Scalar overlay neutral exposure must equal one")
+        if not Decimal(0) <= Decimal(self.defensive_floor) <= 1:
+            raise ValueError("Scalar overlay floor must be inside [0, 1]")
+        return self
+
+
+class MarketTimingMethodSeed(StrictModel):
+    method_key: Key
+    name: str = Field(min_length=1)
+    version_number: int = Field(ge=1)
+    rule: ExpandingPercentileTimingRuleSeed
+    allocation: ScalarRiskOverlayRuleSeed
+    input_dataset_field_ref: DatasetFieldRefSeed
+    output_dataset_field_ref: DatasetFieldRefSeed
+    parent_target_sources: tuple[Literal["cross_sectional", "fixed_basket"], ...]
+    target_composition: Literal["latest_legal_parent_target_times_scalar"]
+    execution: Literal["net_once_next_legal_open_retry_exact_target"]
+    identity_fields: tuple[str, ...]
+
+    @model_validator(mode="after")
+    def validate_method(self) -> MarketTimingMethodSeed:
+        if set(self.parent_target_sources) != {"cross_sectional", "fixed_basket"}:
+            raise ValueError("Market timing must support rotation and independent basket research")
+        if set(self.identity_fields) != {
+            "parent_target_id", "parent_target_fingerprint", "timing_stream_fingerprint",
+            "allocation_rule", "calendar_revision_id", "execution_sessions",
+        }:
+            raise ValueError("Market timing target identity is incomplete")
+        return self
+
+
 class SecurityRefSeed(StrictModel):
     """Resolve one Security from the exact data bindings pinned by a run."""
 

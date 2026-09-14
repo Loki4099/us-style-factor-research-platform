@@ -8,6 +8,7 @@ import {
   api,
   type CurrentProductDetail,
 } from "../api/client";
+import { ProductTimingPanel } from "./ProductTimingPanel";
 
 type ProductBacktest = CurrentProductDetail["backtests"][number];
 
@@ -98,10 +99,40 @@ export function ProductsPage() {
   const { productKey } = useParams<{ productKey: string }>();
   const catalog = useQuery({ queryKey: ["products"], queryFn: api.products });
   const catalogItems = catalog.data?.items ?? [];
+  const marketFilter = search.get("market") ?? "";
+  const assetFilter = search.get("asset") ?? "";
+  const marketOptions = [...new Set(catalogItems.map(item => item.market_key ?? "unknown"))].sort();
+  const assetOptions = [...new Set(catalogItems.map(item => item.instrument_family ?? "unknown"))].sort();
+  const filteredItems = catalogItems.filter(item =>
+    (!marketFilter || (item.market_key ?? "unknown") === marketFilter) &&
+    (!assetFilter || (item.instrument_family ?? "unknown") === assetFilter),
+  );
+  const marketLabel = (key: string) => key === "CN" ? t("product.marketCN")
+    : key === "US" ? t("product.marketUS") : key === "unknown" ? t("product.unclassified") : key;
+  const assetLabel = (key: string) => key === "stock" ? t("product.assetStock")
+    : key === "etf" ? "ETF" : key === "unknown" ? t("product.unclassified") : key;
+  const updateFilter = (key: "market" | "asset", value: string) => {
+    const next = new URLSearchParams(search);
+    if (value) next.set(key, value); else next.delete(key);
+    setSearch(next);
+  };
+  const clearFilters = () => {
+    const next = new URLSearchParams(search);
+    next.delete("market"); next.delete("asset"); setSearch(next);
+  };
   const legacyKey = search.get("product");
   const selectedKey = productKey ?? null;
   const selectedVersion = search.get("version") ?? undefined;
-  const languageSearch = search.get("lang") ? `?lang=${encodeURIComponent(search.get("lang")!)}` : "";
+  const timingAvailability = useQuery({
+    queryKey: ["product-timing-availability"], queryFn: api.productTimingAvailability,
+    staleTime: 0, retry: false,
+  });
+  const timingBinding = timingAvailability.data?.find(item => item.product_key === selectedKey);
+  const catalogParams = new URLSearchParams();
+  for (const key of ["lang", "market", "asset"]) {
+    if (search.get(key)) catalogParams.set(key, search.get(key)!);
+  }
+  const languageSearch = catalogParams.size ? `?${catalogParams.toString()}` : "";
   const detail = useQuery({
     queryKey: ["product", selectedKey, selectedVersion],
     queryFn: () => api.product(selectedKey!, selectedVersion),
@@ -178,12 +209,26 @@ export function ProductsPage() {
     return <div className="page products-page">
       <header className="product-page-heading">
         <div>
-          <p className="eyebrow">PRODUCT / v0.24</p>
+          <p className="eyebrow">PRODUCT / {catalog.data?.context?.system_version ? `v${catalog.data.context.system_version}` : "—"}</p>
           <h1>{t("product.title")}</h1>
           <p>{t("product.catalogSubtitle")}</p>
         </div>
-        <aside><strong>{catalogItems.length}</strong><span>{t("product.persisted")}</span></aside>
+        <aside><strong>{filteredItems.length} / {catalogItems.length}</strong><span>{t("product.persisted")}</span></aside>
       </header>
+      {catalog.data && catalogItems.length > 0 && <section className="product-filters" aria-label={t("product.filters")}>
+        <label>{t("product.market")}<select value={marketFilter} onChange={event => updateFilter("market", event.target.value)}>
+          <option value="">{t("product.allMarkets")}</option>
+          {marketOptions.map(key => <option key={key} value={key}>{marketLabel(key)}</option>)}
+        </select></label>
+        <label>{t("product.assetClass")}<select value={assetFilter} onChange={event => updateFilter("asset", event.target.value)}>
+          <option value="">{t("product.allAssets")}</option>
+          {assetOptions.map(key => <option key={key} value={key}>{assetLabel(key)}</option>)}
+        </select></label>
+        <button onClick={clearFilters} disabled={!marketFilter && !assetFilter}>{t("product.clearFilters")}</button>
+      </section>}
+      {catalogItems.length > 0 && filteredItems.length === 0 && <section className="product-empty">
+        <h2>{t("product.noFilterMatches")}</h2><button onClick={clearFilters}>{t("product.clearFilters")}</button>
+      </section>}
       {catalog.isLoading && <div className="graph-message" role="status">{t("common.loading")}</div>}
       {catalog.error && <div className="graph-message error" role="alert">
         <strong>{t("product.loadFailed")}</strong><span>{errorText(catalog.error)}</span>
@@ -193,12 +238,12 @@ export function ProductsPage() {
         <p className="eyebrow">EMPTY</p><h2>{t("product.emptyTitle")}</h2>
         <p>{t("product.emptyBody")}</p><a href="/experiments">{t("product.goExperiment")}</a>
       </section>}
-      {catalogItems.length > 0 && <section className="product-catalog-grid" aria-label={t("product.catalog")}>
-        {catalogItems.map((item) => <Link
+      {filteredItems.length > 0 && <section className="product-catalog-grid" aria-label={t("product.catalog")}>
+        {filteredItems.map((item) => <Link
           key={item.product_key}
           to={`/products/${encodeURIComponent(item.product_key)}${languageSearch}`}
         >
-          <header><span>{item.lifecycle_state} · {item.decision_schedule_key}</span>
+          <header><span>{marketLabel(item.market_key ?? "unknown")} · {assetLabel(item.instrument_family ?? "unknown")} · {item.lifecycle_state} · {item.decision_schedule_key}</span>
             <small className={`recommendation-state ${item.recommendation_state}`}>
               {t(`product.state.${item.recommendation_state}`)}
             </small>
@@ -234,21 +279,24 @@ export function ProductsPage() {
                 <span className={`lifecycle ${detail.data.summary.lifecycle_state}`}>
                   {detail.data.summary.lifecycle_state}
                 </span>
-                {detail.data.summary.lifecycle_state === "active"
-                  ? <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("suspend")}>{t("product.suspend")}</button>
-                  : <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("activate")}>{t("product.activate")}</button>}
-                <button
+                {detail.data.summary.lifecycle_state === "active" &&
+                  <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("suspend")}>{t("product.suspend")}</button>}
+                {(detail.data.summary.lifecycle_state !== "active" || detail.data.selected_version_id !== detail.data.summary.active_product_version_id) &&
+                  <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("activate")}>{t("product.activate")} · v{detail.data.versions.find(item => item.product_version_id === detail.data.selected_version_id)?.version_number}</button>}
+                {!timingBinding && <button
                   className="primary"
-                  disabled={run.isPending || detail.data.summary.lifecycle_state !== "active"}
+                  disabled={run.isPending || timingAvailability.isPending || timingAvailability.isError
+                    || detail.data.summary.lifecycle_state !== "active"
+                    || detail.data.selected_version_id !== detail.data.summary.active_product_version_id}
                   onClick={() => run.mutate()}
-                >{run.isPending ? t("product.running") : t("product.runNow")}</button>
+                >{run.isPending ? t("product.running") : t("product.runNow")}</button>}
               </div>
             </header>
             <div className="product-facts">
               <div><span>{t("product.version")}</span><strong>v{detail.data.versions.find((item) => item.product_version_id === detail.data.selected_version_id)?.version_number}</strong></div>
-              <div><span>{t("product.frequency")}</span><strong>{detail.data.summary.decision_schedule_key}</strong></div>
+              <div><span>{t(timingBinding ? "timing.parentFrequency" : "product.frequency")}</span><strong>{detail.data.summary.decision_schedule_key}</strong></div>
               <div><span>{t("product.productionLane")}</span><code>{detail.data.summary.production_activation_channel}</code></div>
-              <div><span>{t("product.nextEffective")}</span><strong>{detail.data.summary.recommendation_effective_session ?? "—"}</strong></div>
+              {!timingBinding && <div><span>{t("product.nextEffective")}</span><strong>{detail.data.summary.recommendation_effective_session ?? "—"}</strong></div>}
             </div>
           </section>
 
@@ -261,10 +309,24 @@ export function ProductsPage() {
             <strong>{t("product.runFailed")}</strong><code>{run.data.failure_code}</code>
           </section>}
           {mutationError && <section className="product-warning error" role="alert">
-            <strong>{t("product.operationFailed")}</strong><code>{errorText(mutationError)}</code>
+            <strong>{t("product.operationFailed")}</strong>
+            {mutationError instanceof ApiClientError && mutationError.code?.startsWith("production_refresh_") && <p>{t("product.refreshFailed")}</p>}
+            <code>{errorText(mutationError)}</code>
           </section>}
 
-          <section className="product-section recommendation-panel">
+          {timingAvailability.isError && <p role="alert">{t("timing.availabilityFailed")}</p>}
+          {timingBinding && timingBinding.product_version_id !== detail.data.selected_version_id
+            && <p role="status">{t("timing.versionChanged")}</p>}
+          {timingBinding?.product_version_id === detail.data.selected_version_id &&
+            <ProductTimingPanel key={`${selectedKey}:${detail.data.selected_version_id}`}
+              productKey={selectedKey!} versionId={detail.data.selected_version_id}
+              activationChannel={detail.data.summary.production_activation_channel}
+              canRun={timingBinding.can_run && detail.data.summary.lifecycle_state === "active"}
+              labels={Object.fromEntries((detail.data.current_recommendation?.members ?? [])
+                .filter(item => item.security_sid)
+                .map(item => [item.security_sid!, item.symbol ?? item.security_key ?? t("timing.unresolvedAsset")]))}
+            />}
+          {!timingBinding && <section className="product-section recommendation-panel">
             <header>
               <div><p className="eyebrow">TARGET ALLOCATION</p><h2>{t("product.recommendation")}</h2></div>
               {detail.data.current_recommendation && <span>
@@ -312,7 +374,7 @@ export function ProductsPage() {
                 </dl>
               </details>
             </>}
-          </section>
+          </section>}
 
           <section className="product-section">
             <header><div><p className="eyebrow">RESEARCH EVIDENCE</p><h2>{t("product.backtest")}</h2></div></header>
@@ -379,8 +441,8 @@ export function ProductsPage() {
                   return next;
                 })}
               ><strong>v{version.version_number}</strong><span>{version.created_at.slice(0, 10)}</span><code>{version.semantic_fingerprint.slice(0, 12)}</code></button>)}</article>
-              <article><h3>{t("product.runs")}</h3>{detail.data.runs.length === 0 && <p>{t("product.noRuns")}</p>}{detail.data.runs.map((item) => <div key={item.product_run_id}><strong>{item.decision_session}</strong><span>{item.status} · #{item.attempt_count}</span><code>{item.failure_code ?? item.product_run_id.slice(0, 12)}</code></div>)}</article>
-              <article><h3>{t("product.recommendations")}</h3>{detail.data.recommendation_history.length === 0 && <p>{t("product.noRecommendation")}</p>}{detail.data.recommendation_history.map((item) => <div key={item.product_recommendation_id}><strong>{item.decision_session}</strong><span>effective {item.effective_session}</span><code>{item.product_recommendation_id.slice(0, 12)}</code></div>)}</article>
+              <article><h3>{t("product.runs")}</h3>{detail.data.runs.length === 0 && <p>{timingBinding ? t("timing.persistedDaily") : t("product.noRuns")}</p>}{detail.data.runs.map((item) => <div key={item.product_run_id}><strong>{item.decision_session}</strong><span>{item.status} · #{item.attempt_count}</span><code>{item.failure_code ?? item.product_run_id.slice(0, 12)}</code></div>)}</article>
+              <article><h3>{t("product.recommendations")}</h3>{detail.data.recommendation_history.length === 0 && <p>{timingBinding ? t("timing.persistedDaily") : t("product.noRecommendation")}</p>}{detail.data.recommendation_history.map((item) => <div key={item.product_recommendation_id}><strong>{item.decision_session}</strong><span>effective {item.effective_session}</span><code>{item.product_recommendation_id.slice(0, 12)}</code></div>)}</article>
             </div>
           </section>
 

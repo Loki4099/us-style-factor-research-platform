@@ -1,0 +1,32 @@
+[
+  {
+    "object_uri": "sp500_mom12_7_raw_defense/35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d/standard_10bps_per_side.parquet",
+    "sha256": "37b2b28a9c4ef24e03bbeccc471d6ece6176ed88d36525dd583b8db510faa042",
+    "bytes": 212832
+  },
+  {
+    "object_uri": "sp500_mom12_7_raw_defense/35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d/stress_20bps_per_side.parquet",
+    "sha256": "5c921e408043e8fe53310fa5bc5f3f37654d90064d693e772e8057aea6335d2a",
+    "bytes": 212810
+  },
+  {
+    "object_uri": "sp500_mom12_7_ridge_h5_defense/090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d/standard_10bps_per_side.parquet",
+    "sha256": "de16c850ee7aec39ae920c80cef7ca9163e77a6166bf1446995a52d459019017",
+    "bytes": 212891
+  },
+  {
+    "object_uri": "sp500_mom12_7_ridge_h5_defense/090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d/stress_20bps_per_side.parquet",
+    "sha256": "f284e323823097ef5baf9059f677616624f457927bbb4da19d4071ea65156835",
+    "bytes": 212775
+  },
+  {
+    "object_uri": "sp500_sumd30_tr252_lgbm_h10_defense/2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4/standard_10bps_per_side.parquet",
+    "sha256": "db319c12d7c05a78cba024b51e0dee88bde7bc7d1accb10429d93d8ae12dcd9d",
+    "bytes": 192661
+  },
+  {
+    "object_uri": "sp500_sumd30_tr252_lgbm_h10_defense/2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4/stress_20bps_per_side.parquet",
+    "sha256": "cd6d76f7d785e5283f709f14fb4a47db5a6e7f64679e9f6b2db1293c40228d14",
+    "bytes": 192634
+  }
+]

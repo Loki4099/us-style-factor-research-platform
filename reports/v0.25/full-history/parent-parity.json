@@ -1,0 +1,874 @@
+{
+  "industry_monthly-ew5-k2": {
+    "window": {
+      "first_decision_session": "2018-11-30",
+      "first_execution_session": "2018-12-03",
+      "first_factor_ready_session": "2018-01-31",
+      "first_model_prediction_session": "2018-11-14",
+      "input_history_start": "2017-01-20",
+      "last_valid_decision_session": "2026-07-31",
+      "last_valid_execution_session": "2026-08-03",
+      "requested_end": "2026-08-27",
+      "requested_start": "2018-11-14",
+      "result_end_session": "2026-08-27"
+    },
+    "factor_parity": {
+      "actual_rows": 62340,
+      "frozen_rows": 62340,
+      "unmatched_rows": 0,
+      "values": {
+        "value": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "costs": {
+      "standard_10bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      },
+      "stress_20bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      }
+    },
+    "score_parity": {
+      "actual_rows": 11340,
+      "frozen_rows": 11340,
+      "unmatched_rows": 0,
+      "values": {
+        "score": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+    "archive_sha256": "d4123690cfba739ddd530f8c746ee9ca561c8246c1e20f2a32470f0c9f22ae35"
+  },
+  "industry_monthly-ew3-k1": {
+    "window": {
+      "first_decision_session": "2018-11-30",
+      "first_execution_session": "2018-12-03",
+      "first_factor_ready_session": "2018-01-31",
+      "first_model_prediction_session": "2018-11-14",
+      "input_history_start": "2017-01-20",
+      "last_valid_decision_session": "2026-07-31",
+      "last_valid_execution_session": "2026-08-03",
+      "requested_end": "2026-08-27",
+      "requested_start": "2018-11-14",
+      "result_end_session": "2026-08-27"
+    },
+    "factor_parity": {
+      "actual_rows": 37404,
+      "frozen_rows": 37404,
+      "unmatched_rows": 0,
+      "values": {
+        "value": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "costs": {
+      "standard_10bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      },
+      "stress_20bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      }
+    },
+    "score_parity": {
+      "actual_rows": 11340,
+      "frozen_rows": 11340,
+      "unmatched_rows": 0,
+      "values": {
+        "score": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+    "archive_sha256": "acc702d2d12b822ebb1801b4ae9e806c49bd30af50186b4184cb2c71810b190a"
+  },
+  "style_weekly-ridge-k1": {
+    "window": {
+      "first_decision_session": "2013-07-19",
+      "first_execution_session": "2013-07-22",
+      "first_factor_ready_session": "2012-11-20",
+      "first_model_prediction_session": "2013-07-19",
+      "input_history_start": "2012-05-28",
+      "last_valid_decision_session": "2026-08-21",
+      "last_valid_execution_session": "2026-08-24",
+      "requested_end": "2026-08-27",
+      "requested_start": "2013-07-19",
+      "result_end_session": "2026-08-27"
+    },
+    "factor_parity": {
+      "actual_rows": 204000,
+      "frozen_rows": 204000,
+      "unmatched_rows": 0,
+      "values": {
+        "value": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "costs": {
+      "standard_10bps_per_side": {
+        "targets": {
+          "actual_rows": 5079,
+          "frozen_rows": 5079,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 3188,
+          "frozen_rows": 3188,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      },
+      "stress_20bps_per_side": {
+        "targets": {
+          "actual_rows": 5079,
+          "frozen_rows": 5079,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 3188,
+          "frozen_rows": 3188,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      }
+    },
+    "score_parity": {
+      "actual_rows": 24794,
+      "frozen_rows": 24794,
+      "unmatched_rows": 0,
+      "values": {
+        "score": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+    "archive_sha256": "2b151a91983ba46d325a5bd80b8d5768668fafbb1d55082df698aae3b79084ee"
+  },
+  "industry_monthly-ew5-k3": {
+    "window": {
+      "first_decision_session": "2018-11-30",
+      "first_execution_session": "2018-12-03",
+      "first_factor_ready_session": "2018-01-31",
+      "first_model_prediction_session": "2018-11-14",
+      "input_history_start": "2017-01-20",
+      "last_valid_decision_session": "2026-07-31",
+      "last_valid_execution_session": "2026-08-03",
+      "requested_end": "2026-08-27",
+      "requested_start": "2018-11-14",
+      "result_end_session": "2026-08-27"
+    },
+    "factor_parity": {
+      "actual_rows": 62340,
+      "frozen_rows": 62340,
+      "unmatched_rows": 0,
+      "values": {
+        "value": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "costs": {
+      "standard_10bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      },
+      "stress_20bps_per_side": {
+        "targets": {
+          "actual_rows": 558,
+          "frozen_rows": 558,
+          "unmatched_rows": 0,
+          "values": {
+            "target_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path": {
+          "actual_rows": 1890,
+          "frozen_rows": 1890,
+          "unmatched_rows": 0,
+          "values": {
+            "net_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "gross_nav": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "one_way_turnover": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "transaction_cost_fraction": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            },
+            "reserve_weight": {
+              "missing_mismatch": 0,
+              "max_absolute_error": 0.0,
+              "different_over_1e_10": 0
+            }
+          }
+        },
+        "path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ],
+        "frozen_path_columns": [
+          "experiment_run_id",
+          "strategy_target_id",
+          "session_date",
+          "gross_nav",
+          "net_nav",
+          "benchmark_nav",
+          "buy_notional_fraction",
+          "sell_notional_fraction",
+          "gross_traded_fraction",
+          "one_way_turnover",
+          "transaction_cost_fraction",
+          "target_risk_weight",
+          "achieved_risk_weight",
+          "reserve_weight",
+          "frozen_position_count",
+          "execution_shortfall_count",
+          "execution_constraint_reason",
+          "reserve_rate_staleness_days",
+          "reserve_rate_quality_status"
+        ]
+      }
+    },
+    "score_parity": {
+      "actual_rows": 11340,
+      "frozen_rows": 11340,
+      "unmatched_rows": 0,
+      "values": {
+        "score": {
+          "missing_mismatch": 0,
+          "max_absolute_error": 0.0,
+          "different_over_1e_10": 0
+        }
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+    "archive_sha256": "4678eccfd11895ffbb1563660ee91f3f9778807902a4ea89c56211e12b52356c"
+  }
+}

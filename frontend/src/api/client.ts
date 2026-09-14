@@ -1,4 +1,8 @@
 import type { components } from "./schema.generated";
+import type { components as timingComponents } from "./timing.schema.generated";
+
+export type ProductTimingView = timingComponents["schemas"]["ProductTimingView"];
+export type ProductTimingAvailability = timingComponents["schemas"]["ProductTimingAvailability"];
 
 export type RuntimeStatus = components["schemas"]["CurrentRuntimeStatusResponse"];
 export type CurrentAssetPoolCatalog = components["schemas"]["CurrentAssetPoolCatalogResponse"];
@@ -246,6 +250,21 @@ export const api = {
     ),
   runProduct: (productKey: string) => requestJson<CurrentProductRun>(
     `/api/v2/current/products/${encodeURIComponent(productKey)}/run`,
+    { method: "POST" },
+  ),
+  productTimingAvailability: async (): Promise<ProductTimingAvailability[]> => {
+    try {
+      return await requestJson<ProductTimingAvailability[]>("/api/v2/current/product-timing");
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 404) return [];
+      throw error;
+    }
+  },
+  productTiming: (productKey: string) => requestJson<ProductTimingView>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}/timing`,
+  ),
+  runProductTiming: (productKey: string, versionId: string) => requestJson<ProductTimingView>(
+    `/api/v2/current/products/${encodeURIComponent(productKey)}/timing/run?expected_product_version_id=${encodeURIComponent(versionId)}`,
     { method: "POST" },
   ),
   retireProduct: (productKey: string, confirmation: string) => requestJson<void>(

@@ -1,0 +1,44 @@
+{
+  "sp500_mom12_7_raw_defense": {
+    "task_id": "eb8a6334-f020-551e-820d-c380c4c37d59",
+    "costs": {
+      "standard_10bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      },
+      "stress_20bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73"
+  },
+  "sp500_mom12_7_ridge_h5_defense": {
+    "task_id": "85c40f25-e66d-56a3-a454-921d0b248b25",
+    "costs": {
+      "standard_10bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      },
+      "stress_20bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73"
+  },
+  "sp500_sumd30_tr252_lgbm_h10_defense": {
+    "task_id": "cc0aecc7-9000-5582-833a-9589b50d5de0",
+    "costs": {
+      "standard_10bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      },
+      "stress_20bps_per_side": {
+        "rows": 4937,
+        "max_net_nav_error": 0.0
+      }
+    },
+    "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73"
+  }
+}

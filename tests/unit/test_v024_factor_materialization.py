@@ -25,6 +25,7 @@ from style_rotation.experiment.run_context import (
     RunContextService,
 )
 from style_rotation.factor.library_catalog import load_factor_registry
+from style_rotation.factor.library_contracts import FactorRegistry
 from style_rotation.factor.materialization import (
     FactorMaterializationRequest,
     FactorMaterializationService,
@@ -582,6 +583,38 @@ def test_every_frozen_factor_definition_executes_in_one_shared_daily_runtime(
     assert reused.reused is True
     assert reused.evaluation_stats is None
     assert reused.dataset_revision_ids == result.dataset_revision_ids
+
+
+def test_v025_risk_factors_materialize_per_security_and_reuse_existing_series_lane(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = FactorRegistry.model_validate_json(
+        (ROOT / "v0.25/registries/factors.v0.25.0.json").read_text(encoding="utf-8")
+    )
+    monkeypatch.setattr(
+        "style_rotation.factor.materialization.load_factor_registry", lambda: registry,
+    )
+    service = FactorMaterializationService(_Publisher(), factor_root=tmp_path / "factors")
+    request = FactorMaterializationRequest(definition_ids=(
+        "core.normalized_atr.w20", "core.realized_volatility.w126",
+        "core.amihud_illiquidity.w20",
+    ))
+    inputs = _full_inputs()
+    result = service.materialize(inputs, request)
+    reused = service.materialize(inputs, request)
+    values = load_factor_dataset(result, "factor_value_daily")
+    assert set(values.factor_definition_id) == set(request.definition_ids)
+    assert not values.duplicated(["factor_definition_id", "security_sid", "session_date"]).any()
+    assert (values.value.notna() ^ values.missing_reason.notna()).all()
+    assert values.groupby(["factor_definition_id", "security_sid"]).value.count().gt(0).all()
+    assert len(result.datasets) == 3
+    assert result.dataset_revision_ids == reused.dataset_revision_ids
+    assert reused.reused and reused.evaluation_stats is None
+    for dataset in result.datasets:
+        manifest = json.loads(dataset.manifest_path.read_text(encoding="utf-8"))
+        assert str(inputs.context.binding("benchmark_market").dataset_revision_id) not in (
+            manifest["input_dataset_revision_ids"]
+        )
 
 
 def _inputs(*, gap: bool = False, pool: ResolvedAssetPool | None = None) -> ResolvedRunInputs:

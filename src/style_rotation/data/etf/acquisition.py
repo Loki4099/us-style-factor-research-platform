@@ -8,20 +8,45 @@ import tempfile
 import threading
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import lru_cache
 from pathlib import Path
+from time import sleep
 from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+import certifi
 import yfinance as yf
 import yfinance.cache as yf_cache  # type: ignore[import-untyped]
+from curl_cffi import CurlOpt
 from curl_cffi.requests import Response, Session
+from curl_cffi.requests.exceptions import ConnectionError as CurlConnectionError
+from curl_cffi.requests.exceptions import Timeout as CurlTimeout
 from curl_cffi.requests.session import HttpMethod
 
 from style_rotation.data.providers.yahoo import YAHOO_DOWNLOAD_PARAMETERS
 
 WRAPPER_VERSION = "1.5.2"
 _YFINANCE_SESSION_LOCK = threading.Lock()
+_CERTIFICATE_CACHE_LOCK = threading.Lock()
+
+
+@lru_cache(maxsize=1)
+def _curl_ca_bundle() -> str:
+    """Keep TLS verification when Windows libcurl cannot open a Unicode path."""
+    source = Path(certifi.where())
+    if os.name != "nt" or str(source).isascii():
+        return str(source)
+    payload = source.read_bytes()
+    directory = Path(tempfile.gettempdir()) / "migratory-bird-certificates"
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / (hashlib.sha256(payload).hexdigest() + ".pem")
+    if not str(target).isascii():
+        raise RuntimeError("curl_certificate_cache_requires_ascii_path")
+    with _CERTIFICATE_CACHE_LOCK:
+        if not target.exists() or target.read_bytes() != payload:
+            target.write_bytes(payload)
+    return str(target)
 
 
 def utc_now() -> datetime:
@@ -147,8 +172,17 @@ class DirectYahooChartAdapter:
             "&events=div%2Csplits%2CcapitalGains&includeAdjustedClose=true"
         )
         requested_at = utc_now()
-        with Session(impersonate="chrome") as session:
-            response = session.get(url, timeout=self.timeout_seconds)
+        with Session(
+            impersonate="chrome", curl_options={CurlOpt.CAINFO: _curl_ca_bundle()}
+        ) as session:
+            for attempt in range(3):
+                try:
+                    response = session.get(url, timeout=self.timeout_seconds)
+                    break
+                except (CurlConnectionError, CurlTimeout):
+                    if attempt == 2:
+                        raise
+                    sleep(2**attempt)
         fetched_at = utc_now()
         payload = bytes(response.content)
         if response.status_code != 200:
@@ -186,7 +220,7 @@ class DirectYahooChartAdapter:
 
 class _CaptureSession(Session[Response]):
     def __init__(self, symbol: str) -> None:
-        super().__init__(impersonate="chrome")
+        super().__init__(impersonate="chrome", curl_options={CurlOpt.CAINFO: _curl_ca_bundle()})
         self._symbol = symbol
         self.chart_responses: list[dict[str, Any]] = []
 
@@ -231,6 +265,8 @@ def capturing_request_parameters(
         "end": end_exclusive.isoformat(),
         "timeout": timeout_seconds,
     }
+
+
 def inspect_chart_payload(payload: bytes, symbol: str) -> dict[str, Any]:
     try:
         document = json.loads(payload)

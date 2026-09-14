@@ -1,0 +1,22 @@
+{
+  "task_id": "4ab5d147-0aa3-51c4-91db-dcf2e1b50347",
+  "archive_sha256": "e737dc984a002384505adfeba697c50629b9a00b3953f3e131c885e12794e706",
+  "members": [
+    {
+      "member": "branches/8d98f31d-3e12-568e-8f24-2f1b627163bf/market-timing.json",
+      "sha256": "66b9560c4ef2b7e7a3c0e76f9a9a7beb4d72db66f67fbff80ae3fff9da800c91",
+      "event_count": 3465,
+      "decision_count": 194,
+      "next_session_execution_passed": true,
+      "known_at_cutoff_passed": true
+    },
+    {
+      "member": "branches/a8465ca9-72a4-5999-b733-c19f69fdb431/market-timing.json",
+      "sha256": "66b9560c4ef2b7e7a3c0e76f9a9a7beb4d72db66f67fbff80ae3fff9da800c91",
+      "event_count": 3465,
+      "decision_count": 194,
+      "next_session_execution_passed": true,
+      "known_at_cutoff_passed": true
+    }
+  ]
+}

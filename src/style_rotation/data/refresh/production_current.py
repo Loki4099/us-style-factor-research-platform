@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Protocol, cast
 
@@ -42,16 +44,23 @@ class ProductionCurrentRefreshCommand:
     object_root: Path
     timeout_seconds: float = 1800.0
     max_workers: int = 8
+    history_start_session: date | None = None
 
     def ensure_current(
         self,
         activation_channel: str,
     ) -> ProductionCurrentRefreshResult:
         lane_key = _lane_for_activation_channel(activation_channel)
+        benchmark_channel = {
+            "us_stock_sp500": "production_us_etf_exact20",
+            "cn_etf_industry6": "production_cn_etf_style9_plus_star1",
+        }.get(lane_key)
+        if benchmark_channel is not None:
+            self.ensure_current(benchmark_channel)
         script = self.project_root.resolve() / "scripts" / "refresh_v024_production_asset_pool.py"
         if not script.is_file():
             raise ProductionCurrentRefreshError("production_refresh_entrypoint_is_absent")
-        command = (
+        command: tuple[str, ...] = (
             sys.executable,
             str(script),
             "--database-url",
@@ -63,6 +72,8 @@ class ProductionCurrentRefreshCommand:
             "--max-workers",
             str(self.max_workers),
         )
+        if self.history_start_session is not None:
+            command += ("--history-start", self.history_start_session.isoformat())
         try:
             completed = subprocess.run(
                 command,
@@ -77,6 +88,11 @@ class ProductionCurrentRefreshCommand:
             raise ProductionCurrentRefreshError("production_refresh_timed_out") from error
         payload = _last_json_object(completed.stdout)
         if completed.returncode != 0:
+            logging.getLogger(__name__).error(
+                "Production refresh failed for %s: %s",
+                lane_key,
+                completed.stderr.replace(self.database_url, "[database]")[-6000:],
+            )
             status = payload.get("status") if payload is not None else None
             suffix = str(status) if status else "process_failed"
             raise ProductionCurrentRefreshError(f"production_refresh_{suffix}")

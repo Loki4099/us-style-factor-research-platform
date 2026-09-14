@@ -75,16 +75,12 @@ class _AssetPools:
         assert role == "benchmark_market"
         assert enforce_asset_state is False
         expected_benchmark = (
-            "cn:xshg:510300"
-            if self.pool.asset_states[0].market_key == "CN"
-            else "v024:spy"
+            "cn:xshg:510300" if self.pool.asset_states[0].market_key == "CN" else "v024:spy"
         )
         assert reference_security_key == expected_benchmark
         frame = self.sessions.loc[:, ["session_date"]].copy(deep=True)
         if self.benchmark_start is not None:
-            frame = frame.loc[
-                frame["session_date"].dt.date >= self.benchmark_start
-            ].copy()
+            frame = frame.loc[frame["session_date"].dt.date >= self.benchmark_start].copy()
         if start is not None:
             frame = frame.loc[frame["session_date"].dt.date >= start].copy()
         if end is not None:
@@ -130,8 +126,7 @@ def _pool(*, include_defense_roles: bool = True) -> ResolvedAssetPool:
     if include_defense_roles:
         roles.extend(["equal_weight_benchmark", "treasury_3mo"])
     security_sids = tuple(
-        uuid.uuid5(uuid.NAMESPACE_URL, f"security:test-stock:{index}")
-        for index in range(20)
+        uuid.uuid5(uuid.NAMESPACE_URL, f"security:test-stock:{index}") for index in range(20)
     )
     return ResolvedAssetPool(
         asset_pool_revision_id=uuid.uuid5(uuid.NAMESPACE_URL, "asset-pool:test"),
@@ -693,8 +688,9 @@ def test_defense_adds_its_factor_and_weekly_readiness_without_adding_a_weekly_br
     assert plans.plan is not None
     assert {item.schedule_key for item in plans.plan.branches} == {"monthly"}
     source_factor_definition_id = (
-        current_research_method_registry()
-        .defense_source_factor_definition_id("rsp_spy63_relative_strength_defense")
+        current_research_method_registry().defense_source_factor_definition_id(
+            "rsp_spy63_relative_strength_defense"
+        )
     )
     assert source_factor_definition_id in plans.plan.factor_request.definition_ids
 
@@ -708,9 +704,7 @@ def test_product_target_plan_uses_production_inputs_without_requiring_cash_accru
         profile="production_current",
         activation_channel="production_us_stock_sp500_current",
         bindings=tuple(
-            item
-            for item in research_pool.bindings
-            if item.dataset_role != "treasury_3mo"
+            item for item in research_pool.bindings if item.dataset_role != "treasury_3mo"
         ),
     )
     base = _ridge_draft()
@@ -770,3 +764,58 @@ def test_defense_fails_closed_when_the_asset_pool_lacks_required_reference_roles
         match="experiment_asset_pool_lacks_required_roles",
     ):
         compiler.window_choices(draft)
+
+
+def test_timing_selection_reaches_resolver_and_changes_plan_identity(tmp_path: Path) -> None:
+    from style_rotation.experiment.compilation import DraftTimingSelection
+
+    base = _ridge_draft()
+    seen = []
+
+    def resolve(plan, bindings):
+        seen.append((plan, bindings))
+        return plan
+
+    compiler = ExperimentCompiler(
+        _AssetPools(_pool(), _calendar()), _Plans(), data_root=tmp_path, timing_resolver=resolve
+    )
+    ordinary, _ = compiler.build_plan(base)
+    timing = DraftTimingSelection(
+        "market_expanding_q80_q60_f0",
+        "core.normalized_atr.w20",
+        base.activation_channel,
+        "v024:spy",
+    )
+    draft = replace(base, strategies=tuple(replace(s, timing=timing) for s in base.strategies))
+    timed, _ = compiler.build_plan(draft)
+    assert timed.fingerprint != ordinary.fingerprint
+    assert len(seen) == 1
+    assert len(seen[0][1]) == len(timed.branches)
+    assert all(binding[1] == timing for binding in seen[0][1])
+
+
+def test_timing_cannot_be_silently_ignored_without_a_resolver(tmp_path: Path) -> None:
+    from style_rotation.experiment.compilation import DraftTimingSelection
+
+    base = _ridge_draft()
+    timing = DraftTimingSelection(
+        "market_expanding_q80_q60_f0",
+        "core.normalized_atr.w20",
+        base.activation_channel,
+        "v024:spy",
+    )
+    draft = replace(base, strategies=tuple(replace(s, timing=timing) for s in base.strategies))
+    compiler = ExperimentCompiler(_AssetPools(_pool(), _calendar()), _Plans(), data_root=tmp_path)
+    with pytest.raises(ExperimentCompilationError, match="experiment_timing_runtime_unavailable"):
+        compiler.build_plan(draft)
+
+
+def test_missing_cache_manifest_is_a_cold_miss_but_corrupt_file_is_not(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from style_rotation.factor.series import PostgresFactorSeriesRepository
+
+    revision = SimpleNamespace(manifest_path=tmp_path / "missing.json")
+    assert PostgresFactorSeriesRepository._available_revision(revision) is None
+    revision.manifest_path.write_text("invalid JSON")
+    assert PostgresFactorSeriesRepository._available_revision(revision) is revision

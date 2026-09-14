@@ -5,6 +5,7 @@ import ast
 import hashlib
 import json
 import re
+import subprocess
 from collections import deque
 from datetime import UTC, datetime
 from pathlib import Path
@@ -364,11 +365,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _git_head() -> str:
-    head = (ROOT / ".git" / "HEAD").read_text(encoding="utf-8").strip()
-    if not head.startswith("ref: "):
-        return head
-    ref = ROOT / ".git" / head.removeprefix("ref: ")
-    return ref.read_text(encoding="utf-8").strip()
+    # Git resolves worktree .git files, detached HEAD and packed refs consistently.
+    return subprocess.check_output(
+        ["git", "-c", f"safe.directory={ROOT.as_posix()}", "-C", str(ROOT),
+         "rev-parse", "--verify", "HEAD"],
+        text=True, encoding="ascii",
+    ).strip()
 
 
 if __name__ == "__main__":

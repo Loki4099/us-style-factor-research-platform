@@ -7,8 +7,8 @@ import os
 import tempfile
 import threading
 import uuid
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal, Protocol, cast
 
@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.data.production import PRODUCTION_LANES
 from style_rotation.data.refresh.production_current import (
     ProductionCurrentRefreshBoundary,
@@ -37,7 +38,6 @@ from style_rotation.experiment.runtime import ExperimentBranchRequest, Experimen
 from style_rotation.experiment.schedule import (
     DecisionSchedule,
     DecisionScheduleService,
-    next_market_session,
     schedule_period_is_complete,
 )
 from style_rotation.factor.materialization import (
@@ -155,9 +155,16 @@ class ProductRecommendationService:
                 ).scalars()
             )
 
-    def run_due(self, product_key: str) -> ProductRecommendationRunResult:
+    def run_due(
+        self, product_key: str, *, expected_product_version_id: uuid.UUID | None = None
+    ) -> ProductRecommendationRunResult:
         with self._lock:
             binding = self._binding(product_key)
+            if (
+                expected_product_version_id is not None
+                and binding.product_version_id != expected_product_version_id
+            ):
+                raise ProductRecommendationError("product_active_version_differs_from_expected")
             selection = _draft_from_configuration(binding.configuration)
             if self._production_refresh is not None:
                 try:
@@ -165,6 +172,7 @@ class ProductRecommendationService:
                 except ProductionCurrentRefreshError as error:
                     raise ProductRecommendationError(str(error)) from error
             plan, _choice = self._compiler.build_plan(selection, target_only=True)
+            self._validate_rotation_allowlist(plan, binding.configuration)
             decision_session = _product_due_decision_session(
                 plan,
                 activation_channel=selection.activation_channel,
@@ -181,7 +189,7 @@ class ProductRecommendationService:
             if reused:
                 return self._completed_result(binding, product_run_id, reused=True)
             try:
-                target = self._execute(plan)
+                target = self._execute(plan, decision_sessions=(decision_session,))
                 if target.schedule.decisions[-1].decision_session != decision_session:
                     raise ProductRecommendationError(
                         "product_due_decision_differs_from_resolved_window"
@@ -215,6 +223,92 @@ class ProductRecommendationService:
                 reused=False,
                 warning_codes=binding.warning_codes,
             )
+
+    def run_history(
+        self,
+        product_key: str,
+        *,
+        expected_product_version_id: uuid.UUID,
+        decision_sessions: tuple[date, ...],
+    ) -> tuple[ProductRecommendationRunResult, ...]:
+        """Publish exact missing historical decisions from one canonical causal run.
+
+        Completed dates are reused. Missing dates outside an admitted window fail
+        before any Product run starts. Stop on the first publication failure.
+        """
+        if not decision_sessions or tuple(sorted(set(decision_sessions))) != decision_sessions:
+            raise ProductRecommendationError("product_history_sessions_are_not_ordered_unique")
+        with self._lock:
+            binding = self._binding(product_key)
+            if binding.product_version_id != expected_product_version_id:
+                raise ProductRecommendationError("product_active_version_differs_from_expected")
+            if "rotation_parent" not in binding.configuration:
+                raise ProductRecommendationError("product_history_requires_frozen_rotation_parent")
+            selection = _draft_from_configuration(binding.configuration)
+            if self._production_refresh is not None:
+                self._production_refresh.ensure_current(selection.activation_channel)
+            plan, _ = self._compiler.build_plan(
+                selection,
+                target_only=True,
+                required_start_session=decision_sessions[0],
+            )
+            self._validate_rotation_allowlist(plan, binding.configuration)
+            if decision_sessions[-1] > _product_due_decision_session(
+                plan,
+                activation_channel=selection.activation_channel,
+            ):
+                raise ProductRecommendationError("product_history_contains_future_decision")
+            target = self._execute(plan, decision_sessions=decision_sessions)
+            available = {point.decision_session for point in target.schedule.decisions}
+            strategy_dates = {point.decision_session for point in target.strategy.decisions}
+            if not set(decision_sessions) <= available & strategy_dates:
+                raise ProductRecommendationError("product_history_decision_is_not_available")
+            results: list[ProductRecommendationRunResult] = []
+            for session in decision_sessions:
+                # Do not continue publishing under a deployment changed during catch-up.
+                if self._binding(product_key).product_version_id != binding.product_version_id:
+                    raise ProductRecommendationError("product_active_version_differs_from_expected")
+                run_id, reused = self._start_run(
+                    binding,
+                    decision_session=session,
+                    asset_pool_revision_id=target.asset_pool_revision_id,
+                )
+                if reused:
+                    results.append(self._completed_result(binding, run_id, reused=True))
+                    continue
+                try:
+                    recommendation_id = self._publish(
+                        binding, product_run_id=run_id, target=target, decision_session=session
+                    )
+                except Exception as error:
+                    self._fail_run(run_id, failure_code=_failure_code(error), error=error)
+                    results.append(
+                        ProductRecommendationRunResult(
+                            binding.product_key,
+                            binding.product_version_id,
+                            run_id,
+                            session,
+                            "failed",
+                            None,
+                            False,
+                            binding.warning_codes,
+                            _failure_code(error),
+                        )
+                    )
+                    break
+                results.append(
+                    ProductRecommendationRunResult(
+                        binding.product_key,
+                        binding.product_version_id,
+                        run_id,
+                        session,
+                        "completed",
+                        recommendation_id,
+                        False,
+                        binding.warning_codes,
+                    )
+                )
+            return tuple(results)
 
     def _binding(self, product_key: str) -> _ProductBinding:
         with self._engine.connect() as connection:
@@ -260,7 +354,9 @@ class ProductRecommendationService:
             warning_codes=_canonical_strings(row["warning_codes"]),
         )
 
-    def _execute(self, exact_plan: ExperimentPlan) -> _ExecutedTarget:
+    def _execute(
+        self, exact_plan: ExperimentPlan, *, decision_sessions: tuple[date, ...]
+    ) -> _ExecutedTarget:
         context = self._run_contexts.resolve(exact_plan.run_context_request)
         inputs = self._run_contexts.load_required_inputs(context)
         required_factors = set(exact_plan.factor_request.definition_ids)
@@ -311,6 +407,8 @@ class ProductRecommendationService:
                 source_factor_definition_id=source_factor,
                 source_factor_materialization_id=factor_result.materialization_id,
             )
+        # Preserve the full model training axis; allocate only requested publication dates.
+        schedule = _publication_schedule(schedule, decision_sessions)
         strategy = StrategyRuntime().build_targets(
             bound_inputs.context,
             model,
@@ -339,6 +437,21 @@ class ProductRecommendationService:
                 tuple(item.signal_fingerprint for item in exact_plan.signal_views)
             ),
         )
+
+    def _validate_rotation_allowlist(
+        self, plan: ExperimentPlan, configuration: dict[str, object]
+    ) -> None:
+        frozen = configuration.get("rotation_parent")
+        if not isinstance(frozen, dict) or frozen.get("asset_selection_mode") != "all_pool":
+            return
+        context = self._run_contexts.resolve(plan.run_context_request)
+        keys = {
+            state.security_key
+            for state in context.security_asset_states
+            if state.security_sid in context.available_security_sids
+        }
+        if keys != set(cast(list[str], frozen.get("security_allowlist", []))):
+            raise ProductRecommendationError("rotation_parent_frozen_pool_changed")
 
     def _start_run(
         self,
@@ -420,9 +533,18 @@ class ProductRecommendationService:
         *,
         product_run_id: uuid.UUID,
         target: _ExecutedTarget,
+        decision_session: date | None = None,
     ) -> uuid.UUID:
-        decision = target.strategy.decisions[-1]
-        point = target.schedule.decisions[-1]
+        selected_session = decision_session or target.strategy.decisions[-1].decision_session
+        decisions = [
+            item for item in target.strategy.decisions if item.decision_session == selected_session
+        ]
+        points = [
+            item for item in target.schedule.decisions if item.decision_session == selected_session
+        ]
+        if len(decisions) != 1 or len(points) != 1:
+            raise ProductRecommendationError("product_history_decision_is_not_available")
+        decision, point = decisions[0], points[0]
         if decision.decision_session != point.decision_session:
             raise ProductRecommendationError("product_strategy_schedule_is_not_aligned")
         score_rows = target.model.scores.loc[
@@ -489,6 +611,7 @@ class ProductRecommendationService:
                 state=state,
                 cutoff_at=point.cutoff_at,
                 known_at=known_at,
+                decision_session=decision.decision_session,
             )
         )
         model_state_id = (
@@ -580,15 +703,26 @@ class ProductRecommendationService:
                     )
                 )
             elif head["product_recommendation_id"] != recommendation_id:
-                connection.execute(
-                    update(_HEAD)
-                    .where(_HEAD.c.product_version_id == binding.product_version_id)
-                    .values(
-                        product_recommendation_id=recommendation_id,
-                        generation=int(cast(int, head["generation"])) + 1,
-                        activated_at=now,
+                current_session = connection.execute(
+                    select(_RECOMMENDATION.c.decision_session).where(
+                        _RECOMMENDATION.c.product_recommendation_id
+                        == head["product_recommendation_id"]
                     )
-                )
+                ).scalar_one()
+                if decision.decision_session == current_session:
+                    raise ProductRecommendationError(
+                        "product_same_session_recommendation_conflicts"
+                    )
+                if decision.decision_session > current_session:
+                    connection.execute(
+                        update(_HEAD)
+                        .where(_HEAD.c.product_version_id == binding.product_version_id)
+                        .values(
+                            product_recommendation_id=recommendation_id,
+                            generation=int(cast(int, head["generation"])) + 1,
+                            activated_at=now,
+                        )
+                    )
             connection.execute(
                 update(_RUN)
                 .where(_RUN.c.product_run_id == product_run_id)
@@ -609,6 +743,7 @@ class ProductRecommendationService:
         state: ModelStateSummary,
         cutoff_at: datetime,
         known_at: datetime,
+        decision_session: date | None = None,
     ) -> ProductModelStateRecord:
         fold = next(item for item in target.model.folds if item.fold_id == state.fold_id)
         payload = {
@@ -665,7 +800,7 @@ class ProductRecommendationService:
         return ProductModelStateRecord(
             product_version_id=binding.product_version_id,
             model_member_id=target.model.request.model_member_id,
-            decision_session=target.strategy.decisions[-1].decision_session,
+            decision_session=decision_session or target.strategy.decisions[-1].decision_session,
             decision_cutoff_at=cutoff_at,
             known_at=known_at,
             feature_schema_id=target.model.training_context.feature_schema_id,
@@ -774,6 +909,8 @@ class ProductRecommendationScheduler:
 
 
 def _draft_from_configuration(configuration: dict[str, object]) -> ExperimentDraftSelection:
+    if "market_timing" in configuration:
+        raise ProductRecommendationError("timing_product_requires_daily_timing_runtime")
     binding_rows = configuration.get("selected_signal_bindings")
     model_value = configuration.get("model_request")
     strategy_value = configuration.get("strategy_request")
@@ -899,17 +1036,25 @@ def _product_due_decision_session(
         raise ProductRecommendationError("product_production_lane_is_not_registered")
     window = plan.run_context_request.window
     completed = window.result_end_session
-    following = next_market_session(
-        market_key=matches[0].market_key,
-        after=completed,
+    # A shared compilation window can include weekly defense decisions for a
+    # monthly parent. Its last_valid_decision_session is therefore only a bound,
+    # not the parent's due date. Resolve completed periods of the parent itself.
+    generator = (
+        XSHGCalendarGenerator() if matches[0].market_key == "CN" else XNYSCalendarGenerator()
     )
-    if schedule_period_is_complete(
-        completed,
-        next_session=following,
-        schedule_key=branch.schedule_key,
-    ):
-        return completed
-    return window.last_valid_decision_session
+    calendar = generator.generate(window.first_decision_session, completed + timedelta(days=14))
+    sessions = tuple(item.session_date for item in calendar.sessions)
+    due = tuple(
+        session
+        for session, following in zip(sessions, sessions[1:], strict=False)
+        if session <= completed
+        and schedule_period_is_complete(
+            session, next_session=following, schedule_key=branch.schedule_key
+        )
+    )
+    if not due:
+        raise ProductRecommendationError("product_due_period_is_not_available")
+    return due[-1]
 
 
 def _model_state_for_decision(
@@ -965,3 +1110,26 @@ __all__ = [
     "ProductRecommendationScheduler",
     "ProductRecommendationService",
 ]
+
+
+def _publication_schedule(
+    schedule: DecisionSchedule, decision_sessions: tuple[date, ...]
+) -> DecisionSchedule:
+    if not decision_sessions or tuple(sorted(set(decision_sessions))) != decision_sessions:
+        raise ProductRecommendationError("product_history_sessions_are_not_ordered_unique")
+    selected = tuple(p for p in schedule.decisions if p.decision_session in decision_sessions)
+    if tuple(p.decision_session for p in selected) != decision_sessions:
+        raise ProductRecommendationError("product_history_decision_is_not_available")
+    fingerprint = sha256_hexdigest(
+        {
+            "source_schedule_fingerprint": schedule.schedule_fingerprint,
+            "publication_decision_sessions": decision_sessions,
+        }
+    )
+    return replace(
+        schedule,
+        decisions=selected,
+        schedule_fingerprint=fingerprint,
+        schedule_id=uuid.uuid5(uuid.NAMESPACE_URL, f"product-publication:{fingerprint}"),
+        reused=False,
+    )

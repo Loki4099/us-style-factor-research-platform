@@ -108,6 +108,13 @@ class ExpressionRuntime:
             return float(node.params["value"])
 
         args = tuple(self.evaluate(arg) for arg in node.args)
+        if op == "TrueRange":
+            high, low, previous = (_series(arg) for arg in args)
+            spread = high - low
+            result = np.maximum(
+                spread, np.maximum((high - previous).abs(), (low - previous).abs())
+            )
+            return result.where(previous.notna(), spread)
         if op in {"Add", "Sub", "Mul", "Div", "SafeDiv", "Greater", "Less", "Gt", "Lt"}:
             return _binary(op, args[0], args[1], node.params)
         if op in {"Neg", "Abs", "Log", "Sqrt"}:

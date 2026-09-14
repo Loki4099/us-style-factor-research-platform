@@ -49,11 +49,12 @@ export function buildNavigationSearch(
   language: SupportedLanguage,
   frequency: "weekly" | "monthly",
   destination: string,
+  contract = "v0.24",
 ) {
   const params = new URLSearchParams({
     lang: language,
     frequency,
-    contract: "v0.24",
+    contract,
   });
   if (destination === "/experiments") {
     const routeTaskId = new URLSearchParams(locationSearch).get("experiment_task");
@@ -67,6 +68,7 @@ export function AppShell() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const runtime = useCurrentRuntimeStatus();
+  const version = runtime.data?.context?.system_version ? `v${runtime.data.context.system_version.split(".").slice(0, 2).join(".")}` : "—";
   const neutralMode = runtime.isLoading || runtime.isError || runtime.data?.maintenance_read_only === true;
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
   const requestedFrequency = new URLSearchParams(location.search).get("frequency");
@@ -82,7 +84,7 @@ export function AppShell() {
       <aside className={`sidebar${navigationOpen ? " nav-open" : ""}`}>
         <div className="brand-lockup">
           <img className="brand-mark" src={fledglingLogo} alt="" aria-hidden="true" />
-          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? "研究工作台 · v0.24" : "Research workspace · v0.24"}</small></div>
+          <div><strong>{t("brand.name")}</strong><small>{language === "zh-CN" ? `研究工作台 · ${version}` : `Research workspace · ${version}`}</small></div>
         </div>
         <button
           className="mobile-nav-toggle"
@@ -98,7 +100,7 @@ export function AppShell() {
               {group.items.map(([label, path]) => (
                 <NavLink key={path} to={{
                   pathname: path,
-                  search: buildNavigationSearch(location.search, language, frequency, path),
+                  search: buildNavigationSearch(location.search, language, frequency, path, version),
                 }} onClick={() => setNavigationOpen(false)}>
                   {t(label)}
                 </NavLink>
@@ -114,7 +116,7 @@ export function AppShell() {
       </aside>
       <div className="workspace">
         <header className="topbar">
-          <span className="topbar-context">MIGRATORY BIRD LAB · v0.24</span>
+          <span className="topbar-context">MIGRATORY BIRD LAB · {version}</span>
           <div className="language-switch" aria-label={t("common.language")}>
             {(["zh-CN", "en"] as const).map((item) => (
               <button

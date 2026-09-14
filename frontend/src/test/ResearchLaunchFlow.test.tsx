@@ -439,7 +439,7 @@ test("a legal window is rendered but compilation waits for explicit confirmation
   expect(windowSelect).toHaveValue(WINDOW_CHOICE_ID);
   expect(launch).toBeEnabled();
   expect(screen.getByText(/配置数据：暖机依赖从 2006-01-03 可用/)).toBeInTheDocument();
-  expect(screen.getByText(/2006-11-10 以现金净值、策略净值及 SPY 基准均为 1/))
+  expect(screen.getByText(/2006-11-10 以现金净值、策略净值及 市场基准均为 1/))
     .toBeInTheDocument();
   expect(requests.some((item) => item.url.endsWith("experiment-compilations"))).toBe(false);
   fireEvent.click(launch);

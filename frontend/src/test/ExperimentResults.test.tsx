@@ -171,7 +171,7 @@ test("incomplete task renders successful result, sanitized failure, and Product 
     .toBeInTheDocument();
   expect(screen.getByText(/1 个成功分支|1 successful branches/)).toBeInTheDocument();
   expect(screen.getByRole("tab", { name: /月频|Monthly/ })).toBeInTheDocument();
-  expect(screen.getByRole("img", { name: /净值、毛值和 SPY|Net, gross and SPY/ }))
+  expect(screen.getByRole("img", { name: /净值、毛值和基准|Net, gross and benchmark/ }))
     .toBeInTheDocument();
   expect(screen.getByText(/失败分支诊断|Failed branch diagnostics/)).toBeInTheDocument();
   expect(screen.getByText(/运行服务已记录内部错误|runtime recorded an internal error/))

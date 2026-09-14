@@ -155,6 +155,7 @@ class _Tasks:
             ),
         )
         cell = SimpleNamespace(
+            timing=None,
             experiment_run_id=uuid.uuid4(),
             strategy=SimpleNamespace(
                 request=SimpleNamespace(

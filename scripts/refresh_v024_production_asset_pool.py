@@ -15,10 +15,7 @@ from typing import Any, Literal
 import pandas as pd
 from sqlalchemy import and_, select
 
-from style_rotation.config.current_release import (
-    current_contract_component_sha256,
-    current_release_manifest,
-)
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.baseline import (
     DatasetAssessment,
@@ -30,6 +27,7 @@ from style_rotation.data.baseline import (
 from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.current_membership import (
+    PublicEvidenceUnavailableError,
     CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS,
     NASDAQ_LISTED_URL,
     OTHER_LISTED_URL,
@@ -89,8 +87,8 @@ _SECURITY = V024_METADATA.tables["catalog.security"]
 _LISTING = V024_METADATA.tables["catalog.listing"]
 _IDENTIFIER = V024_METADATA.tables["catalog.identifier_interval"]
 
-_CONTRACT_RELEASE_SHA256 = current_release_manifest().contract_release.manifest_sha256
-_DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
+_CONTRACT_RELEASE_SHA256 = runtime_contract_release().sha256
+_DATA_CONTRACT_SHA256 = runtime_contract_release().component_sha256("data_contracts")
 _MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
     {
         "contract": "MigratoryBird-v0.24.system_forward_total_return_ohlc",
@@ -132,7 +130,7 @@ def main() -> int:
     repository = V024BaselineRepository(engine)
     operations = V024ProductionRefreshRepository(engine)
     try:
-        catalog_path = Path("v0.24/catalogs/data_contracts.v0.24.0.json")
+        catalog_path = runtime_contract_release().component_path("data_contracts")
         catalog = DataContractsCatalog.model_validate_json(
             catalog_path.read_text(encoding="utf-8")
         )
@@ -145,10 +143,13 @@ def main() -> int:
             now,
             arguments.target_session,
             market_key=lane.market_key,
+            history_start=arguments.history_start,
         )
         context = _resolve_lane_context(engine, arguments.lane)
         if context.get("production_coverage_end") is not None and (
             context["production_coverage_end"] >= target_session
+            and (arguments.history_start is None
+                 or context["production_coverage_start"] <= arguments.history_start)
         ):
             print(
                 json.dumps(
@@ -195,6 +196,11 @@ def main() -> int:
             return 2
         refresh_policy = load_daily_refresh_policy(lane.market_key)
         asset_history_retention = refresh_policy.production_history_retention_sessions
+        if arguments.history_start is not None:
+            asset_history_retention = max(asset_history_retention, sum(
+                arguments.history_start <= item.session_date <= target_session
+                for item in generated_calendar.sessions
+            ))
         calendar_manifest, calendar_revision_id, calendar_assessment = _publish_calendar(
             repository,
             context=context,
@@ -684,6 +690,7 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                     _HEAD.c.generation,
                     _RELEASE.c.membership_revision_id,
                     _RELEASE.c.universe_definition_id,
+                    _RELEASE.c.coverage_start,
                     _RELEASE.c.coverage_end,
                 )
                 .select_from(
@@ -777,6 +784,7 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
             {
                 "production_head_generation": int(production["generation"]),
                 "production_coverage_end": production["coverage_end"],
+                "production_coverage_start": production["coverage_start"],
                 "membership_revision_id": production["membership_revision_id"],
                 "universe_definition_id": production["universe_definition_id"],
                 "parent_market_revision_id": bindings["valuation_market"][
@@ -809,7 +817,8 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                     select(
                         _BINDING.c.dataset_revision_id,
                         _BINDING.c.quality_assessment_id,
-                        _RELEASE.c.coverage_end,
+                        _RELEASE.c.coverage_start,
+                    _RELEASE.c.coverage_end,
                     )
                     .select_from(
                         _HEAD.join(
@@ -885,9 +894,13 @@ def _target_calendar(
     explicit_target: date | None,
     *,
     market_key: str,
+    history_start: date | None = None,
 ) -> tuple[date, Any]:
     generator = XSHGCalendarGenerator() if market_key == "CN" else XNYSCalendarGenerator()
-    generated = generator.generate(now.date() - timedelta(days=2700), now.date())
+    calendar_start = now.date() - timedelta(days=2700)
+    if history_start is not None:
+        calendar_start = min(calendar_start, history_start - timedelta(days=60))
+    generated = generator.generate(calendar_start, now.date())
     policy = load_daily_refresh_policy("CN" if market_key == "CN" else "US")
     safe_target = latest_safe_completed_session(
         session_closes=tuple(
@@ -1403,6 +1416,9 @@ def _incremental_start(
     ]
     if listing.empty:
         return plan.acquisition_start
+    first = pd.Timestamp(listing.index.get_level_values("session_date").min()).date()
+    if first > max(plan.acquisition_start, subject.listing_valid_from):
+        return plan.acquisition_start
     watermark = pd.Timestamp(listing.index.get_level_values("session_date").max()).date()
     sessions = list(plan.asset_history_sessions)
     before = [ordinal for ordinal, session in enumerate(sessions) if session <= watermark]
@@ -1586,6 +1602,8 @@ def _parser() -> argparse.ArgumentParser:
         "--object-root", type=Path, default=Path("data/v024/production-current")
     )
     parser.add_argument("--target-session", type=date.fromisoformat)
+    parser.add_argument("--history-start", type=date.fromisoformat,
+                        help="Explicit immutable history origin required by a deployed product")
     parser.add_argument("--now", type=_parse_datetime)
     parser.add_argument("--worker-key", default="v024-production-refresh-local")
     parser.add_argument("--max-workers", type=int, default=8)
@@ -1599,4 +1617,8 @@ def _parser() -> argparse.ArgumentParser:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except PublicEvidenceUnavailableError:
+        print(json.dumps({"status": "source_unavailable"}), flush=True)
+        raise

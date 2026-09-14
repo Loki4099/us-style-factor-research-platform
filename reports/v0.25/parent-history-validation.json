@@ -1,0 +1,43 @@
+{
+  "schema": "v0.25.parent_history_validation.v1",
+  "checked_at": "2026-09-11T12:44:15.163729+00:00",
+  "status": "candidate_history_recovery_not_live_deployment",
+  "tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "455",
+    "time": "99.843",
+    "timestamp": "2026-09-11T20:42:11.469682+08:00",
+    "hostname": "ltq"
+  },
+  "new_tests": 4,
+  "strict_mypy_source_files": 121,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "verified": [
+    "historical decision publication selects date-specific scores",
+    "recommendation head never moves backwards",
+    "first failure stops later history publication",
+    "missing historical window rejected",
+    "only due missing parents after timing head recovered"
+  ],
+  "active_release": "0.24.0",
+  "main_branch": "MigratoryBird-v0.24",
+  "main_status": [
+    "?? exports/"
+  ],
+  "limitations": [
+    "SQLite portable tables do not certify PostgreSQL concurrency",
+    "no pre-deployment historical bootstrap",
+    "missing canonical windows require additional admitted history"
+  ],
+  "not_completed": [
+    "concrete candidate anchor-history plan resolver and isolated environment instance",
+    "PostgreSQL migration and locking integration",
+    "promotion API and UI",
+    "eight-product real economic replay",
+    "release activation and old artifact retirement"
+  ]
+}

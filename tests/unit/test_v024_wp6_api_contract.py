@@ -199,6 +199,7 @@ def test_research_methods_publish_a_minimal_strongly_typed_view() -> None:
         "strategies",
         "strategy_presets",
         "defenses",
+        "timing_methods",
     }
     assert methods["models"]
     assert methods["strategies"]

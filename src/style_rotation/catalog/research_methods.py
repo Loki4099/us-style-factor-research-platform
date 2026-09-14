@@ -15,11 +15,13 @@ from style_rotation.catalog.research_contract_types import (
     DefenseSeed,
     DefenseTimingInputPolicySeed,
     DefenseTimingRuleSeed,
+    MarketTimingMethodSeed,
     PresetSeed,
     RspSpy63RelativeStrengthExposureRuleSeed,
     StrategyParameterPresetSeed,
     TargetSeed,
 )
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.core.contract_types import StrictModel
 
@@ -751,9 +753,9 @@ class ResearchDefenseTimingPolicySeed(StrictModel):
 
 
 class ResearchMethodRegistry(StrictModel):
-    schema_version: Literal["v0.24.research_methods.v8"]
+    schema_version: Literal["v0.24.research_methods.v8", "v0.25.research_methods.v1"]
     contract_kind: Literal["research_methods"]
-    contract_version: Literal["0.24.0"]
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     decision_schedules: tuple[DecisionScheduleSeed, ...] = Field(min_length=2)
     market_execution_environments: tuple[MarketExecutionEnvironmentSeed, ...] = Field(min_length=1)
     experiment_window_policy: ExperimentWindowPolicySeed
@@ -773,9 +775,13 @@ class ResearchMethodRegistry(StrictModel):
     defense_timing_policies: tuple[ResearchDefenseTimingPolicySeed, ...]
     defense_allocation_policies: tuple[DefenseAllocationPolicySeed, ...]
     defenses: tuple[DefenseSeed, ...]
+    market_timing_methods: tuple[MarketTimingMethodSeed, ...] = ()
 
     @model_validator(mode="after")
     def validate_registry(self) -> ResearchMethodRegistry:
+        _unique("Market timing method", [item.method_key for item in self.market_timing_methods])
+        if self.market_timing_methods and self.schema_version != "v0.25.research_methods.v1":
+            raise ValueError("Market timing requires the new Research Method schema")
         _unique("Decision Schedule", [item.schedule_key for item in self.decision_schedules])
         if {item.schedule_key for item in self.decision_schedules} != {
             "weekly",
@@ -1018,6 +1024,8 @@ class ResearchMethodRegistry(StrictModel):
             for key, value in datasets.items()
         }
         field_refs = [
+            *(item.input_dataset_field_ref for item in self.market_timing_methods),
+            *(item.output_dataset_field_ref for item in self.market_timing_methods),
             *(item.price_field_ref for item in self.targets),
             self.signal_policy.input_dataset_field_ref,
             self.signal_policy.context_input_dataset_field_ref,
@@ -1118,10 +1126,14 @@ def load_research_method_registry(
         raise ValueError(f"Research Method Registry does not exist: {path}") from error
     release_root = path.resolve().parents[1]
     resolved_data_contracts = data_contracts_path or (
-        release_root / "catalogs" / "data_contracts.v0.24.0.json"
+        release_root / "catalogs" / f"data_contracts.v{registry.contract_version}.json"
     )
-    resolved_assets = assets_path or (release_root / "registries" / "assets.v0.24.0.json")
-    resolved_factors = factors_path or (release_root / "registries" / "factors.v0.24.0.json")
+    resolved_assets = assets_path or (
+        release_root / "registries" / f"assets.v{registry.contract_version}.json"
+    )
+    resolved_factors = factors_path or (
+        release_root / "registries" / f"factors.v{registry.contract_version}.json"
+    )
     try:
         data_contracts = json.loads(resolved_data_contracts.read_text(encoding="utf-8"))
         assets = json.loads(resolved_assets.read_text(encoding="utf-8"))
@@ -1140,9 +1152,8 @@ def load_research_method_registry(
 
 @lru_cache(maxsize=1)
 def current_research_method_registry() -> ResearchMethodRegistry:
-    project_root = Path(__file__).resolve().parents[3]
     return load_research_method_registry(
-        project_root / "v0.24" / "registries" / "research_methods.v0.24.0.json"
+        runtime_contract_release().component_path("research_methods")
     )
 
 

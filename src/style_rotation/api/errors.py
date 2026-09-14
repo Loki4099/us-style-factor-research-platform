@@ -45,6 +45,10 @@ _PUBLIC_MESSAGES = {
     "maintenance_read_only": "Research mutations are disabled during maintenance.",
     "method_not_allowed": "The requested HTTP method is not allowed.",
     "not_found": "The requested resource was not found.",
+    "production_refresh_source_unavailable": (
+        "A required market data source is temporarily unavailable. "
+        "Retry after connectivity recovers; existing recommendations are unchanged."
+    ),
     "rate_limited": "The request rate limit was exceeded.",
     "service_unavailable": "The requested service is unavailable.",
     "static_resource_not_found": "The requested static resource does not exist.",
@@ -86,7 +90,9 @@ def status_error_code(status_code: int) -> str:
 
 def domain_error_code(error: Exception, *, fallback: str) -> str:
     candidate = str(error).partition(":")[0]
-    if candidate.startswith(("experiment_", "product_")) and _PUBLIC_CODE.fullmatch(candidate):
+    if candidate.startswith(
+        ("experiment_", "product_", "production_refresh_")
+    ) and _PUBLIC_CODE.fullmatch(candidate):
         return candidate
     return fallback
 

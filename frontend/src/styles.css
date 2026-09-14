@@ -522,3 +522,7 @@ main:focus { outline: none; }
   .product-facts, .product-metrics, .product-evaluation-grid, .method-grid, .settings-grid { grid-template-columns: 1fr; }
   .product-evaluation-grid dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.product-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin: 20px 0; }
+.product-filters label { display: grid; gap: 6px; min-width: 160px; }
+.product-filters select { padding: 9px 12px; border: 1px solid #b8c4cc; border-radius: 6px; background: white; color: #183247; }

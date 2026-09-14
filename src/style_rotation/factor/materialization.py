@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import Engine
 
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.baseline import RevisionInput, V024BaselineRepository
 from style_rotation.data.contracts import DataContractsCatalog
@@ -490,7 +491,7 @@ class FactorMaterializationService:
                             )
                         )
         data_catalog = DataContractsCatalog.model_validate_json(
-            _DATA_CONTRACT_PATH.read_text(encoding="utf-8")
+            runtime_contract_release().component_path("data_contracts").read_text(encoding="utf-8")
         )
         dataset_contracts = {item.key: item for item in data_catalog.datasets}
         reused_partition_counts: dict[str, int] = {}

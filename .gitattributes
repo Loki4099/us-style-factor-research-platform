@@ -12,3 +12,8 @@
 *.docx binary
 *.zip binary
 *.parquet binary
+
+# Release manifests bind exact component bytes, including line endings.
+v*/**/*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol
+v*/contract_release.*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol
+reports/**/*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol

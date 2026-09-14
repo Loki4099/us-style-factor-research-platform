@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal, cast
 
+from style_rotation.catalog.research_contract_types import MarketTimingMethodSeed
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.backtest_runtime import (
@@ -61,6 +62,11 @@ from style_rotation.strategy.runtime import (
     StrategyRunRequest,
     StrategyRuntime,
     StrategyRuntimeResult,
+)
+from style_rotation.strategy.timing_runtime import (
+    MarketTimingOverlayResult,
+    MarketTimingStream,
+    build_market_timing_overlay,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -148,6 +154,20 @@ class ExperimentBranchRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class ExperimentTimingBinding:
+    cell_request_id: uuid.UUID
+    method: MarketTimingMethodSeed
+    stream: MarketTimingStream
+
+    @property
+    def configuration_fingerprint(self) -> str:
+        return sha256_hexdigest({
+            "method": self.method.model_dump(mode="json"),
+            "stream_fingerprint": self.stream.fingerprint,
+        })
+
+
+@dataclass(frozen=True, slots=True)
 class ExperimentPlan:
     task_id: uuid.UUID
     run_context_request: RunContextRequest
@@ -155,10 +175,22 @@ class ExperimentPlan:
     signal_views: tuple[CompiledSignalView, ...]
     model_requests: tuple[ModelRunRequest, ...]
     branches: tuple[ExperimentBranchRequest, ...]
+    timing_bindings: tuple[ExperimentTimingBinding, ...] = ()
 
     def __post_init__(self) -> None:
         model_ids = tuple(item.model_member_id for item in self.model_requests)
         cell_ids = tuple(item.cell_request_id for item in self.branches)
+        timing_by_cell = {item.cell_request_id: item for item in self.timing_bindings}
+        if len(timing_by_cell) != len(self.timing_bindings):
+            raise ExperimentRuntimeError("experiment_timing_bindings_are_duplicated")
+        if not set(timing_by_cell) <= set(cell_ids):
+            raise ExperimentRuntimeError("experiment_timing_references_unknown_cell")
+        for branch in self.branches:
+            timing = timing_by_cell.get(branch.cell_request_id)
+            if timing is not None and (
+                branch.defense_variant_key != "none" or timing.method.rule != timing.stream.rule
+            ):
+                raise ExperimentRuntimeError("experiment_timing_rule_or_defense_conflict")
         if not self.signal_views or not self.model_requests or not self.branches:
             raise ExperimentRuntimeError("experiment_plan_has_an_empty_stage")
         if len(model_ids) != len(set(model_ids)):
@@ -185,6 +217,10 @@ class ExperimentPlan:
                 branch.strategy_preset_key,
                 branch.research_mode,
                 branch.defense_variant_key,
+                (
+                    timing_by_cell[branch.cell_request_id].configuration_fingerprint
+                    if branch.cell_request_id in timing_by_cell else None
+                ),
             )
             costs_by_cell.setdefault(cell, set()).add(branch.cost_profile_key)
         if any(not required_costs.issubset(costs) for costs in costs_by_cell.values()):
@@ -192,8 +228,7 @@ class ExperimentPlan:
 
     @property
     def fingerprint(self) -> str:
-        return sha256_hexdigest(
-            {
+        identity = {
                 "schema": "migratory_bird.experiment_plan.v0.24",
                 "run_context_request": self.run_context_request,
                 "factor_request": self.factor_request,
@@ -202,8 +237,15 @@ class ExperimentPlan:
                 ),
                 "model_requests": self.model_requests,
                 "branches": self.branches,
-            }
-        )
+        }
+        if self.timing_bindings:
+            identity["timing_configurations"] = tuple(
+                sorted(
+                    (str(item.cell_request_id), item.configuration_fingerprint)
+                    for item in self.timing_bindings
+                )
+            )
+        return sha256_hexdigest(identity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,6 +272,7 @@ class ExperimentCellResult:
     strategy: StrategyRuntimeResult
     backtest: BacktestRuntimeResult
     evaluation: EvaluationRuntimeResult
+    timing: MarketTimingOverlayResult | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -606,6 +649,19 @@ class ExperimentRuntime:
                 _emit(callback, None, current_stage, ordinal, branch_total, "running")
 
             resolved_branches: dict[uuid.UUID, ResolvedExperimentBranch] = {}
+            timing_results: dict[uuid.UUID, MarketTimingOverlayResult] = {}
+            for timing_binding in plan.timing_bindings:
+                cell_id = timing_binding.cell_request_id
+                if cell_id not in strategy_results:
+                    continue
+                branch = next(b for b in plan.branches if b.cell_request_id == cell_id)
+                try:
+                    timing_results[cell_id] = build_market_timing_overlay(
+                        bound_inputs, strategy_results[cell_id],
+                        timing_binding.stream, timing_binding.method,
+                    )
+                except Exception as error:
+                    fail_branch(branch, current_stage, error)
             for branch in plan.branches:
                 if not active(branch):
                     continue
@@ -621,6 +677,7 @@ class ExperimentRuntime:
                             if branch.defense_variant_key != "none"
                             else None
                         ),
+                        timing=timing_results.get(branch.cell_request_id),
                     )
                 except Exception as error:
                     fail_branch(branch, current_stage, error)
@@ -649,6 +706,10 @@ class ExperimentRuntime:
                             defense_result
                             if branch.defense_variant_key != "none"
                             else None
+                        ),
+                        **(
+                            {"timing": timing_results[branch.cell_request_id]}
+                            if branch.cell_request_id in timing_results else {}
                         ),
                     )
                 except Exception as error:
@@ -714,6 +775,7 @@ class ExperimentRuntime:
                             strategy=strategy_results[branch.cell_request_id],
                             backtest=backtest,
                             evaluation=evaluation,
+                            timing=timing_results.get(branch.cell_request_id),
                         )
                     )
                     _emit(
@@ -1051,6 +1113,7 @@ def _resolve_experiment_branch(
     model: ModelRuntimeResult,
     strategy: StrategyRuntimeResult,
     defense: RelativeStrengthDefenseResult | None,
+    timing: MarketTimingOverlayResult | None = None,
 ) -> ResolvedExperimentBranch:
     """Late-bind the final Run identity from every exact execution input."""
 
@@ -1118,6 +1181,10 @@ def _resolve_experiment_branch(
         raise ExperimentRuntimeError(
             "experiment_run_identity_fields_differ_from_contract"
         )
+    if timing is not None:
+        configuration = identity["strategy_definition_and_preset"]
+        assert isinstance(configuration, dict)
+        configuration["market_timing_target_fingerprint"] = timing.fingerprint
     fingerprint = sha256_hexdigest(identity)
     return ResolvedExperimentBranch(
         request=branch,

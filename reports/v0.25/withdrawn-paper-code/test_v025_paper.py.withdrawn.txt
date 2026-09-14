@@ -1,0 +1,191 @@
+from contextlib import nullcontext
+from copy import copy
+from dataclasses import replace
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from uuid import uuid4
+
+import numpy as np
+import pytest
+
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.experiment.backtest_runtime import (
+    BacktestRunRequest,
+    BacktestRuntime,
+    BacktestRuntimeError,
+    simulate_published_targets,
+)
+from style_rotation.experiment.schedule import DecisionScheduleService
+from style_rotation.product.paper import PaperAccount, PaperLedgerError, PaperLedgerStore
+from style_rotation.strategy.runtime import StrategyRuntime
+from style_rotation.strategy.timing_runtime import build_market_timing_overlay
+from tests.unit.test_v024_strategy_experiment_runtime import _fixture, _strategy_request
+from tests.unit.test_v025_timing_integration import _method, _stream
+
+
+def fixture():
+    inputs, model = _fixture()
+    schedule = DecisionScheduleService().build(inputs, schedule_key="weekly")
+    parent = StrategyRuntime().build_targets(
+        inputs.context, model, schedule, _strategy_request("weekly")
+    )
+    method = _method()
+    overlay = build_market_timing_overlay(inputs, parent, _stream(inputs, method), method)
+    original = BacktestRuntime().run(
+        inputs, parent, BacktestRunRequest(uuid4(), "standard_10bps_per_side"), timing=overlay
+    )
+    context = copy(inputs.context)
+    object.__setattr__(context, "currencies", ("CNY",))
+    object.__setattr__(
+        context,
+        "security_asset_states",
+        tuple(replace(s, currency="CNY") for s in context.security_asset_states),
+    )
+    context = replace(context, run_context_id=sha256_hexdigest(context.identity_document()))
+    paper_inputs = SimpleNamespace(
+        context=context,
+        _execution_market_view=inputs._execution_market_view,
+        _frame_view=inputs._frame_view,
+    )
+    sessions = tuple(original.daily_path.session_date)
+    account = PaperAccount(
+        account_id=uuid4(),
+        product_version_id=uuid4(),
+        contract_release_sha256="a" * 64,
+        cost_profile_key="standard_10bps_per_side",
+        baseline_session=sessions[0],
+        activated_at=datetime.now(UTC),
+    )
+
+    def run(axis):
+        return simulate_published_targets(
+            paper_inputs,
+            account_id=account.account_id,
+            sessions=axis,
+            completed_session=sessions[-1],
+            targets=overlay.decisions,
+            cost_profile_key=account.cost_profile_key,
+        )
+
+    return original, run, sessions, account
+
+
+def test_paper_reuses_full_timing_execution_and_cost_path():
+    original, run, sessions, _ = fixture()
+    path, trades, holdings = run(sessions)
+    for col in (
+        "net_nav",
+        "gross_nav",
+        "reserve_weight",
+        "transaction_cost_fraction",
+        "one_way_turnover",
+    ):
+        np.testing.assert_allclose(path[col], original.daily_path[col], rtol=0, atol=1e-12)
+    assert len(trades) == len(original.trades)
+    np.testing.assert_allclose(
+        trades.signed_weight_change, original.trades.signed_weight_change, rtol=0, atol=1e-12
+    )
+    np.testing.assert_allclose(
+        holdings.close_weight, original.holdings.close_weight, rtol=0, atol=1e-12
+    )
+    with pytest.raises(BacktestRuntimeError, match="contiguous"):
+        run((sessions[0], sessions[2]))
+
+
+def test_paper_restart_append_rejects_revised_history_and_keeps_head(tmp_path):
+    _, run, sessions, account = fixture()
+
+    def store():
+        return PaperLedgerStore(tmp_path, lambda _: nullcontext())
+
+    def commit(axis):
+        path, trades, holdings = run(axis)
+        return store().publish(
+            account,
+            path=path,
+            trades=trades,
+            holdings=holdings,
+            intents=[],
+            lineage={"fixture": True},
+        )
+
+    assert not commit(sessions[:25])
+    assert commit(sessions[:25])
+    assert not commit(sessions)
+    old = store().read(account.account_id)
+    assert old["generation"] == 2
+    path, trades, holdings = run(sessions)
+    path.loc[2, "net_nav"] += 0.01
+    with pytest.raises(PaperLedgerError, match="history_changed"):
+        store().publish(
+            account, path=path, trades=trades, holdings=holdings, intents=[], lineage={}
+        )
+    assert store().read(account.account_id) == old
+
+
+def test_paper_atomic_replace_failure_preserves_committed_ledger(tmp_path, monkeypatch):
+    _, run, sessions, account = fixture()
+    store = PaperLedgerStore(tmp_path, lambda _: nullcontext())
+
+    def commit(axis):
+        path, trades, holdings = run(axis)
+        return store.publish(
+            account, path=path, trades=trades, holdings=holdings, intents=[], lineage={}
+        )
+
+    commit(sessions[:25])
+    old = store.read(account.account_id)
+
+    def fail(*args):
+        raise OSError("injected_disk_failure")
+
+    monkeypatch.setattr("style_rotation.product.paper.os.replace", fail)
+    with pytest.raises(OSError, match="injected_disk_failure"):
+        commit(sessions)
+    assert store.read(account.account_id) == old
+
+
+def test_scheduler_keeps_last_success_on_failure_and_recovers_after_restart(tmp_path):
+    import json
+
+    from style_rotation.product.paper_scheduler import PaperCycleScheduler
+
+    status = tmp_path / "status.json"
+    assert PaperCycleScheduler(lambda: None, status).run_once()
+    successful = json.loads(status.read_text())
+
+    def fail():
+        raise ValueError("injected_refresh_failure")
+
+    assert not PaperCycleScheduler(fail, status).run_once()
+    failed = json.loads(status.read_text())
+    assert failed["state"] == "failed"
+    assert failed["last_success_at"] == successful["last_success_at"]
+    assert failed["failure"] == "injected_refresh_failure"
+    assert PaperCycleScheduler(lambda: None, status).run_once()
+    assert json.loads(status.read_text())["failure"] is None
+
+
+def test_paper_rejects_new_intent_after_open_at_atomic_commit(tmp_path):
+    from datetime import timedelta
+
+    _, run, sessions, account = fixture()
+    store = PaperLedgerStore(tmp_path, lambda _: nullcontext())
+    path, trades, holdings = run(sessions[:25])
+    now = datetime.now(UTC)
+    with pytest.raises(PaperLedgerError, match="missed_execution_open"):
+        store.publish(
+            account,
+            path=path,
+            trades=trades,
+            holdings=holdings,
+            lineage={},
+            intents=[
+                {
+                    "source_id": "late",
+                    "admitted_at": (now - timedelta(minutes=2)).isoformat(),
+                    "execution_open_at": (now - timedelta(minutes=1)).isoformat(),
+                }
+            ],
+        )
+    assert store.read(account.account_id) is None

@@ -166,7 +166,7 @@ export function ResearchWorkspacePage({ view }: { view: ResearchWorkspaceView })
 
   return <div className="page graph-workspace-page">
     <header className="page-heading"><div>
-      <p className="eyebrow">MIGRATORYBIRD V0.24 / SESSION RESEARCH</p>
+      <p className="eyebrow">MIGRATORYBIRD / SESSION RESEARCH</p>
       <h1>{titles[view][chinese ? 0 : 1]}</h1>
       <p>{chinese
         ? "每次上游变更都会重新校验下游选择；只有完整合法的会话状态才能进入实验编译。"
@@ -534,6 +534,24 @@ function StrategyStep({
           checked={workspace.state.schedules.includes(key)}
           onChange={() => workspace.transition({ type: "toggle_schedule", scheduleKey: key }, catalog)} />{key}</label>)}
       </fieldset>
+      <label>{chinese ? "市场择时结构" : "Market timing overlay"}<select value={workspace.state.timing?.method_key ?? ""}
+        onChange={(event) => workspace.transition({ type: "select_timing", timing: event.target.value ? {
+          method_key: event.target.value, factor_definition_id: workspace.state.timing?.factor_definition_id ?? "core.normalized_atr.w20",
+          anchor_activation_channel: workspace.state.timing?.anchor_activation_channel ?? workspace.state.activationChannel,
+          anchor_security: workspace.state.timing?.anchor_security ?? "",
+        } : null }, catalog)}>
+        <option value="">{chinese ? "不使用择时" : "No timing"}</option>
+        {(methods.timing_methods ?? []).map((item) => <option key={item.method_key} value={item.method_key}>{item.name}</option>)}
+      </select></label>
+      {workspace.state.timing && <>
+        <p>{chinese ? "每日计算择时，下一交易日生效；缩放最近一次父策略目标，自融资执行。锚资产仅指定输入，因子公式适用于各资产自身数据。" : "Daily timing takes effect next session and scales the latest parent target with self-financing execution."}</p>
+        <label>{chinese ? "择时因子 ID" : "Timing factor ID"}<input value={workspace.state.timing.factor_definition_id}
+          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, factor_definition_id: event.target.value } }, catalog)} /></label>
+        <label>{chinese ? "锚资产数据池" : "Anchor asset pool"}<input value={workspace.state.timing.anchor_activation_channel}
+          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, anchor_activation_channel: event.target.value } }, catalog)} /></label>
+        <label>{chinese ? "锚资产标识" : "Anchor security key"}<input value={workspace.state.timing.anchor_security} placeholder="cn:xshg:510300"
+          onChange={(event) => workspace.transition({ type: "select_timing", timing: { ...workspace.state.timing!, anchor_security: event.target.value } }, catalog)} /></label>
+      </>}
       <label>{chinese ? "组合防御" : "Portfolio defense"}<select value={workspace.state.defenseVariantKey}
         onChange={(event) => workspace.transition({
           type: "select_defense",
@@ -658,7 +676,7 @@ function LaunchStep({
       });
       onSubmitted(task.task_id);
     } catch (caught) {
-      setLaunchError(caught instanceof Error ? caught.message : String(caught));
+      setLaunchError(caught instanceof Error ? `${caught.message}${"code" in caught ? ` (${caught.code})` : ""}` : String(caught));
     } finally {
       setBusy(false);
     }
@@ -711,8 +729,8 @@ function LaunchStep({
             ? `起点诊断：${selectedWindowChoice.factor_ready_start_population}/${selectedWindowChoice.active_start_population} 个时点成员因子就绪${selectedWindowChoice.expected_member_start_population === null ? "（固定白名单）" : `；历史证据期望成员 ${selectedWindowChoice.expected_member_start_population} 个`}`
             : `Start diagnostic: ${selectedWindowChoice.factor_ready_start_population}/${selectedWindowChoice.active_start_population} time-local members are factor-ready${selectedWindowChoice.expected_member_start_population === null ? " (fixed whitelist)" : `; ${selectedWindowChoice.expected_member_start_population} historical members expected`}`}</small>
           <small>{chinese
-            ? `配置数据：暖机依赖从 ${selectedWindowChoice.history_coverage_start} 可用（${selectedWindowChoice.history_dataset_roles.join("、")}）；评价依赖从 ${selectedWindowChoice.result_coverage_start} 可用，公共结束 ${selectedWindowChoice.configuration_coverage_end}。${selectedWindowChoice.window.requested_start} 以现金净值、策略净值及 SPY 基准均为 1 开始比较。`
-            : `Configuration data: warm-up inputs are available from ${selectedWindowChoice.history_coverage_start} (${selectedWindowChoice.history_dataset_roles.join(", ")}); evaluation inputs are available from ${selectedWindowChoice.result_coverage_start}, with a common end of ${selectedWindowChoice.configuration_coverage_end}. Cash, strategy NAV, and SPY benchmark all start at 1 on ${selectedWindowChoice.window.requested_start}.`}</small></span>
+            ? `配置数据：暖机依赖从 ${selectedWindowChoice.history_coverage_start} 可用（${selectedWindowChoice.history_dataset_roles.join("、")}）；评价依赖从 ${selectedWindowChoice.result_coverage_start} 可用，公共结束 ${selectedWindowChoice.configuration_coverage_end}。${selectedWindowChoice.window.requested_start} 以现金净值、策略净值及 市场基准均为 1 开始比较。`
+            : `Configuration data: warm-up inputs are available from ${selectedWindowChoice.history_coverage_start} (${selectedWindowChoice.history_dataset_roles.join(", ")}); evaluation inputs are available from ${selectedWindowChoice.result_coverage_start}, with a common end of ${selectedWindowChoice.configuration_coverage_end}. Cash, strategy NAV, and market benchmark all start at 1 on ${selectedWindowChoice.window.requested_start}.`}</small></span>
       </article> : null}
       {choices.data && selectedWindowChoiceId === null ? <p className="scope-note">
         {chinese ? "尚未选择窗口；系统不会自动编译或提交。" : "No window selected. The system will not compile or submit automatically."}

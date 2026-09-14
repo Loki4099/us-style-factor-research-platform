@@ -186,7 +186,7 @@ def factor_runtime_start(
     if any(definition_requires_full_history(registry, item) for item in definitions):
         return cast(date, calendar_sessions[0].date())
     position = int(calendar_sessions.searchsorted(pd.Timestamp(computation_start), side="left"))
-    history = max(item.history.required_history_sessions for item in definitions)
+    history = max(item.history.input_history_sessions for item in definitions)
     return cast(date, calendar_sessions[max(0, position - history)].date())
 
 

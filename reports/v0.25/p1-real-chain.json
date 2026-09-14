@@ -1,0 +1,66 @@
+{
+  "status": "real_recommendation_completed",
+  "candidate": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0",
+  "release": "0f73a84ac87742c866506b408b71caac34bbb64a844fcadefc0dd44c7372e57c",
+  "product_version_id": "c0d2e3b2-3559-5034-aeed-e1d47c545475",
+  "recommendation_date": "2026-09-11",
+  "factor_parity": {
+    "observations": 3465,
+    "finite_pairs": 3446,
+    "missing_mismatch": 0,
+    "max_absolute_error": 0.0,
+    "tolerance": 1e-12
+  },
+  "api_view": {
+    "schema_version": "product_timing_view.v1",
+    "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+    "product_version_id": "c0d2e3b2-3559-5034-aeed-e1d47c545475",
+    "decision_session": "2026-09-11",
+    "effective_session": "2026-09-14",
+    "known_at": "2026-09-11T07:00:00Z",
+    "parent_decision_session": "2026-08-31",
+    "state": "neutral",
+    "ready": true,
+    "raw_value": 0.013682026643371887,
+    "percentile": 0.40422453703703703,
+    "risk_scalar": "1.000000000000000000",
+    "cash_weight": "0E-19",
+    "emit_target": false,
+    "target_identity": "bc38262fab4a853c1a3f51c6c06f1c5aa7c97a4a835ef05e47ccf28415c48f29",
+    "weights": [
+      {
+        "security_sid": "145ed794-478b-5879-9fda-6f9d8999fc61",
+        "target_weight": "0E-19"
+      },
+      {
+        "security_sid": "5d6218a1-96d5-54c0-94ed-f8283ae77c3f",
+        "target_weight": "0E-19"
+      },
+      {
+        "security_sid": "6c353e76-c87a-5f91-93a3-df562b62274d",
+        "target_weight": "0E-19"
+      },
+      {
+        "security_sid": "81282c2f-6189-5184-a52a-1b0915dbaec7",
+        "target_weight": "0E-19"
+      },
+      {
+        "security_sid": "9cf16d9b-8ad5-53da-9232-f0b2612dea7c",
+        "target_weight": "0.5000000000000000000"
+      },
+      {
+        "security_sid": "fc04cf74-dd2e-5b03-b1a2-3e95155866df",
+        "target_weight": "0.5000000000000000000"
+      }
+    ],
+    "published_sessions": [],
+    "reused": false
+  },
+  "restart_and_api_repeat_passed": true,
+  "parent_version_id": "f7582462-3ecb-5ce6-8694-6420151de082",
+  "window": "ResolvedRunWindow(requested_start=datetime.date(2022, 1, 4), requested_end=datetime.date(2026, 8, 27), input_history_start=datetime.date(2021, 10, 11), first_factor_ready_session=datetime.date(2022, 1, 4), first_model_prediction_session=datetime.date(2022, 1, 4), first_decision_session=datetime.date(2022, 1, 28), first_execution_session=datetime.date(2022, 2, 7), last_valid_decision_session=datetime.date(2026, 7, 31), last_valid_execution_session=datetime.date(2026, 8, 3), result_end_session=datetime.date(2026, 8, 27))",
+  "timing_observations": 3465,
+  "parent_cost_branches": 2,
+  "timing_cost_branches": 2,
+  "completed_at": "2026-09-11T13:25:51.152728+00:00"
+}

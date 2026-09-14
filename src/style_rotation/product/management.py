@@ -8,7 +8,7 @@ import shutil
 import stat
 import tempfile
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Literal, cast
@@ -218,47 +218,51 @@ class ProductManagementService:
         if max_points < 2 or max_points > 2_000:
             raise ProductManagementError("product_backtest_point_limit_is_invalid")
         with self._engine.connect() as connection:
-            definition = connection.execute(
-                select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
-            ).mappings().one_or_none()
+            definition = (
+                connection.execute(
+                    select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
+                )
+                .mappings()
+                .one_or_none()
+            )
             if definition is None:
                 raise ProductManagementError("product_not_found")
             version_rows = tuple(
                 connection.execute(
                     select(_VERSION)
-                    .where(
-                        _VERSION.c.product_definition_id
-                        == definition["product_definition_id"]
-                    )
+                    .where(_VERSION.c.product_definition_id == definition["product_definition_id"])
                     .order_by(_VERSION.c.version_number.desc())
                 ).mappings()
             )
             if not version_rows:
                 raise ProductManagementError("product_has_no_version")
-            deployment = connection.execute(
-                select(_DEPLOYMENT).where(
-                    _DEPLOYMENT.c.product_definition_id
-                    == definition["product_definition_id"]
+            deployment = (
+                connection.execute(
+                    select(_DEPLOYMENT).where(
+                        _DEPLOYMENT.c.product_definition_id == definition["product_definition_id"]
+                    )
                 )
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             selected_id = product_version_id or (
                 cast(uuid.UUID, deployment["deployed_product_version_id"])
                 if deployment is not None
                 else cast(uuid.UUID, version_rows[0]["product_version_id"])
             )
             selected = next(
-                (
-                    row
-                    for row in version_rows
-                    if row["product_version_id"] == selected_id
-                ),
+                (row for row in version_rows if row["product_version_id"] == selected_id),
                 None,
             )
             if selected is None:
                 raise ProductManagementError("product_version_not_found")
-            evidence = connection.execute(
-                select(_EVIDENCE).where(_EVIDENCE.c.product_version_id == selected_id)
-            ).mappings().one_or_none()
+            evidence = (
+                connection.execute(
+                    select(_EVIDENCE).where(_EVIDENCE.c.product_version_id == selected_id)
+                )
+                .mappings()
+                .one_or_none()
+            )
             if evidence is None:
                 raise ProductManagementError("product_version_evidence_is_absent")
             partition_rows = tuple(
@@ -279,17 +283,16 @@ class ProductManagementService:
                 limit=24,
             )
             head = (
-                connection.execute(
-                    select(_HEAD).where(_HEAD.c.product_version_id == selected_id)
-                ).mappings().one_or_none()
+                connection.execute(select(_HEAD).where(_HEAD.c.product_version_id == selected_id))
+                .mappings()
+                .one_or_none()
             )
             current_recommendation = next(
                 (
                     item
                     for item in recommendations
                     if head is not None
-                    and item.product_recommendation_id
-                    == head["product_recommendation_id"]
+                    and item.product_recommendation_id == head["product_recommendation_id"]
                 ),
                 None,
             )
@@ -359,31 +362,48 @@ class ProductManagementService:
             raise ProductManagementError("product_deployment_generation_is_invalid")
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
-            definition = connection.execute(
-                select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
-            ).mappings().one_or_none()
+            definition = (
+                connection.execute(
+                    select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
+                )
+                .mappings()
+                .one_or_none()
+            )
             if definition is None:
                 raise ProductManagementError("product_not_found")
-            version = connection.execute(
-                select(_VERSION).where(
-                    _VERSION.c.product_version_id == product_version_id,
-                    _VERSION.c.product_definition_id
-                    == definition["product_definition_id"],
+            version = (
+                connection.execute(
+                    select(_VERSION).where(
+                        _VERSION.c.product_version_id == product_version_id,
+                        _VERSION.c.product_definition_id == definition["product_definition_id"],
+                    )
                 )
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             if version is None:
                 raise ProductManagementError("product_version_not_found")
-            evidence = connection.execute(
-                select(_EVIDENCE).where(_EVIDENCE.c.product_version_id == product_version_id)
-            ).mappings().one()
-            current = connection.execute(
-                select(_DEPLOYMENT)
-                .where(
-                    _DEPLOYMENT.c.product_definition_id
-                    == definition["product_definition_id"]
+            promotion = version["resolved_configuration"].get("rotation_promotion", {})
+            if promotion.get("deployment_grade") == "RESEARCH_ONLY":
+                raise ProductManagementError("product_research_only_cannot_activate")
+            evidence = (
+                connection.execute(
+                    select(_EVIDENCE).where(_EVIDENCE.c.product_version_id == product_version_id)
                 )
-                .with_for_update()
-            ).mappings().one_or_none()
+                .mappings()
+                .one()
+            )
+            current = (
+                connection.execute(
+                    select(_DEPLOYMENT)
+                    .where(
+                        _DEPLOYMENT.c.product_definition_id == definition["product_definition_id"]
+                    )
+                    .with_for_update()
+                )
+                .mappings()
+                .one_or_none()
+            )
             generation = 1 if current is None else int(current["generation"]) + 1
             observed = 0 if current is None else int(current["generation"])
             if observed != expected_generation:
@@ -408,8 +428,7 @@ class ProductManagementService:
                 connection.execute(
                     update(_DEPLOYMENT)
                     .where(
-                        _DEPLOYMENT.c.product_definition_id
-                        == definition["product_definition_id"]
+                        _DEPLOYMENT.c.product_definition_id == definition["product_definition_id"]
                     )
                     .values(**values)
                 )
@@ -429,16 +448,19 @@ class ProductManagementService:
     ) -> ProductLifecycleResult:
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
-            row = connection.execute(
-                select(_DEPLOYMENT, _DEFINITION.c.product_key)
-                .join(
-                    _DEFINITION,
-                    _DEFINITION.c.product_definition_id
-                    == _DEPLOYMENT.c.product_definition_id,
+            row = (
+                connection.execute(
+                    select(_DEPLOYMENT, _DEFINITION.c.product_key)
+                    .join(
+                        _DEFINITION,
+                        _DEFINITION.c.product_definition_id == _DEPLOYMENT.c.product_definition_id,
+                    )
+                    .where(_DEFINITION.c.product_key == product_key)
+                    .with_for_update()
                 )
-                .where(_DEFINITION.c.product_key == product_key)
-                .with_for_update()
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             if row is None:
                 raise ProductManagementError("product_is_not_activated")
             if int(row["generation"]) != expected_generation:
@@ -446,10 +468,7 @@ class ProductManagementService:
             generation = expected_generation + 1
             connection.execute(
                 update(_DEPLOYMENT)
-                .where(
-                    _DEPLOYMENT.c.product_definition_id
-                    == row["product_definition_id"]
-                )
+                .where(_DEPLOYMENT.c.product_definition_id == row["product_definition_id"])
                 .values(
                     lifecycle_state="suspended",
                     generation=generation,
@@ -493,9 +512,7 @@ class ProductManagementService:
         try:
             with self._engine.begin() as connection:
                 removed = connection.execute(
-                    delete(_DEFINITION).where(
-                        _DEFINITION.c.product_definition_id == definition_id
-                    )
+                    delete(_DEFINITION).where(_DEFINITION.c.product_definition_id == definition_id)
                 )
                 if removed.rowcount != 1:
                     raise ProductManagementError("product_not_found")
@@ -508,55 +525,62 @@ class ProductManagementService:
 
     def _summary(self, product_key: str) -> ProductSummary:
         with self._engine.connect() as connection:
-            definition = connection.execute(
-                select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
-            ).mappings().one_or_none()
+            definition = (
+                connection.execute(
+                    select(_DEFINITION).where(_DEFINITION.c.product_key == product_key)
+                )
+                .mappings()
+                .one_or_none()
+            )
             if definition is None:
                 raise ProductManagementError("product_not_found")
             versions = tuple(
                 connection.execute(
                     select(_VERSION)
-                    .where(
-                        _VERSION.c.product_definition_id
-                        == definition["product_definition_id"]
-                    )
+                    .where(_VERSION.c.product_definition_id == definition["product_definition_id"])
                     .order_by(_VERSION.c.version_number.desc())
                 ).mappings()
             )
             if not versions:
                 raise ProductManagementError("product_has_no_version")
-            deployment = connection.execute(
-                select(_DEPLOYMENT).where(
-                    _DEPLOYMENT.c.product_definition_id
-                    == definition["product_definition_id"]
+            deployment = (
+                connection.execute(
+                    select(_DEPLOYMENT).where(
+                        _DEPLOYMENT.c.product_definition_id == definition["product_definition_id"]
+                    )
                 )
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             selected = (
                 next(
                     row
                     for row in versions
                     if deployment is not None
-                    and row["product_version_id"]
-                    == deployment["deployed_product_version_id"]
+                    and row["product_version_id"] == deployment["deployed_product_version_id"]
                 )
                 if deployment is not None
                 else versions[0]
             )
-            head = connection.execute(
-                select(_HEAD, _RECOMMENDATION)
-                .join(
-                    _RECOMMENDATION,
-                    _RECOMMENDATION.c.product_recommendation_id
-                    == _HEAD.c.product_recommendation_id,
+            head = (
+                connection.execute(
+                    select(_HEAD, _RECOMMENDATION)
+                    .join(
+                        _RECOMMENDATION,
+                        _RECOMMENDATION.c.product_recommendation_id
+                        == _HEAD.c.product_recommendation_id,
+                    )
+                    .where(_HEAD.c.product_version_id == selected["product_version_id"])
                 )
-                .where(_HEAD.c.product_version_id == selected["product_version_id"])
-            ).mappings().one_or_none()
-            latest_run = connection.execute(
-                select(_RUN)
-                .where(_RUN.c.product_version_id == selected["product_version_id"])
-                .order_by(_RUN.c.decision_session.desc(), _RUN.c.requested_at.desc())
-                .limit(1)
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
+            unresolved_failure = head is not None and _has_newer_failure(
+                connection,
+                product_version_id=selected["product_version_id"],
+                decision_session=head["decision_session"],
+                published_at=head["published_at"],
+            )
             evidence = connection.execute(
                 select(_EVIDENCE.c.warning_codes).where(
                     _EVIDENCE.c.product_version_id == selected["product_version_id"]
@@ -568,15 +592,11 @@ class ProductManagementService:
         )
         if head is None:
             recommendation_state: RecommendationState = "unavailable"
-        elif (
-            latest_run is not None
-            and latest_run["status"] == "failed"
-            and latest_run["decision_session"] >= head["decision_session"]
-        ):
+        elif unresolved_failure:
             recommendation_state = "degraded"
         else:
             recommendation_state = "current"
-        return ProductSummary(
+        summary = ProductSummary(
             product_definition_id=definition["product_definition_id"],
             product_key=product_key,
             display_name=definition["display_name"],
@@ -590,16 +610,25 @@ class ProductManagementService:
             decision_schedule_key=selected["decision_schedule_key"],
             production_activation_channel=selected["production_activation_channel"],
             recommendation_state=recommendation_state,
-            recommendation_decision_session=(
-                None if head is None else head["decision_session"]
-            ),
-            recommendation_effective_session=(
-                None if head is None else head["effective_session"]
-            ),
+            recommendation_decision_session=(None if head is None else head["decision_session"]),
+            recommendation_effective_session=(None if head is None else head["effective_session"]),
             warning_codes=_canonical_strings(evidence),
             created_at=definition["created_at"],
             updated_at=definition["updated_at"],
         )
+
+        if "market_timing" in selected["resolved_configuration"]:
+            from style_rotation.product.timing import ProductTimingStore
+
+            timing = ProductTimingStore(self._engine).read(selected["product_version_id"])
+            if timing is not None:
+                summary = replace(
+                    summary,
+                    recommendation_state="current",
+                    recommendation_decision_session=timing.decision_session,
+                    recommendation_effective_session=timing.effective_session,
+                )
+        return summary
 
     def _version_warnings(self, row: object) -> tuple[str, ...]:
         mapping = cast(dict[str, object], row)
@@ -642,10 +671,7 @@ class ProductManagementService:
                         _SECURITY,
                         _SECURITY.c.security_sid == _MEMBER.c.security_sid,
                     )
-                    .where(
-                        _MEMBER.c.product_recommendation_id
-                        == row["product_recommendation_id"]
-                    )
+                    .where(_MEMBER.c.product_recommendation_id == row["product_recommendation_id"])
                     .order_by(_MEMBER.c.member_role, _MEMBER.c.member_key)
                 ).mappings()
             )
@@ -661,9 +687,7 @@ class ProductManagementService:
                     asset_pool_revision_id=row["asset_pool_revision_id"],
                     quality_gate_id=row["quality_gate_id"],
                     schedule_id=row["schedule_id"],
-                    signal_transformation_fingerprint=row[
-                        "signal_transformation_fingerprint"
-                    ],
+                    signal_transformation_fingerprint=row["signal_transformation_fingerprint"],
                     product_model_state_id=row["product_model_state_id"],
                     strategy_identity=row["strategy_identity"],
                     warning_codes=_canonical_strings(row["warning_codes"]),
@@ -696,15 +720,11 @@ def _version_snapshot(
 def _evidence_snapshot(row: object) -> ProductEvidenceSnapshot:
     value = cast(dict[str, object], row)
     return ProductEvidenceSnapshot(
-        product_research_evidence_id=cast(
-            uuid.UUID, value["product_research_evidence_id"]
-        ),
+        product_research_evidence_id=cast(uuid.UUID, value["product_research_evidence_id"]),
         source_experiment_identity=str(value["source_experiment_identity"]),
         source_plan_fingerprint=str(value["source_plan_fingerprint"]),
         benchmark_subject_security_key=str(value["benchmark_subject_security_key"]),
-        benchmark_dataset_revision_id=cast(
-            uuid.UUID, value["benchmark_dataset_revision_id"]
-        ),
+        benchmark_dataset_revision_id=cast(uuid.UUID, value["benchmark_dataset_revision_id"]),
         coverage_start=cast(date, value["coverage_start"]),
         coverage_end=cast(date, value["coverage_end"]),
         manifest_hash=str(value["manifest_hash"]),
@@ -721,11 +741,7 @@ def _member_snapshot(row: object) -> ProductRecommendationMemberSnapshot:
         member_key=str(value["member_key"]),
         security_sid=cast(uuid.UUID | None, value["security_sid"]),
         security_key=security_key,
-        symbol=(
-            None
-            if security_key is None
-            else security_key.removeprefix("v024:").upper()
-        ),
+        symbol=(None if security_key is None else security_key.removeprefix("v024:").upper()),
         name=cast(str | None, value["name"]),
         rank=cast(int | None, value["rank"]),
         score=None if score is None else float(cast(float, score)),
@@ -747,9 +763,7 @@ def _run_snapshot(row: object) -> ProductRunSnapshot:
         started_at=cast(datetime | None, value["started_at"]),
         finished_at=cast(datetime | None, value["finished_at"]),
         asset_pool_revision_id=cast(uuid.UUID | None, value["asset_pool_revision_id"]),
-        product_recommendation_id=cast(
-            uuid.UUID | None, value["product_recommendation_id"]
-        ),
+        product_recommendation_id=cast(uuid.UUID | None, value["product_recommendation_id"]),
         attempt_count=int(cast(int, value["attempt_count"])),
         failure_code=cast(str | None, value["failure_code"]),
         warning_codes=_canonical_strings(value["warning_codes"]),
@@ -776,9 +790,7 @@ def _read_backtests(
             raise ProductManagementError("product_evidence_partition_hash_differs")
         frame = pd.read_parquet(path)
         required = {"session_date", "gross_nav", "net_nav", "benchmark_nav"}
-        if not required.issubset(frame.columns) or len(frame) != int(
-            cast(int, row["row_count"])
-        ):
+        if not required.issubset(frame.columns) or len(frame) != int(cast(int, row["row_count"])):
             raise ProductManagementError("product_evidence_partition_schema_differs")
         frame = frame.sort_values("session_date", kind="mergesort").reset_index(drop=True)
         net = pd.to_numeric(frame["net_nav"], errors="raise").to_numpy(dtype=float)
@@ -937,9 +949,7 @@ def _remove_product_tree(path: Path) -> None:
     try:
         shutil.rmtree(path, onexc=retry_writable)
     except OSError as error:
-        raise ProductManagementError(
-            "product_retirement_payload_cleanup_failed"
-        ) from error
+        raise ProductManagementError("product_retirement_payload_cleanup_failed") from error
     if path.exists():
         raise ProductManagementError("product_retirement_payload_cleanup_failed")
 
@@ -980,3 +990,26 @@ __all__ = [
     "ProductSummary",
     "ProductVersionSnapshot",
 ]
+
+
+def _has_newer_failure(
+    connection: Connection,
+    *,
+    product_version_id: uuid.UUID,
+    decision_session: date,
+    published_at: datetime,
+) -> bool:
+    """Only an unresolved failure after this publication degrades its status."""
+    return (
+        connection.scalar(
+            select(_RUN.c.product_run_id)
+            .where(
+                _RUN.c.product_version_id == product_version_id,
+                _RUN.c.status == "failed",
+                _RUN.c.decision_session >= decision_session,
+                _RUN.c.finished_at > published_at,
+            )
+            .limit(1)
+        )
+        is not None
+    )

@@ -1,0 +1,8 @@
+{
+  "src/style_rotation/experiment/backtest_runtime.py": "3e9ea6e43d8a33eca19774fba524f6b889ba57db2bf44c22a05eec85b320a383",
+  "src/style_rotation/product/paper.py": "6f66f65ed0ec101354cc77c4967cc0b038791976d264e2fc22a798468e1df1d4",
+  "src/style_rotation/product/paper_scheduler.py": "a5433f6dcb32447791ec03b2004daace56d9755a90351f21718245f9a36a2d2d",
+  "scripts/run_v025_paper.py": "20c3d2fe1b951cae12ace0c0389823b2efb9ce8205deaf6a8c7d03120b60a7f5",
+  "scripts/serve_v025_products.py": "7cbdb52ca7e78782090a4dfe476f17aeeb053f4fa52c8591908c8d0f412c55f2",
+  "tests/unit/test_v025_paper.py": "1413e8f6498b2257ad8287c2beae77b1623e70d6d11fedcb5e35a5079c777fe0"
+}

@@ -19,6 +19,7 @@ from style_rotation.api.schemas import (
     CurrentProductVersion,
     QualitySummary,
 )
+from style_rotation.data.production import PRODUCTION_LANES
 from style_rotation.product.management import (
     ProductDetail,
     ProductLifecycleResult,
@@ -120,7 +121,12 @@ def product_run_response(
 
 
 def _summary(value: ProductSummary) -> CurrentProductSummary:
-    return CurrentProductSummary(**asdict(value))
+    lane = next((item for item in PRODUCTION_LANES.values()
+                 if item.activation_channel == value.production_activation_channel), None)
+    return CurrentProductSummary(
+        **asdict(value), market_key=None if lane is None else lane.market_key,
+        instrument_family=None if lane is None else lane.instrument_family,
+    )
 
 
 __all__ = [

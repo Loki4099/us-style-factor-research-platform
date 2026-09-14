@@ -5,12 +5,10 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.factor.library_contracts import AssetType, FactorRegistry
 
-FACTOR_REGISTRY_PATH = (
-    Path(__file__).resolve().parents[3]
-    / "v0.24/registries/factors.v0.24.0.json"
-)
+FACTOR_REGISTRY_PATH = Path(__file__).resolve().parents[3] / "v0.24/registries/factors.v0.24.0.json"
 
 
 @lru_cache(maxsize=1)
@@ -22,7 +20,9 @@ def load_factor_registry() -> FactorRegistry:
     verifies every definition, pack reference, identity axis, and fingerprint.
     """
 
-    document = json.loads(FACTOR_REGISTRY_PATH.read_text(encoding="utf-8"))
+    document = json.loads(
+        runtime_contract_release().component_path("factors").read_text(encoding="utf-8")
+    )
     return FactorRegistry.model_validate(document)
 
 
@@ -30,9 +30,7 @@ def lint_factor_registry(registry: FactorRegistry | None = None) -> dict[str, ob
     document = registry or load_factor_registry()
     namespace_counts = Counter(item.namespace for item in document.definitions)
     checks = {
-        "unique_definition_ids": len(
-            {item.definition_id for item in document.definitions}
-        )
+        "unique_definition_ids": len({item.definition_id for item in document.definitions})
         == len(document.definitions),
         "definitions_present": bool(document.definitions),
         "security_identity": all(
@@ -45,9 +43,7 @@ def lint_factor_registry(registry: FactorRegistry | None = None) -> dict[str, ob
             <= {item.definition_id for item in document.definitions}
             for pack in document.feature_packs
         ),
-        "qlib_vwap_absent": not any(
-            "VWAP" in item.definition_id for item in document.definitions
-        ),
+        "qlib_vwap_absent": not any("VWAP" in item.definition_id for item in document.definitions),
         "all_active_materializable": all(
             item.status.definition_status == "active"
             and item.status.computability_status == "materializable"

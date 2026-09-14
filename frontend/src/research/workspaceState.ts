@@ -3,7 +3,15 @@ import type { ResearchMethods } from "../api/client";
 export type ScheduleKey = "weekly" | "monthly";
 export type ResearchAssetType = "stock" | "etf";
 
+export interface StrategyTimingSelection {
+  method_key: string;
+  factor_definition_id: string;
+  anchor_activation_channel: string;
+  anchor_security: string;
+}
+
 export interface ResearchWorkspaceState {
+  timing?: StrategyTimingSelection | null;
   schemaVersion: 2;
   activationChannel: string;
   assetSelectionMode: "all_pool" | "subset";
@@ -41,6 +49,7 @@ export type ResearchWorkspaceAction =
   | { type: "select_strategy"; variantKey: string }
   | { type: "select_strategy_preset"; presetKey: string }
   | { type: "toggle_schedule"; scheduleKey: ScheduleKey }
+  | { type: "select_timing"; timing: StrategyTimingSelection | null }
   | { type: "select_defense"; variantKey: ResearchWorkspaceState["defenseVariantKey"] };
 
 export interface ResearchWorkspaceChange {
@@ -116,6 +125,7 @@ export function applyResearchWorkspaceAction(
       return {
         ...state,
         activationChannel: action.activationChannel,
+        timing: null,
         assetSelectionMode: "all_pool",
         selectedSecuritySids: [],
       };
@@ -161,8 +171,10 @@ export function applyResearchWorkspaceAction(
           ? state.schedules.filter((item) => item !== action.scheduleKey)
           : [...state.schedules, action.scheduleKey].sort(),
       };
+    case "select_timing":
+      return { ...state, timing: action.timing, defenseVariantKey: "none" };
     case "select_defense":
-      return { ...state, defenseVariantKey: action.variantKey };
+      return { ...state, defenseVariantKey: action.variantKey, timing: null };
   }
 }
 

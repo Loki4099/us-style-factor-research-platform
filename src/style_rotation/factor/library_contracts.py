@@ -74,6 +74,13 @@ class OperatorSpec(StrictModel):
 class HistoryContract(StrictModel):
     required_history_sessions: int = Field(ge=0)
     required_calendar_history: str | None = None
+    calculation_history_sessions: int | None = Field(
+        default=None, ge=0, exclude_if=lambda value: value is None
+    )
+
+    @property
+    def input_history_sessions(self) -> int:
+        return max(self.required_history_sessions, self.calculation_history_sessions or 0)
 
 
 class DefinitionStatus(StrictModel):
@@ -211,7 +218,9 @@ class ResearchInputContract(StrictModel):
 
 
 class FactorGovernance(StrictModel):
-    authority: Literal["this_registry_is_the_only_v0.24_factor_contract_authority"]
+    authority: str = Field(
+        pattern=r"^this_registry_is_the_only_v[0-9]+\.[0-9]+_factor_contract_authority$"
+    )
     contract_role: Literal["formula_operator_input_history_pack_and_materialization_contract"]
     formula_usage: Literal["usage_profile_neutral"]
     data_availability_claims: Literal["forbidden"]
@@ -321,7 +330,7 @@ class FeaturePack(StrictModel):
 class FactorRegistry(StrictModel):
     schema_version: Literal["v0.24.factor_registry.v4"]
     contract_kind: Literal["factors"]
-    contract_version: Literal["0.24.0"]
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     status: Literal["active"]
     governance: FactorGovernance
     input_contract: ResearchInputContract
@@ -339,6 +348,12 @@ class FactorRegistry(StrictModel):
 
     @model_validator(mode="after")
     def validate_registry(self) -> Self:
+        major, minor, _patch = self.contract_version.split(".")
+        expected_authority = (
+            f"this_registry_is_the_only_v{major}.{minor}_factor_contract_authority"
+        )
+        if self.governance.authority != expected_authority:
+            raise ValueError("Factor authority differs from its declared contract version")
         definition_ids = tuple(item.definition_id for item in self.definitions)
         _require_unique("definition ID", definition_ids)
         operator_keys = tuple(item.operator_key for item in self.operator_registry)

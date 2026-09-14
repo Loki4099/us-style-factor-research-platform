@@ -294,7 +294,7 @@ class PostgresFactorSeriesRepository:
             row = connection.execute(statement).mappings().one_or_none()
         if row is None:
             return None
-        return self._revision_from_row(row, identity=identity)
+        return self._available_revision(self._revision_from_row(row, identity=identity))
 
     def _find(self, *, compatible: bool, **kwargs: object) -> FactorSeriesRevision | None:
         identity = kwargs["identity"]
@@ -333,7 +333,21 @@ class PostgresFactorSeriesRepository:
             row = connection.execute(statement).mappings().one_or_none()
         if row is None:
             return None
-        return self._revision_from_row(row, identity=identity, expected_dependencies=dependencies)
+        return self._available_revision(
+            self._revision_from_row(row, identity=identity, expected_dependencies=dependencies)
+        )
+
+    @staticmethod
+    def _available_revision(revision: FactorSeriesRevision) -> FactorSeriesRevision | None:
+        # SQL snapshots may outlive their disposable physical cache. Missing files
+        # require a normal cold materialization; readable corrupt files still fail
+        # the materializer's checksum/schema checks, and permission errors propagate.
+        try:
+            with revision.manifest_path.open("rb") as stream:
+                stream.read(1)
+        except FileNotFoundError:
+            return None
+        return revision
 
     def _revision_from_row(
         self,

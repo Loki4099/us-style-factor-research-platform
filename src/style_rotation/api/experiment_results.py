@@ -19,6 +19,7 @@ from style_rotation.api.schemas import (
     CurrentExperimentResultResponse,
     CurrentExperimentResultSeriesPoint,
     CurrentExperimentResultWindow,
+    CurrentExperimentTimingResult,
     QualitySummary,
 )
 from style_rotation.experiment.runtime import (
@@ -44,11 +45,7 @@ def experiment_result_response(
     if not branches:
         raise ExperimentRuntimeError("experiment_result_has_no_branches")
     warning_codes = sorted(
-        {
-            branch.quality_status
-            for branch in branches
-            if branch.quality_status != "passed"
-        }
+        {branch.quality_status for branch in branches if branch.quality_status != "passed"}
     )
     return CurrentExperimentResultResponse(
         context=context,
@@ -69,9 +66,7 @@ def experiment_result_response(
         requested_start=result.context.window.requested_start,
         requested_end=result.context.window.requested_end,
         branches=branches,
-        branch_failures=[
-            _branch_failure_result(item) for item in result.branch_failures
-        ],
+        branch_failures=[_branch_failure_result(item) for item in result.branch_failures],
     )
 
 
@@ -102,6 +97,16 @@ def _branch_result(
     sampled = _sample_path(path, max_points=max_points)
     windows = _windows(cell)
     return CurrentExperimentBranchResult(
+        timing=None
+        if cell.timing is None
+        else CurrentExperimentTimingResult(
+            method_key=cell.timing.method.method_key,
+            factor_definition_id=cell.timing.stream.binding.factor_definition_id,
+            anchor_security=cell.timing.stream.binding.anchor_security,
+            observation_count=len(cell.timing.stream.events),
+            decision_count=len(cell.timing.decisions),
+            fingerprint=cell.timing.fingerprint,
+        ),
         experiment_run_id=cell.experiment_run_id,
         result_id=cell.backtest.result_id,
         evaluation_id=cell.evaluation.evaluation_id,

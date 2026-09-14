@@ -21,10 +21,7 @@ from typing import Literal, Protocol
 import pandas as pd
 
 from style_rotation.catalog.research_methods import current_research_method_registry
-from style_rotation.config.current_release import (
-    current_release_manifest,
-    validate_current_release_repository,
-)
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import (
     AssetPoolProfile,
@@ -355,9 +352,10 @@ class ResolvedRunContext:
             self.market_keys
         ):
             raise RunContextError("run_context_market_scope_is_inconsistent")
-        if tuple(
-            sorted({item.instrument_family for item in self.security_asset_states})
-        ) != self.instrument_families:
+        if (
+            tuple(sorted({item.instrument_family for item in self.security_asset_states}))
+            != self.instrument_families
+        ):
             raise RunContextError("run_context_instrument_family_is_inconsistent")
         if self.currencies != tuple(sorted(set(self.currencies))) or not self.currencies:
             raise RunContextError("run_context_currencies_are_not_canonical")
@@ -615,8 +613,8 @@ class RunContextService:
         )
 
     def resolve(self, request: RunContextRequest) -> ResolvedRunContext:
-        current = current_release_manifest()
-        release = validate_current_release_repository(self._project_root)
+        runtime_release = runtime_contract_release()
+        release = runtime_release.manifest
         component_hashes = {item.kind: item.sha256 for item in release.components}
         pool = self._asset_pool.resolve(
             profile=request.profile,
@@ -666,7 +664,7 @@ class RunContextService:
         values: dict[str, object] = {
             "release_key": release.release_key,
             "contract_version": release.contract_version,
-            "contract_release_sha256": current.contract_release.manifest_sha256,
+            "contract_release_sha256": runtime_release.sha256,
             "factor_contract_sha256": component_hashes["factors"],
             "research_method_contract_sha256": component_hashes["research_methods"],
             "profile": pool.profile,
@@ -1065,15 +1063,11 @@ def _dataset_subject_selector(
     """Resolve one reference subject from frozen registries, never role-name guesses."""
 
     methods = current_research_method_registry()
-    environment = methods.market_environment(
-        context.market_execution_environment_key
-    )
+    environment = methods.market_environment(context.market_execution_environment_key)
     if role == environment.benchmark_dataset_role:
         benchmark_key = environment.benchmark_subject_security_key
         if benchmark_key is None:
-            raise RunContextError(
-                "run_context_environment_benchmark_subject_is_not_configured"
-            )
+            raise RunContextError("run_context_environment_benchmark_subject_is_not_configured")
         # The selected market environment owns the result benchmark.  Global
         # Factor bindings may contain market-specific reference fields (for
         # example SPY context Factors), but they must never override or make
@@ -1092,9 +1086,7 @@ def _dataset_subject_selector(
         if accrual.dataset_role == role:
             selectors.add(("dataset_subject_key", accrual.series_key))
     if len(selectors) > 1:
-        raise RunContextError(
-            f"run_context_dataset_role_has_ambiguous_subject_selector:{role}"
-        )
+        raise RunContextError(f"run_context_dataset_role_has_ambiguous_subject_selector:{role}")
     if not selectors:
         return None, None
     selector, value = selectors.pop()

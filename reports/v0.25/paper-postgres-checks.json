@@ -1,0 +1,7 @@
+{
+  "concurrent_append_and_reuse": [
+    false,
+    true
+  ],
+  "research_only_rejected": true
+}

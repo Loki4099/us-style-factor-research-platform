@@ -1,0 +1,52 @@
+{
+  "status": "passed_candidate_repair",
+  "completed_at": "2026-09-14T04:46:18.376231+00:00",
+  "candidate_url": "http://127.0.0.1:18525/products",
+  "main_release_changed": false,
+  "paper_account_feature_added": false,
+  "backend_tests_passed": 483,
+  "frontend_tests_passed": 43,
+  "mypy_source_files": 124,
+  "frontend_build_passed": true,
+  "frontend_lint_passed": true,
+  "timing_frontend_experiments": [
+    "ew3_baseline",
+    "ew3_natr20_f0",
+    "ew3_natr20_f50"
+  ],
+  "us_products": {
+    "sp500_mom12_7_raw_defense": {
+      "version": 4,
+      "product_version_id": "f7188933-0261-5a70-86d9-56efc9e1f0ad",
+      "recommendation_id": "3339adb5-c36e-5a35-84fe-9bf66e2637ec",
+      "decision_session": "2026-09-11",
+      "effective_session": "2026-09-14",
+      "model_state_id": null,
+      "restart_preserved": true,
+      "state": "current"
+    },
+    "sp500_mom12_7_ridge_h5_defense": {
+      "version": 3,
+      "product_version_id": "8efecc1d-934f-5e71-ad31-dda16450f858",
+      "recommendation_id": "a1544fce-a61a-51c0-a025-675c69402205",
+      "decision_session": "2026-09-11",
+      "effective_session": "2026-09-14",
+      "model_state_id": "5c3f47f2-3700-5c81-9aea-a017b9acfdea",
+      "restart_preserved": true,
+      "state": "current"
+    },
+    "sp500_sumd30_tr252_lgbm_h10_defense": {
+      "version": 3,
+      "product_version_id": "03104cd0-59ee-500e-bd11-3933dcbf0f35",
+      "recommendation_id": "41a8d767-8024-525a-b3cd-1e023d2abfe0",
+      "decision_session": "2026-08-31",
+      "effective_session": "2026-09-01",
+      "model_state_id": "6c5e708b-2e5e-5abd-87d0-df0186358f3e",
+      "restart_preserved": true,
+      "state": "current"
+    }
+  },
+  "full_nav_parity_file": "frontend-us-parity.json",
+  "timing_trace_validation_file": "frontend-timing-trace-validation.json",
+  "temporary_staging_removed": true
+}

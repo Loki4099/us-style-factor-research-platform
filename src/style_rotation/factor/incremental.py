@@ -609,7 +609,7 @@ def plan_factor_impact(
                         )
                         else _advance_sessions(
                             scope.end,
-                            definition.history.required_history_sessions,
+                            definition.history.input_history_sessions,
                             sessions,
                             ceiling=revision_end,
                         )

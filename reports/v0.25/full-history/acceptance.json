@@ -1,0 +1,1501 @@
+{
+  "status": "ACCEPTED_WITH_USER_AUTHORIZED_REFREEZE",
+  "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "completed_at": "2026-09-11T14:28:19.669085+00:00",
+  "decision": "User chose the handoff specification: latest parent target, self-financing execution; refreeze four differing products.",
+  "scope": "Eight full-history research products at 10/20bps; not a main-release activation or live-paper-trading acceptance.",
+  "products": {
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0": {
+      "grade": "P1_ACCEPTANCE_CANDIDATE",
+      "costs": {
+        "10": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.20417206180049874,
+            "volatility": 0.18403638762160543,
+            "sharpe": 1.1018297059778783,
+            "mdd": -0.2585878377901999,
+            "calmar": 0.7895656019450911,
+            "annual_turnover": 9.074277893540572,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8338624338624339
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.20390823171729355,
+            "volatility": 0.18441070833927176,
+            "sharpe": 1.0988098393498085,
+            "mdd": -0.2586520942392164,
+            "calmar": 0.7883494325342961,
+            "annual_turnover": 9.138528768348017,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8338624338624339
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0075140092262930835,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4690110839615972,
+                "different_over_1e_10": 4
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 3.3306690738754696e-16,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 2.034816001976574e-16,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0009380221679231943,
+                "different_over_1e_10": 4
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\daily-path-10bps.parquet",
+              "sha256": "463d2ca66a19438c09256c0f8d8232e921f45aa22070586841675f5919f56102"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\holdings-10bps.parquet",
+              "sha256": "baf531954ead2f415a849d52cd768d1d1b1339636509e3f508c27b82cd9e6573"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\trades-10bps.parquet",
+              "sha256": "b9ab0582297e81dc188a5a94e75a13a19397ddc28699e043b38a9ccc99fe5c48"
+            }
+          }
+        },
+        "20": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.1848372549121855,
+            "volatility": 0.1838509681356637,
+            "sharpe": 1.0146670835659364,
+            "mdd": -0.26748729493342205,
+            "calmar": 0.6910132122656208,
+            "annual_turnover": 9.074277893540572,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8338624338624339
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.1844252291835704,
+            "volatility": 0.18428328123470417,
+            "sharpe": 1.0108683501528697,
+            "mdd": -0.2675507800874102,
+            "calmar": 0.6893092560721287,
+            "annual_turnover": 9.138528768348017,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8338624338624339
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.010011775786479937,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.46901108396159713,
+                "different_over_1e_10": 4
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 4.440892098500626e-16,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 1.8303287506942966e-16,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0018760443358463883,
+                "different_over_1e_10": 4
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\daily-path-20bps.parquet",
+              "sha256": "d27f8593904ea82d8cf574880ca29d46ea1b0dfcfb02f74c253d2e03faeff0ff"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\holdings-20bps.parquet",
+              "sha256": "a2116433686a7ac64e895eeb87dbf94a0aace454c89f3e28b259cc00e5586a21"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0\\trades-20bps.parquet",
+              "sha256": "44e9b2c93723fc791821ac3dc9526a37654b78119ac8deec5d3e4718a21c6ede"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 0.0,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_INDUSTRY_M_EW3_K1_BASE": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.21917890632804427,
+            "volatility": 0.22944661998497573,
+            "sharpe": 1.011255584985534,
+            "mdd": -0.2563338922015367,
+            "calmar": 0.8550523867351877,
+            "annual_turnover": 8.552411134260458,
+            "annualization": "frozen_parent_calendar_years",
+            "average_risk_exposure": 0.9926094164184126
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.21917890632804427,
+            "volatility": 0.22944661998497573,
+            "sharpe": 1.011255584985534,
+            "mdd": -0.2563338922015367,
+            "calmar": 0.8550523867351877,
+            "annual_turnover": 8.552411134260458,
+            "annualization": "frozen_parent_calendar_years",
+            "average_risk_exposure": 0.9926094164184126
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\standard_10bps_per_side\\daily-path.parquet",
+              "sha256": "ffd0c8030f8302e585e1494f2e4286f714ca2091e5b928f7bad54120f547fe17"
+            },
+            "holdings.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\standard_10bps_per_side\\holdings.parquet",
+              "sha256": "653fca9022ff2ad638fdee1576eb62209d7a5e2f99791df289b6bf100c110e9e"
+            },
+            "trades.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\standard_10bps_per_side\\trades.parquet",
+              "sha256": "988d9364bc10198b77491f0037a58cbb1a3dfdf5a38a6d4fd54ba5afe5919657"
+            }
+          }
+        },
+        "20": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.1988977610796041,
+            "volatility": 0.22915608033433416,
+            "sharpe": 0.9362420528681725,
+            "mdd": -0.25931153128521545,
+            "calmar": 0.7670224308722988,
+            "annual_turnover": 8.552411134260458,
+            "annualization": "frozen_parent_calendar_years",
+            "average_risk_exposure": 0.9926094164184126
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.1988977610796041,
+            "volatility": 0.22915608033433416,
+            "sharpe": 0.9362420528681725,
+            "mdd": -0.25931153128521545,
+            "calmar": 0.7670224308722988,
+            "annual_turnover": 8.552411134260458,
+            "annualization": "frozen_parent_calendar_years",
+            "average_risk_exposure": 0.9926094164184126
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\stress_20bps_per_side\\daily-path.parquet",
+              "sha256": "b3a97fdc6ceb014657b6bd6ce143f8c012f6b12416de0885562484788c80d46d"
+            },
+            "holdings.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\stress_20bps_per_side\\holdings.parquet",
+              "sha256": "911757be0f37a1ecfc6238948e0cfd8b8704ce5ee0ecc0f4f1f5a13303c00c89"
+            },
+            "trades.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\industry_monthly-ew3-k1\\stress_20bps_per_side\\trades.parquet",
+              "sha256": "3885020455d63a8f985990642246d0910f17654695f4360368e60b8537c773e7"
+            }
+          }
+        }
+      }
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.2777885240397453,
+            "volatility": 0.21094080111967772,
+            "sharpe": 1.2670361575453322,
+            "mdd": -0.2808698732820689,
+            "calmar": 0.98902926395659,
+            "annual_turnover": 21.330708661417322,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8134842519685039
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.27778852403974286,
+            "volatility": 0.2109408011196777,
+            "sharpe": 1.2670361575453253,
+            "mdd": -0.28086987328207047,
+            "calmar": 0.9890292639565758,
+            "annual_turnover": 21.330708661417322,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8134842519685039
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 2.3092638912203256e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\daily-path-10bps.parquet",
+              "sha256": "c5b4ddfd65324f0ed27c90bf693ead36855cf305f293e8abad00c388f59d77da"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\holdings-10bps.parquet",
+              "sha256": "56584e7eec3197b685c377034f98a5afdeb9c6bfe5411c473469c0f98e01233f"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\trades-10bps.parquet",
+              "sha256": "dd85133b94930ed9b2a615f8d2b5ffe0f125adf512d316db4d7123f7da067e9c"
+            }
+          }
+        },
+        "20": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.22701382429616346,
+            "volatility": 0.21101878363332152,
+            "sharpe": 1.0743753397605205,
+            "mdd": -0.3282826193514371,
+            "calmar": 0.6915194741185425,
+            "annual_turnover": 21.330708661417322,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8134842519685039
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.22701382429616257,
+            "volatility": 0.2110187836333215,
+            "sharpe": 1.0743753397605176,
+            "mdd": -0.3282826193514352,
+            "calmar": 0.6915194741185438,
+            "annual_turnover": 21.330708661417322,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8134842519685039
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 1.554312234475219e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\daily-path-20bps.parquet",
+              "sha256": "73bbfb96bdccb69375f450f77acb5bf8aa34bae00a87387c65a0a4ace30d7116"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\holdings-20bps.parquet",
+              "sha256": "99dda382e9b91b03c004dd6679acc8865a442183195637f152cd8980677257db"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0\\trades-20bps.parquet",
+              "sha256": "2933d4c2f92d8b852e0e0ce1fed1134579823e5e9fe4467a0693fc082b38e290"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 0.0,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.24926141085101383,
+            "volatility": 0.22049754753158957,
+            "sharpe": 1.1190207063811461,
+            "mdd": -0.2808698732820718,
+            "calmar": 0.8874622540975968,
+            "annual_turnover": 23.409204133057983,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9067499407007606
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.24905640707612764,
+            "volatility": 0.22052323422023198,
+            "sharpe": 1.1181709731965606,
+            "mdd": -0.2808698732820679,
+            "calmar": 0.8867323652971812,
+            "annual_turnover": 23.394947824854277,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9069272107712951
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.016758248583053303,
+                "different_over_1e_10": 3182
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4940221069253327,
+                "different_over_1e_10": 97
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.49402210692533277,
+                "different_over_1e_10": 726
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4940221069253329,
+                "different_over_1e_10": 305
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0004940221069253326,
+                "different_over_1e_10": 106
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\daily-path-10bps.parquet",
+              "sha256": "684babe990de75d3b1bbd0e5cb994d5b83e3ff8cf7d5376fc5ecdd631802903a"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\holdings-10bps.parquet",
+              "sha256": "c63e6a00b86ba08d263310103caf282edbb38b308d918b1eb71cc2160365bdb3"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\trades-10bps.parquet",
+              "sha256": "e9ae6ce762f7971362702ee3062421dd8845df993a32124e25b400cf2ad8e373"
+            }
+          }
+        },
+        "20": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.1933769249874131,
+            "volatility": 0.2205602272773443,
+            "sharpe": 0.9111526768207537,
+            "mdd": -0.32828261935143876,
+            "calmar": 0.5890562387050894,
+            "annual_turnover": 23.409204133057983,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9067499407007606
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.19319769409660092,
+            "volatility": 0.2205851223499549,
+            "sharpe": 0.9103931178843634,
+            "mdd": -0.32828261935143654,
+            "calmar": 0.5885102734902237,
+            "annual_turnover": 23.394947824854277,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9069272107712951
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.01583501959761424,
+                "different_over_1e_10": 3182
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4940221069253327,
+                "different_over_1e_10": 97
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.49402210692533277,
+                "different_over_1e_10": 726
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4940221069253327,
+                "different_over_1e_10": 305
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0009880442138506652,
+                "different_over_1e_10": 106
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\daily-path-20bps.parquet",
+              "sha256": "52cf41f3674c2ca90133b13ff45e7cccdaccbd654bc3423ef5100b5b411448c7"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\holdings-20bps.parquet",
+              "sha256": "30effc86a38d5a23bc6e7f5ff255b803eda7027bae6908ef8f0b8b7dc6fc3f89"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50\\trades-20bps.parquet",
+              "sha256": "ef0ff36c1afe2130e7731c17a300bb52d9860bea1534f4fd2b614831c7f9f2ca"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 0.0,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.2409385827772963,
+            "volatility": 0.2404878260019675,
+            "sharpe": 1.0175389749392616,
+            "mdd": -0.2808698732820698,
+            "calmar": 0.8578299265842882,
+            "annual_turnover": 24.183070866141733,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9399606299212598
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.24093858277729585,
+            "volatility": 0.2404878260019674,
+            "sharpe": 1.0175389749392603,
+            "mdd": -0.280869873282069,
+            "calmar": 0.8578299265842891,
+            "annual_turnover": 24.183070866141733,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9399606299212598
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 3.730349362740526e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\daily-path-10bps.parquet",
+              "sha256": "a4f2a8e4b1a7cc0c5bb9300acb2ec22dff40a40017584383aa9156844e512519"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\holdings-10bps.parquet",
+              "sha256": "26a90da27366c6153e114f72498abdbfe761dbbf07ce0b173da9663b0d65ba37"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\trades-10bps.parquet",
+              "sha256": "78e7ec963140603821c20959fa3d4f75820177a21db95d9ff272ac2a7e23613d"
+            }
+          }
+        },
+        "20": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.1823227049000926,
+            "volatility": 0.24051369832553363,
+            "sharpe": 0.8161749644384444,
+            "mdd": -0.3282826193514371,
+            "calmar": 0.5553833622392,
+            "annual_turnover": 24.183070866141733,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9399606299212598
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.18232270490009017,
+            "volatility": 0.24051369832553357,
+            "sharpe": 0.8161749644384388,
+            "mdd": -0.32828261935143754,
+            "calmar": 0.5553833622391918,
+            "annual_turnover": 24.183070866141733,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9399606299212598
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 7.460698725481052e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\daily-path-20bps.parquet",
+              "sha256": "3837be91e69ac59130e45edf4c4fcc54dd023d2c2fbe352dca37c8049dc65f3d"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\holdings-20bps.parquet",
+              "sha256": "e999df8ce1ef41975ca653c4a78f182206f9d23f016a0411adc3b3e4ce745b14"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0\\trades-20bps.parquet",
+              "sha256": "e50b3e9640b5b9b7ca2106718f713ee90520d856099aaef66abeb248b5e6ed28"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 1,
+            "max_absolute_error": 3.2311742677852644e-27,
+            "different_over_1e_10": 0
+          }
+        },
+        "historical_mask_correction": "Research used zero-based index > required_history and suppressed 2012-06-26; canonical OHLCV formula already has 20 returns. Keep canonical value; verify operational states throughout replay."
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.23329826385842334,
+            "volatility": 0.23449116111231966,
+            "sharpe": 1.010974118703578,
+            "mdd": -0.28086987328207047,
+            "calmar": 0.8306275825607249,
+            "annual_turnover": 23.31496062992126,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9148622047244095
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.23329826385842267,
+            "volatility": 0.23449116111231963,
+            "sharpe": 1.010974118703578,
+            "mdd": -0.2808698732820688,
+            "calmar": 0.8306275825607274,
+            "annual_turnover": 23.31496062992126,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9148622047244095
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 1.4210854715202004e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\daily-path-10bps.parquet",
+              "sha256": "519319802076d6dab6c1e9433df923324f7dd68eb9b292c06c95e94da17225d8"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\holdings-10bps.parquet",
+              "sha256": "3ea6c51d00b383614bfdab0a17ee34ce8cd7b4617577c22c3c2f969cbce8978b"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\trades-10bps.parquet",
+              "sha256": "89132442c5039394b27db9301c73093eee2fd791dd83e8bb4f285c5645f0f99b"
+            }
+          }
+        },
+        "20": {
+          "status": "FROZEN_REPRODUCED",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.1775313274817869,
+            "volatility": 0.2345285982414985,
+            "sharpe": 0.8134567792577372,
+            "mdd": -0.32828261935143777,
+            "calmar": 0.5407880801990724,
+            "annual_turnover": 23.31496062992126,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9148622047244095
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-04-17",
+            "end": "2026-08-27",
+            "observations": 2032,
+            "cagr": 0.1775313274817858,
+            "volatility": 0.23452859824149855,
+            "sharpe": 0.8134567792577326,
+            "mdd": -0.3282826193514391,
+            "calmar": 0.5407880801990669,
+            "annual_turnover": 23.31496062992126,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9148622047244095
+          },
+          "comparison": {
+            "actual_rows": 3188,
+            "frozen_rows": 3188,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 1.2656542480726785e-14,
+                "different_over_1e_10": 0
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0,
+                "different_over_1e_10": 0
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\daily-path-20bps.parquet",
+              "sha256": "54c0bcb60177136f6e32545d8080571fad9e47bcf638ae652c53cd754e3d7687"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\holdings-20bps.parquet",
+              "sha256": "8a792878e8a3d06b78a101416334bdbcce07b656b216415c571d8be2144213ab"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_STYLE_W_RIDGE_K1_RV126_F0\\trades-20bps.parquet",
+              "sha256": "e11c133d5bdeddcf43ffe8657a0621decb05ff5b119015151b0ddbadd0826a49"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 5.273559366969494e-16,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50": {
+      "grade": "P2_SHADOW",
+      "costs": {
+        "10": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.19165477328170377,
+            "volatility": 0.19215802146893782,
+            "sharpe": 1.0088403622336912,
+            "mdd": -0.2687580347273556,
+            "calmar": 0.7131127204294746,
+            "annual_turnover": 8.682714646299804,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9131387870160974
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.19115470219656228,
+            "volatility": 0.19255105128834904,
+            "sharpe": 1.0050251074048513,
+            "mdd": -0.2685674419229076,
+            "calmar": 0.7117567968325562,
+            "annual_turnover": 8.75143811006007,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9131169695309006
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.01240909344195229,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.46901108396159713,
+                "different_over_1e_10": 10
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.021012863501317036,
+                "different_over_1e_10": 301
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0012108242358683796,
+                "different_over_1e_10": 77
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0009380221679231942,
+                "different_over_1e_10": 10
+              }
+            }
+          },
+          "meets_original_economic_gate": true,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\daily-path-10bps.parquet",
+              "sha256": "e0f140f01057a6400f573fbc980948567dbe906a59c82950c64a01bf6ba5c683"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\holdings-10bps.parquet",
+              "sha256": "511fe25f691021aa8208f0706bf99b386ef635cae2e0640673ccbdbb7f5b2b6d"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\trades-10bps.parquet",
+              "sha256": "3dcca5d716b779e665967be53cb0c9deda5f1d7f084ec7b51fdbab81e905c9b5"
+            }
+          }
+        },
+        "20": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.17236564337254556,
+            "volatility": 0.19194804958293007,
+            "sharpe": 0.9246747938926144,
+            "mdd": -0.2779000407749468,
+            "calmar": 0.6202433180358304,
+            "annual_turnover": 8.682714646299804,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9131387870160974
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.17171258477590756,
+            "volatility": 0.19239688785223769,
+            "sharpe": 0.9201070929598902,
+            "mdd": -0.27772807813699996,
+            "calmar": 0.6182759263224505,
+            "annual_turnover": 8.75143811006007,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.9131169695309006
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.014286630113758303,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.4690110839615972,
+                "different_over_1e_10": 10
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.021012863501317036,
+                "different_over_1e_10": 301
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0012108242358683796,
+                "different_over_1e_10": 77
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.0018760443358463888,
+                "different_over_1e_10": 10
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\daily-path-20bps.parquet",
+              "sha256": "d6bbde818cbf944e16282e0e4eb332056ab12ac60e5308e794104c650466dbf7"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\holdings-20bps.parquet",
+              "sha256": "1ef5bcf6c1f3e468ae64b5bd3fc24f8aac8ed7d3159d8ab7fb0f473bf7cab088"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50\\trades-20bps.parquet",
+              "sha256": "d7a28148849ba381e2b5a707d13072e3ea13b3aea5d1f3225ce154cd218d6941"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 0.0,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0": {
+      "grade": "RESEARCH_ONLY",
+      "costs": {
+        "10": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.17215205907025788,
+            "volatility": 0.17454182422109765,
+            "sharpe": 0.9975470303095036,
+            "mdd": -0.286368650073592,
+            "calmar": 0.6011553954178211,
+            "annual_turnover": 7.0968771219318905,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8336860670194003
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.17286668316183884,
+            "volatility": 0.17468397840390126,
+            "sharpe": 1.0003678902447786,
+            "mdd": -0.28635154026262055,
+            "calmar": 0.6036869332125758,
+            "annual_turnover": 7.095719975973867,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8336804666230797
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.01769274008265631,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.02936261345397187,
+                "different_over_1e_10": 7
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.010584749046118724,
+                "different_over_1e_10": 1
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 2.980834150084448e-16,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 5.872522690794374e-05,
+                "different_over_1e_10": 7
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\daily-path-10bps.parquet",
+              "sha256": "83634b3085b3c40e28cae4aa89a62ca62d009bc76cebd921edfaeb7b7dbe2b51"
+            },
+            "holdings-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\holdings-10bps.parquet",
+              "sha256": "da30c567d77abe4efa4f50180973839344a030c55d20027a38b7ff3eac155ee8"
+            },
+            "trades-10bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\trades-10bps.parquet",
+              "sha256": "d7962d256f97cf4e14ade17a7e46a112d32807c7b0fe0b32380fb98177fe6cea"
+            }
+          }
+        },
+        "20": {
+          "status": "REFROZEN_TO_APPROVED_HANDOFF",
+          "gates": {
+            "positive_nav": true,
+            "cash_nonnegative": true,
+            "self_financing": true,
+            "next_session_execution": true,
+            "net_cost_once": true,
+            "no_short_positions": true,
+            "no_trade_while_untradable": true
+          },
+          "metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.15791954541786146,
+            "volatility": 0.17435042374358123,
+            "sharpe": 0.9283495266017514,
+            "mdd": -0.29635967565480315,
+            "calmar": 0.5328644832295086,
+            "annual_turnover": 7.0968771219318905,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8336860670194003
+          },
+          "previous_frozen_metrics": {
+            "start": "2018-11-14",
+            "end": "2026-08-27",
+            "observations": 1890,
+            "cagr": 0.1586281595261887,
+            "volatility": 0.17449445658167317,
+            "sharpe": 0.9312345879266346,
+            "mdd": -0.2963428053856595,
+            "calmar": 0.535286015531069,
+            "annual_turnover": 7.095719975973867,
+            "annualization": "frozen_overlay_252_sessions",
+            "average_risk_exposure": 0.8336804666230797
+          },
+          "comparison": {
+            "actual_rows": 1890,
+            "frozen_rows": 1890,
+            "unmatched_rows": 0,
+            "values": {
+              "nav": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.016341189527020017,
+                "different_over_1e_10": 1874
+              },
+              "turnover": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.02936261345397187,
+                "different_over_1e_10": 7
+              },
+              "achieved_exposure": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.010584749046118724,
+                "different_over_1e_10": 1
+              },
+              "cash_weight": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 2.7673483704691604e-16,
+                "different_over_1e_10": 0
+              },
+              "transaction_cost_fraction": {
+                "missing_mismatch": 0,
+                "max_absolute_error": 0.00011745045381588748,
+                "different_over_1e_10": 7
+              }
+            }
+          },
+          "meets_original_economic_gate": false,
+          "artifacts": {
+            "daily-path-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\daily-path-20bps.parquet",
+              "sha256": "f9eadd9afb0d401bf059b6acc5eab71eeaccff604b55125c4da9d64d868f3935"
+            },
+            "holdings-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\holdings-20bps.parquet",
+              "sha256": "6e6bf4604dcce1c8c8c01272a66b9b4643c88e8df5a16ad1d514b5c7c306d47c"
+            },
+            "trades-20bps.parquet": {
+              "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\reports\\v0.25\\full-history\\CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0\\trades-20bps.parquet",
+              "sha256": "3d097d5b1e2c71e8b14e8487fd36a8463002689d01e48f09fdc588e3a73fc958"
+            }
+          }
+        }
+      },
+      "ohlcv_timing_factor_parity": {
+        "actual_rows": 3465,
+        "frozen_rows": 3465,
+        "unmatched_rows": 0,
+        "values": {
+          "value": {
+            "missing_mismatch": 0,
+            "max_absolute_error": 0.0,
+            "different_over_1e_10": 0
+          }
+        }
+      },
+      "operational_state_parity": "all_replay_sessions_equal"
+    }
+  }
+}

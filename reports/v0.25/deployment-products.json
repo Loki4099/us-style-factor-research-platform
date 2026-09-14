@@ -1,0 +1,118 @@
+{
+  "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "products": {
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0": {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "product_version_id": "e1ecbb77-42b4-5177-82ed-7cfcffb4a18e",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0",
+      "grade": "P1_ACCEPTANCE_CANDIDATE",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50": {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "product_version_id": "650de542-ca05-56c8-895a-c3cb3ba37b04",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50",
+      "grade": "P2_SHADOW",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd"
+    },
+    "CN_ETF_INDUSTRY_M_EW3_K1_BASE": {
+      "product_key": "cn_etf_industry_m_ew3_k1_base",
+      "product_version_id": "3209cc9e-4982-5b0a-88dc-d7f2e42a51da",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW3_K1_BASE",
+      "grade": "P2_SHADOW",
+      "role": "parent",
+      "candidate_active": true,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": null
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0": {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "product_version_id": "5116a172-c87a-5a9f-b63f-9214b1de65aa",
+      "candidate_key": "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0",
+      "grade": "P2_SHADOW",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-04-17",
+      "parent_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50": {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "product_version_id": "a5914c6e-3111-5ac4-829f-d1f66387f44b",
+      "candidate_key": "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50",
+      "grade": "P2_SHADOW",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-04-17",
+      "parent_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0": {
+      "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "product_version_id": "4b874755-6407-55df-abfa-d4dfb4371355",
+      "candidate_key": "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0",
+      "grade": "P2_SHADOW",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-04-17",
+      "parent_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0": {
+      "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "product_version_id": "468ff154-b935-5564-a6fe-5d4edf6d23af",
+      "candidate_key": "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0",
+      "grade": "P2_SHADOW",
+      "role": "overlay",
+      "candidate_active": true,
+      "evaluation_start": "2018-04-17",
+      "parent_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0": {
+      "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "product_version_id": "0b22b1d8-b041-50c9-86cc-360783e113a2",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0",
+      "grade": "RESEARCH_ONLY",
+      "role": "overlay",
+      "candidate_active": false,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": "a3e11786-725e-54d4-94c6-b3d6d40743b0"
+    }
+  },
+  "parents": {
+    "cn_etf_industry_m_ew5_k2_parent": {
+      "product_key": "cn_etf_industry_m_ew5_k2_parent",
+      "product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0",
+      "grade": "P1_ACCEPTANCE_CANDIDATE",
+      "role": "parent",
+      "candidate_active": true,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": null
+    },
+    "cn_etf_style_w_ridge_k1_parent": {
+      "product_key": "cn_etf_style_w_ridge_k1_parent",
+      "product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6",
+      "candidate_key": "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0",
+      "grade": "P2_SHADOW",
+      "role": "parent",
+      "candidate_active": true,
+      "evaluation_start": "2018-04-17",
+      "parent_product_version_id": null
+    },
+    "cn_etf_industry_m_ew5_k3_parent": {
+      "product_key": "cn_etf_industry_m_ew5_k3_parent",
+      "product_version_id": "a3e11786-725e-54d4-94c6-b3d6d40743b0",
+      "candidate_key": "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0",
+      "grade": "RESEARCH_ONLY",
+      "role": "parent",
+      "candidate_active": false,
+      "evaluation_start": "2018-11-14",
+      "parent_product_version_id": null
+    }
+  },
+  "status": "eight_products_promoted_candidate_only"
+}

@@ -189,7 +189,7 @@ class AssetDownstreamOutputContract(StrictModel):
 class AssetContracts(StrictModel):
     schema_version: Literal["v0.24.asset_contracts.v5"]
     contract_kind: Literal["assets"]
-    contract_version: Literal["0.24.0"]
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     purpose: str = Field(min_length=1)
     inventory_policy: AssetInventoryPolicy
     identity_policy: AssetIdentityPolicy

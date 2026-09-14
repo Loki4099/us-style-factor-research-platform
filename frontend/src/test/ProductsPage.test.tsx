@@ -20,6 +20,8 @@ const summary = {
   latest_version_number: 1,
   decision_schedule_key: "weekly",
   production_activation_channel: "production_us_etf_exact20",
+  market_key: "US",
+  instrument_family: "etf",
   recommendation_state: "current",
   recommendation_decision_session: "2026-09-04",
   recommendation_effective_session: "2026-09-08",
@@ -116,13 +118,26 @@ const backtests = ["standard_10bps_per_side", "stress_20bps_per_side"].map(
   }),
 );
 
-function installApi() {
+function installApi(timing = false, catalogItems: Array<Record<string, unknown>> = [summary]) {
   const calls: Array<{ url: string; method: string; body: string | null }> = [];
   let retired = false;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
     calls.push({ url, method, body: init?.body ? String(init.body) : null });
+    if (timing && url === "/api/v2/current/product-timing") {
+      return Response.json([{ product_key: PRODUCT_KEY, product_version_id: VERSION_ID, can_run: true }]);
+    }
+    if (timing && url.startsWith(`/api/v2/current/products/${PRODUCT_KEY}/timing`)) {
+      return Response.json({
+        schema_version: "product_timing_view.v1", product_key: PRODUCT_KEY, product_version_id: VERSION_ID,
+        decision_session: "2026-09-10", effective_session: "2026-09-11", parent_decision_session: "2026-09-04",
+        known_at: "2026-09-10T07:00:00Z", state: "defensive", ready: true, raw_value: 0.04, percentile: 0.9,
+        risk_scalar: "0.5", cash_weight: "0.5", emit_target: false, target_identity: "timing-target",
+        weights: [{ security_sid: recommendation.members[0].security_sid, target_weight: "0.5" }],
+        published_sessions: [], reused: method === "POST",
+      });
+    }
     if (url === "/api/v2/runtime-status") {
       return Response.json({
         maintenance_read_only: false,
@@ -134,7 +149,7 @@ function installApi() {
         context: { system_version: "0.24.0", read_only: false },
         quality: { state: "warning", codes: summary.warning_codes },
         contract_version: "0.24.0",
-        items: retired ? [] : [summary],
+        items: retired ? [] : catalogItems,
       });
     }
     if (url.startsWith(`/api/v2/current/products/${PRODUCT_KEY}?`)) {
@@ -266,6 +281,21 @@ test("Product page closes the method, evidence, allocation, and run-management l
   }));
 });
 
+test("registered timing uses the version-bound timing action and hides the unscaled target", async () => {
+  const calls = installApi(true);
+  render(<App />);
+  expect(await screen.findByRole("heading", { name: "择时后的目标配置" })).toBeInTheDocument();
+  expect(await screen.findByText("防御配置")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "立即生成推荐" })).not.toBeInTheDocument();
+  expect(screen.queryByText("60.00%")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "更新择时推荐" }));
+  await waitFor(() => expect(calls).toContainEqual({
+    url: `/api/v2/current/products/${PRODUCT_KEY}/timing/run?expected_product_version_id=${VERSION_ID}`,
+    method: "POST", body: null,
+  }));
+  expect(calls.some(call => call.url.endsWith(`/${PRODUCT_KEY}/run`))).toBe(false);
+});
+
 test("Product retirement submits the exact confirmation and clears stale detail", async () => {
   const calls = installApi();
   render(<App />);
@@ -298,4 +328,58 @@ test("Product catalog opens one independent complete detail page", async () => {
   fireEvent.click(await screen.findByRole("link", { name: /查看完整详情/ }));
   expect(await screen.findByRole("heading", { name: "US ETF Rotation" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /返回产品目录/ })).toBeInTheDocument();
+});
+
+
+test("market and asset dropdowns filter locally and preserve selection on detail return", async () => {
+  const calls = installApi(false, [summary,
+    { ...summary, product_key: "cn_etf", display_name: "China ETF", market_key: "CN" },
+    { ...summary, product_key: "us_stock", display_name: "US Stocks", instrument_family: "stock" },
+  ]);
+  window.history.replaceState({}, "", "/products?lang=zh-CN");
+  render(<App />);
+  expect(await screen.findByText("China ETF")).toBeInTheDocument();
+  expect(screen.getByText("US Stocks")).toBeInTheDocument();
+  expect(screen.getByLabelText("市场")).toHaveValue("");
+  expect(screen.getByLabelText("资产类别")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("市场"), { target: { value: "CN" } });
+  expect(screen.queryByText("US Stocks")).not.toBeInTheDocument();
+  expect(screen.getByText("China ETF")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("资产类别"), { target: { value: "stock" } });
+  expect(screen.getByText("没有符合筛选条件的产品")).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "清除筛选" })[0]);
+  expect(screen.getByText("US Stocks")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("市场"), { target: { value: "US" } });
+  fireEvent.change(screen.getByLabelText("资产类别"), { target: { value: "etf" } });
+  expect(screen.queryByText("US Stocks")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: /查看完整详情/ }));
+  expect(await screen.findByRole("heading", { name: "US ETF Rotation" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", { name: /返回产品目录/ }));
+  expect(await screen.findByLabelText("市场")).toHaveValue("US");
+  expect(screen.getByLabelText("资产类别")).toHaveValue("etf");
+  expect(calls.filter(call => call.url === "/api/v2/current/products" && call.method !== "GET")).toHaveLength(0);
+});
+
+
+test("an active product can activate a different selected version without running it early", async () => {
+  installApi();
+  const original = globalThis.fetch;
+  const nextVersion = "aaaaaaaa-1111-4111-8111-111111111111";
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    const url = String(input);
+    if (url.startsWith(`/api/v2/current/products/${PRODUCT_KEY}`) && (init?.method ?? "GET") === "GET"
+      && !url.includes("timing")) {
+      const body = await response.json();
+      if (body.versions) {
+        body.selected_version_id = nextVersion;
+        body.versions.unshift({ ...body.versions[0], product_version_id: nextVersion, version_number: 2 });
+      }
+      return Response.json(body);
+    }
+    return response;
+  });
+  render(<App />);
+  expect(await screen.findByRole("button", { name: "激活此版本 · v2" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "立即生成推荐" })).toBeDisabled();
 });

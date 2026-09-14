@@ -40,6 +40,25 @@ export function ExperimentsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [sessionTasks, setSessionTasks] = useState(readCurrentExperimentTasks);
   const taskId = searchParams.get("experiment_task") ?? readCurrentExperimentTaskId();
+  const backgroundIds = sessionTasks.filter(item => item.taskId !== taskId
+    && (item.status === "queued" || item.status === "running")).map(item => item.taskId).sort();
+  useQuery({
+    queryKey: ["current", "background-experiment-status", backgroundIds],
+    enabled: backgroundIds.length > 0,
+    queryFn: async () => {
+      const results = await Promise.allSettled(backgroundIds.map(id => api.currentExperimentTask(id)));
+      for (const result of results) {
+        if (result.status !== "fulfilled" || !result.value.snapshot) continue;
+        const snapshot = result.value.snapshot;
+        storeCurrentExperimentTask(snapshot.task_id, { status: snapshot.status,
+          revision: snapshot.revision, submittedAt: snapshot.submitted_at }, { select: false });
+      }
+      setSessionTasks(readCurrentExperimentTasks());
+      return results.length;
+    },
+    retry: false,
+    refetchInterval: 5000,
+  });
   const routeToTask = (nextTaskId: string | null) => {
     const next = new URLSearchParams(searchParams);
     if (nextTaskId) next.set("experiment_task", nextTaskId);
@@ -79,7 +98,7 @@ function EmptyExperimentSession() {
   const chinese = i18n.resolvedLanguage === "zh-CN";
   return <div className="page experiment-page">
     <header className="page-heading"><div>
-      <p className="eyebrow">MIGRATORYBIRD V0.24 / SESSION EXPERIMENT</p>
+      <p className="eyebrow">MIGRATORYBIRD / SESSION EXPERIMENT</p>
       <h1>{chinese ? "当前没有实验会话" : "No active experiment session"}</h1>
       <p>{chinese
         ? "实验草稿、运行状态和结果都只属于当前浏览器会话，不会写入长期实验历史。"
@@ -207,7 +226,7 @@ function CurrentExperimentTask({
 
   return <div className="page experiment-page">
     <header className="page-heading"><div>
-      <p className="eyebrow">MIGRATORYBIRD V0.24 / SESSION EXPERIMENT</p>
+      <p className="eyebrow">MIGRATORYBIRD / SESSION EXPERIMENT</p>
       <h1>{chinese ? "当前实验运行" : "Current experiment run"}</h1>
       <p>{chinese
         ? "离开本页不会停止实验；再次进入时会从会话任务标识恢复同一个进度。"
@@ -348,7 +367,7 @@ function CurrentSessionResult({ result, chinese }: { result: CurrentExperimentRe
   const branchFailures = result.branch_failures ?? [];
   const incomplete = result.task_status === "incomplete";
   return <section className="catalog-section current-session-result">
-    <div className="section-heading"><div><p className="eyebrow">V0.24 SESSION RESULT / READ ONLY</p>
+    <div className="section-heading"><div><p className="eyebrow">SESSION RESULT / READ ONLY</p>
       <h2>{chinese ? "本次实验结果" : "Experiment result"}</h2>
       <p>{result.requested_start} → {result.requested_end} · {result.branches.length} {chinese ? "个频率/成本分支" : "schedule/cost branches"}</p>
     </div><QualityBadge state={result.quality.state} /></div>
@@ -509,9 +528,10 @@ function CurrentResultBranch({ branch, chinese }: { branch: ResultBranch; chines
       <h3>{branch.strategy_variant_key} / {branch.strategy_preset_key}</h3>
       <code>{branch.model_member_id}</code>
     </div><span className="experiment-branch-quality">{branch.quality_status}</span></header>
+    {branch.timing && <p>{chinese ? "市场择时" : "Market timing"}: {branch.timing.method_key} · {branch.timing.factor_definition_id} · {branch.timing.anchor_security} · {branch.timing.decision_count} {chinese ? "次目标调整" : "target adjustments"}</p>}
     <div className="result-metric-grid">
       <SessionMetric label="CAGR" value={ratio(sessionMetric(full, "strategy", "cagr"))} />
-      <SessionMetric label={chinese ? "SPY 年化" : "SPY CAGR"} value={ratio(sessionMetric(full, "benchmark", "cagr"))} />
+      <SessionMetric label={chinese ? "基准年化" : "Benchmark CAGR"} value={ratio(sessionMetric(full, "benchmark", "cagr"))} />
       <SessionMetric label={chinese ? "相对年化" : "Relative CAGR"} value={ratio(sessionMetric(full, "relative", "cagr_spread"))} />
       <SessionMetric label="Sharpe" value={decimal(sessionMetric(full, "strategy", "sharpe_ratio"))} />
       <SessionMetric label={chinese ? "最大回撤" : "Maximum drawdown"} value={ratio(sessionMetric(full, "strategy", "maximum_drawdown"))} />
@@ -552,8 +572,8 @@ function ResultCharts({ branch, chinese }: { branch: ResultBranch; chinese: bool
   return <div className="experiment-chart-grid">
     <figure className="experiment-chart result-nav-chart">
       <figcaption><strong>{chinese ? "净值路径" : "NAV path"}</strong>
-        <span>{chinese ? "净值 / 毛值 / SPY" : "net / gross / SPY"}</span></figcaption>
-      <svg viewBox="0 0 100 48" role="img" aria-label={chinese ? "净值、毛值和 SPY 净值曲线" : "Net, gross and SPY NAV paths"}>
+        <span>{chinese ? "净值 / 毛值 / 基准" : "net / gross / benchmark"}</span></figcaption>
+      <svg viewBox="0 0 100 48" role="img" aria-label={chinese ? "净值、毛值和基准净值曲线" : "Net, gross and benchmark NAV paths"}>
         <polyline points={chartPoints(branch.series, (point) => point.net_nav, navRange)} />
         <polyline className="series-1" points={chartPoints(branch.series, (point) => point.benchmark_nav, navRange)} />
         <polyline className="series-2" points={chartPoints(branch.series, (point) => point.gross_nav, navRange)} />
@@ -603,7 +623,7 @@ function ResultWindows({ branch, chinese }: { branch: ResultBranch; chinese: boo
           : (chinese ? "不可评价" : "excluded")}</span></header>
       {window.availability_status === "eligible" ? <div className="result-window-metrics">
         <SessionMetric label="CAGR" value={ratio(sessionMetric(window, "strategy", "cagr"))} />
-        <SessionMetric label="SPY CAGR" value={ratio(sessionMetric(window, "benchmark", "cagr"))} />
+        <SessionMetric label="Benchmark CAGR" value={ratio(sessionMetric(window, "benchmark", "cagr"))} />
         <SessionMetric label="Sharpe" value={decimal(sessionMetric(window, "strategy", "sharpe_ratio"))} />
         <SessionMetric label={chinese ? "最大回撤" : "Max drawdown"} value={ratio(sessionMetric(window, "strategy", "maximum_drawdown"))} />
       </div> : <p>{window.exclusion_reason ?? (chinese ? "观测不足" : "Insufficient observations")}</p>}

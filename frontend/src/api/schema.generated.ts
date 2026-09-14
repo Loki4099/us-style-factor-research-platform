@@ -875,12 +875,8 @@ export interface components {
                 [key: string]: string | boolean | number | null;
             };
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Currency */
             currency: string;
             /** Currently Available */
@@ -934,12 +930,8 @@ export interface components {
         /** CurrentAssetPoolCatalogResponse */
         CurrentAssetPoolCatalogResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Items */
             items: components["schemas"]["CurrentAssetPoolSummary"][];
             quality: components["schemas"]["QualitySummary"];
@@ -986,12 +978,8 @@ export interface components {
              */
             asset_pool_revision_id: string;
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Items */
             items: components["schemas"]["CurrentAssetPoolSelectableAsset"][];
             quality: components["schemas"]["QualitySummary"];
@@ -1126,6 +1114,7 @@ export interface components {
             strategy_preset_key: string;
             /** Strategy Variant Key */
             strategy_variant_key: string;
+            timing?: components["schemas"]["CurrentExperimentTimingResult"] | null;
             /** Total Path Points */
             total_path_points: number;
             /** Windows */
@@ -1151,12 +1140,8 @@ export interface components {
              */
             compiled_experiment_id: string;
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Market Execution Environment Key */
             market_execution_environment_key: string;
             /** Model Count */
@@ -1336,12 +1321,8 @@ export interface components {
             /** Branches */
             branches: components["schemas"]["CurrentExperimentBranchResult"][];
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Plan Fingerprint */
             plan_fingerprint: string;
             /** Product Promotion Allowed */
@@ -1485,6 +1466,7 @@ export interface components {
             strategy_preset_key: string;
             /** Strategy Variant Key */
             strategy_variant_key: string;
+            timing?: components["schemas"]["CurrentExperimentTimingDraft"] | null;
         };
         /** CurrentExperimentTaskAttempt */
         CurrentExperimentTaskAttempt: {
@@ -1542,12 +1524,8 @@ export interface components {
             /** Completed Stage Count */
             completed_stage_count: number;
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Current Stage */
             current_stage: ("resolve_inputs" | "resolve_window" | "resolve_or_materialize_factors" | "materialize_signals" | "assemble_training_context" | "train_and_score_daily_model" | "sample_decision_schedule" | "build_strategy_targets" | "simulate_backtest" | "evaluate_results") | null;
             /** Error Summary */
@@ -1626,12 +1604,8 @@ export interface components {
             /** Completed Stage Count */
             completed_stage_count: number;
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Current Stage */
             current_stage: ("resolve_inputs" | "resolve_window" | "resolve_or_materialize_factors" | "materialize_signals" | "assemble_training_context" | "train_and_score_daily_model" | "sample_decision_schedule" | "build_strategy_targets" | "simulate_backtest" | "evaluate_results") | null;
             /** Current Stage Completed Units */
@@ -1682,6 +1656,32 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** CurrentExperimentTimingDraft */
+        CurrentExperimentTimingDraft: {
+            /** Anchor Activation Channel */
+            anchor_activation_channel: string;
+            /** Anchor Security */
+            anchor_security: string;
+            /** Factor Definition Id */
+            factor_definition_id: string;
+            /** Method Key */
+            method_key: string;
+        };
+        /** CurrentExperimentTimingResult */
+        CurrentExperimentTimingResult: {
+            /** Anchor Security */
+            anchor_security: string;
+            /** Decision Count */
+            decision_count: number;
+            /** Factor Definition Id */
+            factor_definition_id: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Method Key */
+            method_key: string;
+            /** Observation Count */
+            observation_count: number;
         };
         /** CurrentExperimentWindowChoice */
         CurrentExperimentWindowChoice: {
@@ -1760,12 +1760,8 @@ export interface components {
             /** Choices */
             choices: components["schemas"]["CurrentExperimentWindowChoice"][];
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             quality: components["schemas"]["QualitySummary"];
         };
         /** CurrentProductBacktest */
@@ -1817,12 +1813,8 @@ export interface components {
         /** CurrentProductCatalogResponse */
         CurrentProductCatalogResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Items */
             items?: components["schemas"]["CurrentProductSummary"][];
             quality: components["schemas"]["QualitySummary"];
@@ -1832,12 +1824,8 @@ export interface components {
             /** Backtests */
             backtests: components["schemas"]["CurrentProductBacktest"][];
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             current_recommendation: components["schemas"]["CurrentProductRecommendation"] | null;
             evidence: components["schemas"]["CurrentProductEvidence"];
             method: components["schemas"]["CurrentProductMethod"];
@@ -1898,12 +1886,8 @@ export interface components {
         /** CurrentProductLifecycleResponse */
         CurrentProductLifecycleResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Generation */
             generation: number;
             /**
@@ -1974,12 +1958,8 @@ export interface components {
         /** CurrentProductPromotionResponse */
         CurrentProductPromotionResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Evidence Fingerprint */
             evidence_fingerprint: string;
             /**
@@ -2152,12 +2132,8 @@ export interface components {
         /** CurrentProductRunResponse */
         CurrentProductRunResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /**
              * Decision Session
              * Format: date
@@ -2210,6 +2186,8 @@ export interface components {
             description: string | null;
             /** Display Name */
             display_name: string;
+            /** Instrument Family */
+            instrument_family?: string | null;
             /** Latest Version Number */
             latest_version_number: number;
             /**
@@ -2217,6 +2195,8 @@ export interface components {
              * @enum {string}
              */
             lifecycle_state: "not_activated" | "active" | "suspended";
+            /** Market Key */
+            market_key?: string | null;
             /**
              * Product Definition Id
              * Format: uuid
@@ -2293,12 +2273,8 @@ export interface components {
         /** CurrentResearchMethodCatalogResponse */
         CurrentResearchMethodCatalogResponse: {
             context: components["schemas"]["ApiContext"];
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             methods: components["schemas"]["CurrentResearchMethods"];
             quality: components["schemas"]["QualitySummary"];
             scope: components["schemas"]["CurrentResearchMethodScope"];
@@ -2332,12 +2308,8 @@ export interface components {
          * @description Minimal public method choices; the internal registry remains authoritative.
          */
         CurrentResearchMethods: {
-            /**
-             * Contract Version
-             * @default 0.24.0
-             * @constant
-             */
-            contract_version: "0.24.0";
+            /** Contract Version */
+            contract_version?: string;
             /** Defenses */
             defenses: components["schemas"]["CurrentResearchDefenseMethod"][];
             /** Models */
@@ -2346,6 +2318,8 @@ export interface components {
             strategies: components["schemas"]["CurrentResearchStrategyMethod"][];
             /** Strategy Presets */
             strategy_presets: components["schemas"]["CurrentResearchStrategyPreset"][];
+            /** Timing Methods */
+            timing_methods?: components["schemas"]["CurrentResearchTimingMethod"][];
         };
         /** CurrentResearchModelMethod */
         CurrentResearchModelMethod: {
@@ -2394,6 +2368,13 @@ export interface components {
             strategy_variant_key: string;
             /** Target K */
             target_k: number;
+        };
+        /** CurrentResearchTimingMethod */
+        CurrentResearchTimingMethod: {
+            /** Method Key */
+            method_key: string;
+            /** Name */
+            name: string;
         };
         /** CurrentRuntimeStatusResponse */
         CurrentRuntimeStatusResponse: {
@@ -2916,6 +2897,8 @@ export interface components {
         };
         /** HistoryContract */
         HistoryContract: {
+            /** Calculation History Sessions */
+            calculation_history_sessions?: number | null;
             /** Required Calendar History */
             required_calendar_history?: string | null;
             /** Required History Sessions */

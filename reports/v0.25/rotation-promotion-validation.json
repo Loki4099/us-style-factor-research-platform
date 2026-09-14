@@ -1,0 +1,45 @@
+{
+  "schema": "v0.25.rotation_promotion_validation.v1",
+  "checked_at": "2026-09-11T12:05:14.173804+00:00",
+  "status": "candidate_promotion_implementation_not_live_deployment",
+  "tests": {
+    "full_backend": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "0",
+      "tests": "439",
+      "time": "104.353",
+      "timestamp": "2026-09-11T20:01:56.601550+08:00",
+      "hostname": "ltq"
+    },
+    "final_focused": {
+      "name": "pytest",
+      "errors": "0",
+      "failures": "0",
+      "skipped": "0",
+      "tests": "24",
+      "time": "5.869",
+      "timestamp": "2026-09-11T20:03:43.308784+08:00",
+      "hostname": "ltq"
+    }
+  },
+  "new_tests": 14,
+  "verification_sequence": "439 full backend tests, then final missing-configuration guard verified with all 24 related tests",
+  "strict_mypy_source_files": 120,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "transaction_backend": "SQLite portable Product table copies; PostgreSQL DDL and locking not tested",
+  "active_release": "0.24.0",
+  "main_branch": "MigratoryBird-v0.24",
+  "main_status": [
+    "?? exports/"
+  ],
+  "not_completed": [
+    "candidate runtime and promotion API composition",
+    "PostgreSQL migration and concurrency integration",
+    "real eight-product economic replay",
+    "live promotion and deployment",
+    "release activation and old artifact retirement"
+  ]
+}

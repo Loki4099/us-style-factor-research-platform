@@ -15,7 +15,6 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import Engine
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from style_rotation import __version__
 from style_rotation.api.actor_context import (
     ActorContext,
     ActorRoleDenied,
@@ -41,6 +40,7 @@ from style_rotation.api.experiment_tasks import (
     experiment_task_response,
     experiment_task_summary_response,
 )
+from style_rotation.api.product_timing import product_timing_router
 from style_rotation.api.products import (
     product_catalog_response,
     product_detail_response,
@@ -81,6 +81,7 @@ from style_rotation.api.schemas import (
     CurrentResearchModelMethod,
     CurrentResearchStrategyMethod,
     CurrentResearchStrategyPreset,
+    CurrentResearchTimingMethod,
     CurrentRuntimeStatusResponse,
     DomainCapability,
     HealthResponse,
@@ -92,6 +93,7 @@ from style_rotation.catalog.asset_information import AssetInformation, AssetInfo
 from style_rotation.catalog.research_contract_types import StrategyParameterPresetSeed
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.config.current_release import validate_current_release_repository
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.config.settings import get_settings
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService
 from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
@@ -144,12 +146,15 @@ from style_rotation.product.promotion import (
     ProductPromotionRequest,
     ProductPromotionService,
 )
+from style_rotation.product.rotation_scheduler import ProductTimingScheduler
 from style_rotation.product.runtime import (
     ProductRecommendationBoundary,
     ProductRecommendationError,
     ProductRecommendationScheduler,
     ProductRecommendationService,
 )
+from style_rotation.product.timing import TimingProductError
+from style_rotation.product.timing_service import ProductTimingService
 from style_rotation.runtime.current_state import ConfiguredCurrentRuntimeState, CurrentRuntimeState
 from style_rotation.signal.materialization import SignalMaterializationService
 from style_rotation.signal.views import (
@@ -222,7 +227,10 @@ def _production_runtime(
     engine: Engine,
     *,
     project_root: Path,
+    factors: FactorMaterializationService | None = None,
 ) -> _ProductionRuntime:
+    from style_rotation.experiment.timing_compilation import ExperimentTimingResolver
+
     settings = get_settings()
     data_root = _resolve_root(project_root, settings.data_root)
     factor_root = _resolve_root(project_root, settings.factor_cache_directory)
@@ -237,10 +245,7 @@ def _production_runtime(
         data_root=data_root,
         maximum_cached_input_bundles=settings.experiment_input_cache_maximum_bundles,
     )
-    factors = FactorMaterializationService.from_engine(
-        engine,
-        factor_root=factor_root,
-    )
+    factors = factors or FactorMaterializationService.from_engine(engine, factor_root=factor_root)
     signals = SignalMaterializationService(cache_root=signal_root)
     runtime = ExperimentRuntime(
         run_contexts=run_contexts,
@@ -257,7 +262,12 @@ def _production_runtime(
     return _ProductionRuntime(
         asset_pools=asset_pools,
         tasks=tasks,
-        compiler=ExperimentCompiler.from_engine(engine, tasks, data_root=data_root),
+        compiler=ExperimentCompiler(
+            asset_pools,
+            tasks,
+            data_root=data_root,
+            timing_resolver=ExperimentTimingResolver(asset_pools, run_contexts, factors, data_root),
+        ),
         run_contexts=run_contexts,
         factors=factors,
         signals=signals,
@@ -277,15 +287,22 @@ def create_app(
     product_promotions: ProductPromotionBoundary | None = None,
     product_management: ProductManagementService | None = None,
     product_recommendations: ProductRecommendationBoundary | None = None,
+    product_timing: ProductTimingService | None = None,
+    enable_product_timing_scheduler: bool = False,
 ) -> FastAPI:
     """Build the only executable MigratoryBird v0.24 HTTP application."""
+    if enable_product_timing_scheduler and product_timing is None:
+        raise ValueError("timing_scheduler_requires_an_explicit_service")
 
     project_root = Path(__file__).resolve().parents[3]
     production_bootstrap = reader is None
     application_engine: Engine | None = None
     settings = get_settings()
     product_scheduler: ProductRecommendationScheduler | None = None
+    runtime_release = runtime_contract_release()
     if production_bootstrap:
+        if runtime_release.manifest.governance.freeze_status == "candidate_not_active":
+            raise ValueError("candidate_api_requires_explicit_isolated_composition")
         validate_current_release_repository(project_root)
         application_engine = create_postgres_engine(settings.database_url)
         reader = _CurrentDatabaseReader(application_engine, settings.database_url)
@@ -340,7 +357,7 @@ def create_app(
 
     def context() -> ApiContext:
         return ApiContext(
-            system_version=__version__,
+            system_version=runtime_release.manifest.contract_version,
             read_only=current_runtime_state.current().read_only,
         )
 
@@ -398,13 +415,23 @@ def create_app(
             )
         return product_recommendations
 
+    timing_scheduler = (
+        ProductTimingScheduler(product_timing, require_write=require_product_mutation)
+        if enable_product_timing_scheduler and product_timing is not None
+        else None
+    )
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if product_scheduler is not None:
             product_scheduler.start()
+        if timing_scheduler is not None:
+            timing_scheduler.start()
         try:
             yield
         finally:
+            if timing_scheduler is not None:
+                timing_scheduler.close()
             if product_scheduler is not None:
                 product_scheduler.close()
             if experiment_tasks is not None:
@@ -414,7 +441,7 @@ def create_app(
 
     app = FastAPI(
         title="MigratoryBird v0.24 Research API",
-        version=__version__,
+        version=runtime_release.manifest.contract_version,
         description=(
             "The sole v0.24 Asset Pool, Factor, Research Method, ephemeral "
             "Experiment and Product promotion interface."
@@ -567,6 +594,15 @@ def create_app(
             request,
             status_code=409,
             code=domain_error_code(error, fallback="product_recommendation_conflict"),
+            message_key="conflict",
+        )
+
+    @app.exception_handler(TimingProductError)
+    async def product_timing_error(request: Request, error: TimingProductError) -> JSONResponse:
+        return error_response(
+            request,
+            status_code=409,
+            code=domain_error_code(error, fallback="product_timing_conflict"),
             message_key="conflict",
         )
 
@@ -726,8 +762,7 @@ def create_app(
         )
 
     @app.get(
-        "/api/v2/current/asset-pools/{activation_channel}/assets/"
-        "{security_sid}/information",
+        "/api/v2/current/asset-pools/{activation_channel}/assets/{security_sid}/information",
         response_model=CurrentAssetInformationResponse,
         tags=["asset-information-current"],
     )
@@ -787,8 +822,7 @@ def create_app(
             research_notes_en=information.research_notes_en,
             classification=information.classification_document,
             sources=[
-                AssetInformationSource.model_validate(item)
-                for item in information.source_document
+                AssetInformationSource.model_validate(item) for item in information.source_document
             ],
             information_fingerprint=information.information_fingerprint,
             updated_at=information.updated_at,
@@ -854,6 +888,10 @@ def create_app(
                 market_execution_environment_key=environment.environment_key,
             ),
             methods=CurrentResearchMethods(
+                timing_methods=[
+                    CurrentResearchTimingMethod(method_key=m.method_key, name=m.name)
+                    for m in methods.market_timing_methods
+                ],
                 models=[
                     CurrentResearchModelMethod.model_validate(item, from_attributes=True)
                     for item in methods.models
@@ -1340,6 +1378,23 @@ def create_app(
         actor_key = require_actor_role(actor_context, required_role="researcher")
         task_control().release(task_id, actor_key=actor_key)
         return Response(status_code=204)
+
+    if product_timing is not None:
+
+        def require_timing_read() -> None:
+            require_actor_role(actor_context, required_role="researcher")
+
+        def require_timing_write() -> None:
+            require_actor_role(actor_context, required_role="operator")
+            require_product_mutation()
+
+        app.include_router(
+            product_timing_router(
+                product_timing,
+                require_read=require_timing_read,
+                require_write=require_timing_write,
+            )
+        )
 
     static_dir = static_directory or DEFAULT_STATIC_DIR
     if static_dir.exists():

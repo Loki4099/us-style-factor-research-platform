@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { ResearchMethods } from "../api/client";
 import {
   DEFAULT_RESEARCH_WORKSPACE_STATE,
+  applyResearchWorkspaceAction,
   transitionResearchWorkspace,
   validateResearchWorkspace,
   type ResearchWorkspaceCatalog,
@@ -157,4 +158,16 @@ test("an incompatible input count remains explicit and cannot produce a runnable
   };
   expect(validateResearchWorkspace(state, stockCatalog).map((item) => item.code))
     .toContain("model_input_count_is_outside_contract");
+});
+
+
+test("timing and legacy defense are mutually exclusive and pool changes clear the anchor", () => {
+  const timing = { method_key: "market_expanding_q80_q60_f50", factor_definition_id: "core.normalized_atr.w20",
+    anchor_activation_channel: "research_cn_etf_style9_plus_star1", anchor_security: "cn:xshg:510300" };
+  const timed = applyResearchWorkspaceAction({ ...DEFAULT_RESEARCH_WORKSPACE_STATE,
+    defenseVariantKey: "rsp_spy63_relative_strength_defense" }, { type: "select_timing", timing });
+  expect(timed.defenseVariantKey).toBe("none");
+  expect(timed.timing).toEqual(timing);
+  expect(applyResearchWorkspaceAction(timed, { type: "select_defense", variantKey: "rsp_spy63_relative_strength_defense" }).timing).toBeNull();
+  expect(applyResearchWorkspaceAction(timed, { type: "select_asset_pool", activationChannel: "research_us_stock_sp500_historical" }).timing).toBeNull();
 });

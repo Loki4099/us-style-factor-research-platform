@@ -16,6 +16,7 @@ from style_rotation.experiment.compilation import (
     DraftModelSelection,
     DraftSignalSelection,
     DraftStrategySelection,
+    DraftTimingSelection,
     ExperimentCompilation,
     ExperimentDraftSelection,
     ExperimentWindowChoice,
@@ -59,6 +60,9 @@ def experiment_draft_selection(value: CurrentExperimentDraft) -> ExperimentDraft
                 schedules=tuple(item.schedules),
                 research_mode=item.research_mode,
                 defense_variant_key=item.defense_variant_key,
+                timing=None
+                if item.timing is None
+                else DraftTimingSelection(**item.timing.model_dump()),
             )
             for item in value.strategies
         ),

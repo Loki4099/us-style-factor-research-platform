@@ -12,7 +12,9 @@ class StrictModel(BaseModel):
 
 
 class ContractScopePolicy(StrictModel):
-    authority: Literal["this_catalog_is_the_only_v0.24_data_contract_authority"]
+    authority: str = Field(
+        pattern=r"^this_catalog_is_the_only_v[0-9]+\.[0-9]+_data_contract_authority$"
+    )
     governs: tuple[str, ...] = Field(min_length=1)
     forbidden_inventory_constants: tuple[str, ...] = Field(min_length=1)
     category_extension_rule: str
@@ -285,7 +287,7 @@ class DatasetContract(StrictModel):
 class DataContractsCatalog(StrictModel):
     schema_version: Literal["v0.24.data_contracts.v4"]
     contract_kind: Literal["data_contracts"]
-    contract_version: Literal["0.24.0"]
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     contract_scope_policy: ContractScopePolicy
     usage_profiles: list[DataUsageProfileContract] = Field(min_length=2)
     dataset_revision_envelope_policy: DatasetRevisionEnvelopePolicy
@@ -322,6 +324,10 @@ class DataContractsCatalog(StrictModel):
 
     @model_validator(mode="after")
     def validate_references(self) -> DataContractsCatalog:
+        major, minor, _patch = self.contract_version.split(".")
+        expected = f"this_catalog_is_the_only_v{major}.{minor}_data_contract_authority"
+        if self.contract_scope_policy.authority != expected:
+            raise ValueError("Data authority differs from its contract version")
         _unique("usage profile key", [item.key for item in self.usage_profiles])
         if {item.key for item in self.usage_profiles} != {
             "research_backtest",

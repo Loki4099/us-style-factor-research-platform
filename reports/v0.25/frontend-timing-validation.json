@@ -1,0 +1,31 @@
+{
+  "stage": "product_timing_frontend",
+  "backend_tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "415",
+    "time": "99.578",
+    "timestamp": "2026-09-11T18:47:39.810085+08:00",
+    "hostname": "ltq"
+  },
+  "frontend_tests": {
+    "passed": 40,
+    "failed": 0
+  },
+  "typescript": "passed",
+  "eslint": "passed",
+  "ruff": "passed",
+  "mypy_source_files": 118,
+  "vite_production_build": "passed",
+  "openapi_reproducibility": "byte-identical regeneration",
+  "visual_check": "production build with synthetic fixtures in a temporary localhost preview; reviewed panel layout; preview stopped and fixtures removed",
+  "candidate_status": "candidate_not_active",
+  "active_version": "0.24.0",
+  "limits": [
+    "Default live service not enabled",
+    "Formal promotion remains protected pending atomic configuration/evidence persistence",
+    "PostgreSQL integration, standalone timing research entry, simulation and eight-product economic replay remain pending"
+  ]
+}

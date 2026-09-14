@@ -1,0 +1,389 @@
+{
+  "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "file_count": 94,
+  "files": {
+    "acceptance.json": {
+      "sha256": "56e583f4a63d56c8d6e33e5a0a8a2270b6fe24dd223794018d70b5155176fea0",
+      "bytes": 66785
+    },
+    "ACCEPTANCE.md": {
+      "sha256": "9e1919cc0b26a0e3daa2fe02adc91054af08ab52fb6c48b7680f0c27ef8a75f0",
+      "bytes": 3401
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/daily-path-10bps.parquet": {
+      "sha256": "463d2ca66a19438c09256c0f8d8232e921f45aa22070586841675f5919f56102",
+      "bytes": 115165
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/daily-path-20bps.parquet": {
+      "sha256": "d27f8593904ea82d8cf574880ca29d46ea1b0dfcfb02f74c253d2e03faeff0ff",
+      "bytes": 115165
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/holdings-10bps.parquet": {
+      "sha256": "baf531954ead2f415a849d52cd768d1d1b1339636509e3f508c27b82cd9e6573",
+      "bytes": 44894
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/holdings-20bps.parquet": {
+      "sha256": "a2116433686a7ac64e895eeb87dbf94a0aace454c89f3e28b259cc00e5586a21",
+      "bytes": 44894
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/timing-factor.parquet": {
+      "sha256": "e2a3cf3f9dcc1bc3dce0246dd3329af85b66e83131d7ac36d4ecbb7b2acabd1a",
+      "bytes": 92942
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/trades-10bps.parquet": {
+      "sha256": "b9ab0582297e81dc188a5a94e75a13a19397ddc28699e043b38a9ccc99fe5c48",
+      "bytes": 14073
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/trades-20bps.parquet": {
+      "sha256": "44e9b2c93723fc791821ac3dc9526a37654b78119ac8deec5d3e4718a21c6ede",
+      "bytes": 14073
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/daily-path-10bps.parquet": {
+      "sha256": "e0f140f01057a6400f573fbc980948567dbe906a59c82950c64a01bf6ba5c683",
+      "bytes": 127400
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/daily-path-20bps.parquet": {
+      "sha256": "d6bbde818cbf944e16282e0e4eb332056ab12ac60e5308e794104c650466dbf7",
+      "bytes": 127403
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/holdings-10bps.parquet": {
+      "sha256": "511fe25f691021aa8208f0706bf99b386ef635cae2e0640673ccbdbb7f5b2b6d",
+      "bytes": 52708
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/holdings-20bps.parquet": {
+      "sha256": "1ef5bcf6c1f3e468ae64b5bd3fc24f8aac8ed7d3159d8ab7fb0f473bf7cab088",
+      "bytes": 52708
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/timing-factor.parquet": {
+      "sha256": "e2a3cf3f9dcc1bc3dce0246dd3329af85b66e83131d7ac36d4ecbb7b2acabd1a",
+      "bytes": 92942
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/trades-10bps.parquet": {
+      "sha256": "3dcca5d716b779e665967be53cb0c9deda5f1d7f084ec7b51fdbab81e905c9b5",
+      "bytes": 15538
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/trades-20bps.parquet": {
+      "sha256": "d7a28148849ba381e2b5a707d13072e3ea13b3aea5d1f3225ce154cd218d6941",
+      "bytes": 15538
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/daily-path-10bps.parquet": {
+      "sha256": "83634b3085b3c40e28cae4aa89a62ca62d009bc76cebd921edfaeb7b7dbe2b51",
+      "bytes": 117034
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/daily-path-20bps.parquet": {
+      "sha256": "f9eadd9afb0d401bf059b6acc5eab71eeaccff604b55125c4da9d64d868f3935",
+      "bytes": 117033
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/holdings-10bps.parquet": {
+      "sha256": "da30c567d77abe4efa4f50180973839344a030c55d20027a38b7ff3eac155ee8",
+      "bytes": 63103
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/holdings-20bps.parquet": {
+      "sha256": "6e6bf4604dcce1c8c8c01272a66b9b4643c88e8df5a16ad1d514b5c7c306d47c",
+      "bytes": 63103
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/timing-factor.parquet": {
+      "sha256": "e2a3cf3f9dcc1bc3dce0246dd3329af85b66e83131d7ac36d4ecbb7b2acabd1a",
+      "bytes": 92942
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/trades-10bps.parquet": {
+      "sha256": "d7962d256f97cf4e14ade17a7e46a112d32807c7b0fe0b32380fb98177fe6cea",
+      "bytes": 16907
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/trades-20bps.parquet": {
+      "sha256": "3d097d5b1e2c71e8b14e8487fd36a8463002689d01e48f09fdc588e3a73fc958",
+      "bytes": 16907
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/daily-path-10bps.parquet": {
+      "sha256": "a4f2a8e4b1a7cc0c5bb9300acb2ec22dff40a40017584383aa9156844e512519",
+      "bytes": 184010
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/daily-path-20bps.parquet": {
+      "sha256": "3837be91e69ac59130e45edf4c4fcc54dd023d2c2fbe352dca37c8049dc65f3d",
+      "bytes": 184002
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/holdings-10bps.parquet": {
+      "sha256": "26a90da27366c6153e114f72498abdbfe761dbbf07ce0b173da9663b0d65ba37",
+      "bytes": 19324
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/holdings-20bps.parquet": {
+      "sha256": "e999df8ce1ef41975ca653c4a78f182206f9d23f016a0411adc3b3e4ce745b14",
+      "bytes": 19324
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/timing-factor.parquet": {
+      "sha256": "ebd3ebb2e2d072a6f4e34c71b10dbcf59d8894ba7d2d2ef34012ddbeb604aa40",
+      "bytes": 92938
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/trades-10bps.parquet": {
+      "sha256": "78e7ec963140603821c20959fa3d4f75820177a21db95d9ff272ac2a7e23613d",
+      "bytes": 16056
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/trades-20bps.parquet": {
+      "sha256": "e50b3e9640b5b9b7ca2106718f713ee90520d856099aaef66abeb248b5e6ed28",
+      "bytes": 16056
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/daily-path-10bps.parquet": {
+      "sha256": "c5b4ddfd65324f0ed27c90bf693ead36855cf305f293e8abad00c388f59d77da",
+      "bytes": 178828
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/daily-path-20bps.parquet": {
+      "sha256": "73bbfb96bdccb69375f450f77acb5bf8aa34bae00a87387c65a0a4ace30d7116",
+      "bytes": 178892
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/holdings-10bps.parquet": {
+      "sha256": "56584e7eec3197b685c377034f98a5afdeb9c6bfe5411c473469c0f98e01233f",
+      "bytes": 17808
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/holdings-20bps.parquet": {
+      "sha256": "99dda382e9b91b03c004dd6679acc8865a442183195637f152cd8980677257db",
+      "bytes": 17808
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/timing-factor.parquet": {
+      "sha256": "e2a3cf3f9dcc1bc3dce0246dd3329af85b66e83131d7ac36d4ecbb7b2acabd1a",
+      "bytes": 92942
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/trades-10bps.parquet": {
+      "sha256": "dd85133b94930ed9b2a615f8d2b5ffe0f125adf512d316db4d7123f7da067e9c",
+      "bytes": 14585
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/trades-20bps.parquet": {
+      "sha256": "2933d4c2f92d8b852e0e0ce1fed1134579823e5e9fe4467a0693fc082b38e290",
+      "bytes": 14585
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/daily-path-10bps.parquet": {
+      "sha256": "684babe990de75d3b1bbd0e5cb994d5b83e3ff8cf7d5376fc5ecdd631802903a",
+      "bytes": 213515
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/daily-path-20bps.parquet": {
+      "sha256": "52cf41f3674c2ca90133b13ff45e7cccdaccbd654bc3423ef5100b5b411448c7",
+      "bytes": 213555
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/holdings-10bps.parquet": {
+      "sha256": "c63e6a00b86ba08d263310103caf282edbb38b308d918b1eb71cc2160365bdb3",
+      "bytes": 28837
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/holdings-20bps.parquet": {
+      "sha256": "30effc86a38d5a23bc6e7f5ff255b803eda7027bae6908ef8f0b8b7dc6fc3f89",
+      "bytes": 28837
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/timing-factor.parquet": {
+      "sha256": "e2a3cf3f9dcc1bc3dce0246dd3329af85b66e83131d7ac36d4ecbb7b2acabd1a",
+      "bytes": 92942
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/trades-10bps.parquet": {
+      "sha256": "e9ae6ce762f7971362702ee3062421dd8845df993a32124e25b400cf2ad8e373",
+      "bytes": 22253
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/trades-20bps.parquet": {
+      "sha256": "ef0ff36c1afe2130e7731c17a300bb52d9860bea1534f4fd2b614831c7f9f2ca",
+      "bytes": 22253
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/daily-path-10bps.parquet": {
+      "sha256": "519319802076d6dab6c1e9433df923324f7dd68eb9b292c06c95e94da17225d8",
+      "bytes": 180492
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/daily-path-20bps.parquet": {
+      "sha256": "54c0bcb60177136f6e32545d8080571fad9e47bcf638ae652c53cd754e3d7687",
+      "bytes": 180436
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/holdings-10bps.parquet": {
+      "sha256": "3ea6c51d00b383614bfdab0a17ee34ce8cd7b4617577c22c3c2f969cbce8978b",
+      "bytes": 18977
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/holdings-20bps.parquet": {
+      "sha256": "8a792878e8a3d06b78a101416334bdbcce07b656b216415c571d8be2144213ab",
+      "bytes": 18977
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/timing-factor.parquet": {
+      "sha256": "c7be7631fd53af6835c283563d75691e7551abb7a334449f0359d09d56c15d3a",
+      "bytes": 91959
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/trades-10bps.parquet": {
+      "sha256": "89132442c5039394b27db9301c73093eee2fd791dd83e8bb4f285c5645f0f99b",
+      "bytes": 15167
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/trades-20bps.parquet": {
+      "sha256": "e11c133d5bdeddcf43ffe8657a0621decb05ff5b119015151b0ddbadd0826a49",
+      "bytes": 15167
+    },
+    "industry_monthly-ew3-k1/evidence.zip": {
+      "sha256": "acc702d2d12b822ebb1801b4ae9e806c49bd30af50186b4184cb2c71810b190a",
+      "bytes": 712463
+    },
+    "industry_monthly-ew3-k1/factors.parquet": {
+      "sha256": "f70ba1610355382d9e2f95fe74ddb70981a44cb44a733c21a41b17e6309069b7",
+      "bytes": 452897
+    },
+    "industry_monthly-ew3-k1/standard_10bps_per_side/daily-path.parquet": {
+      "sha256": "ffd0c8030f8302e585e1494f2e4286f714ca2091e5b928f7bad54120f547fe17",
+      "bytes": 75871
+    },
+    "industry_monthly-ew3-k1/standard_10bps_per_side/holdings.parquet": {
+      "sha256": "653fca9022ff2ad638fdee1576eb62209d7a5e2f99791df289b6bf100c110e9e",
+      "bytes": 20691
+    },
+    "industry_monthly-ew3-k1/standard_10bps_per_side/targets.parquet": {
+      "sha256": "6fd5ce1a32ae541325978fef682a3d60154b69b9e86027053bd4b40c42696a7b",
+      "bytes": 14277
+    },
+    "industry_monthly-ew3-k1/standard_10bps_per_side/trades.parquet": {
+      "sha256": "988d9364bc10198b77491f0037a58cbb1a3dfdf5a38a6d4fd54ba5afe5919657",
+      "bytes": 9829
+    },
+    "industry_monthly-ew3-k1/stress_20bps_per_side/daily-path.parquet": {
+      "sha256": "b3a97fdc6ceb014657b6bd6ce143f8c012f6b12416de0885562484788c80d46d",
+      "bytes": 75871
+    },
+    "industry_monthly-ew3-k1/stress_20bps_per_side/holdings.parquet": {
+      "sha256": "911757be0f37a1ecfc6238948e0cfd8b8704ce5ee0ecc0f4f1f5a13303c00c89",
+      "bytes": 20691
+    },
+    "industry_monthly-ew3-k1/stress_20bps_per_side/targets.parquet": {
+      "sha256": "6fd5ce1a32ae541325978fef682a3d60154b69b9e86027053bd4b40c42696a7b",
+      "bytes": 14277
+    },
+    "industry_monthly-ew3-k1/stress_20bps_per_side/trades.parquet": {
+      "sha256": "3885020455d63a8f985990642246d0910f17654695f4360368e60b8537c773e7",
+      "bytes": 9829
+    },
+    "industry_monthly-ew5-k2/evidence.zip": {
+      "sha256": "d4123690cfba739ddd530f8c746ee9ca561c8246c1e20f2a32470f0c9f22ae35",
+      "bytes": 938763
+    },
+    "industry_monthly-ew5-k2/factors.parquet": {
+      "sha256": "ba6a330a31adc9a3e15949e2aa88418e023ad3efb43f3ae382e071c96297565a",
+      "bytes": 614942
+    },
+    "industry_monthly-ew5-k2/standard_10bps_per_side/daily-path.parquet": {
+      "sha256": "4d0fbc61126bf0e8d8c55ad449546604c990fc1ca5dc3026f015f677fc039a1c",
+      "bytes": 80116
+    },
+    "industry_monthly-ew5-k2/standard_10bps_per_side/holdings.parquet": {
+      "sha256": "545158418a0d71f7136f54d85e039e794884f80eaafbea44346469ce24bf1660",
+      "bytes": 52712
+    },
+    "industry_monthly-ew5-k2/standard_10bps_per_side/targets.parquet": {
+      "sha256": "778083854f75e51f77508484fc9c3659cf6bfef0767c060a08c81f775af4a10c",
+      "bytes": 14540
+    },
+    "industry_monthly-ew5-k2/standard_10bps_per_side/trades.parquet": {
+      "sha256": "61e549abc7d4f8d0b7c74c59b87640ab9e0aed84b9f4acd59e09cd8346cbab5d",
+      "bytes": 14565
+    },
+    "industry_monthly-ew5-k2/stress_20bps_per_side/daily-path.parquet": {
+      "sha256": "de0d28ad380c202511165cf7377ac863531487cdda1618ce3ad9ff0510592fa4",
+      "bytes": 80112
+    },
+    "industry_monthly-ew5-k2/stress_20bps_per_side/holdings.parquet": {
+      "sha256": "c146a18e7e4f2f16734c13d55bf40b9884e886edc136197214b8ceb0a16bdb01",
+      "bytes": 52712
+    },
+    "industry_monthly-ew5-k2/stress_20bps_per_side/targets.parquet": {
+      "sha256": "778083854f75e51f77508484fc9c3659cf6bfef0767c060a08c81f775af4a10c",
+      "bytes": 14540
+    },
+    "industry_monthly-ew5-k2/stress_20bps_per_side/trades.parquet": {
+      "sha256": "da5e327e3aaec16f71793c19d8f2d456c598472c53bfb32ce1d75f3b2b7e15fe",
+      "bytes": 14565
+    },
+    "industry_monthly-ew5-k3/evidence.zip": {
+      "sha256": "4678eccfd11895ffbb1563660ee91f3f9778807902a4ea89c56211e12b52356c",
+      "bytes": 990751
+    },
+    "industry_monthly-ew5-k3/factors.parquet": {
+      "sha256": "ba6a330a31adc9a3e15949e2aa88418e023ad3efb43f3ae382e071c96297565a",
+      "bytes": 614942
+    },
+    "industry_monthly-ew5-k3/standard_10bps_per_side/daily-path.parquet": {
+      "sha256": "59a8a766632cc73aa90b2044963638069246e70dd42132e81d6cd92fa8713b9a",
+      "bytes": 82352
+    },
+    "industry_monthly-ew5-k3/standard_10bps_per_side/holdings.parquet": {
+      "sha256": "8edb808f22aaf99e399665907760226a2cd52febd3c1fbf96341ba71aa1e739e",
+      "bytes": 74684
+    },
+    "industry_monthly-ew5-k3/standard_10bps_per_side/targets.parquet": {
+      "sha256": "b0051d524a530c7bcadc9837ea756eb2702dbd69edcb847e68136c128b9c75ca",
+      "bytes": 14605
+    },
+    "industry_monthly-ew5-k3/standard_10bps_per_side/trades.parquet": {
+      "sha256": "e217ecfc3560d9ce58c20e599faae8cca6bf55a083dae408da8ca192492aafd6",
+      "bytes": 17775
+    },
+    "industry_monthly-ew5-k3/stress_20bps_per_side/daily-path.parquet": {
+      "sha256": "7a94672c3be599d2093a7d47a988c87ad100c7e074093063d59132f1fa5bd432",
+      "bytes": 82354
+    },
+    "industry_monthly-ew5-k3/stress_20bps_per_side/holdings.parquet": {
+      "sha256": "6b1a66ba8df02a535b11601f4745d101e18e9ead0b4881452616b183a55ddf30",
+      "bytes": 74684
+    },
+    "industry_monthly-ew5-k3/stress_20bps_per_side/targets.parquet": {
+      "sha256": "b0051d524a530c7bcadc9837ea756eb2702dbd69edcb847e68136c128b9c75ca",
+      "bytes": 14605
+    },
+    "industry_monthly-ew5-k3/stress_20bps_per_side/trades.parquet": {
+      "sha256": "4e128c658a8d3bac3b04386f34f27e2ce4cd2253e6a73520bd1583d0da2e3293",
+      "bytes": 17775
+    },
+    "overlay-parity.json": {
+      "sha256": "87993159125fc093de0782492684305ad29902b259b1ef7c7de244950acddb3d",
+      "bytes": 23074
+    },
+    "parent-parity.json": {
+      "sha256": "b08b11d331caf21f94ff20262217969024fb7625827b85e593576917ed1ff1a5",
+      "bytes": 27335
+    },
+    "scorecard.csv": {
+      "sha256": "043e0cb36d519906acead59b7a851d4eea0e963387d94aec1e5d601f41d91d95",
+      "bytes": 4482
+    },
+    "style_weekly-ridge-k1/evidence.zip": {
+      "sha256": "2b151a91983ba46d325a5bd80b8d5768668fafbb1d55082df698aae3b79084ee",
+      "bytes": 3198812
+    },
+    "style_weekly-ridge-k1/factors.parquet": {
+      "sha256": "d47d1851a0bd0615dd8b8654f395e31c8665df4b837cd1f62c9d18f8840a4e7e",
+      "bytes": 2218455
+    },
+    "style_weekly-ridge-k1/standard_10bps_per_side/daily-path.parquet": {
+      "sha256": "555b71d09d79b9e8a33c2f97fa638f59b123466611bc7b92b43d3af5b3720600",
+      "bytes": 121859
+    },
+    "style_weekly-ridge-k1/standard_10bps_per_side/holdings.parquet": {
+      "sha256": "adfee585f8e20e184dc1f0940215a7d67cb7a5617ec8655338c48f9da9f90b3a",
+      "bytes": 22027
+    },
+    "style_weekly-ridge-k1/standard_10bps_per_side/targets.parquet": {
+      "sha256": "d7c6c8796a9ee46e90bf834649b9fa44b60127607a48744b17e3de5dbdc853ae",
+      "bytes": 33802
+    },
+    "style_weekly-ridge-k1/standard_10bps_per_side/trades.parquet": {
+      "sha256": "f0820bf51d1a0913dcd668784827100451ede0b383896f36998c1e8db8038e9e",
+      "bytes": 17072
+    },
+    "style_weekly-ridge-k1/stress_20bps_per_side/daily-path.parquet": {
+      "sha256": "f88625747d2fc0d23750563372ab22099ab0d2ca7bcd0b6b587f608d0ff470e0",
+      "bytes": 121755
+    },
+    "style_weekly-ridge-k1/stress_20bps_per_side/holdings.parquet": {
+      "sha256": "3d18d10d825cb81dd43f26c6a56633edb375eb1ea7f909c3690a3c727fa722e4",
+      "bytes": 22027
+    },
+    "style_weekly-ridge-k1/stress_20bps_per_side/targets.parquet": {
+      "sha256": "d7c6c8796a9ee46e90bf834649b9fa44b60127607a48744b17e3de5dbdc853ae",
+      "bytes": 33802
+    },
+    "style_weekly-ridge-k1/stress_20bps_per_side/trades.parquet": {
+      "sha256": "588ec6277803806d37ab467f3d269937c8fd8d7b99463369665cda0c6dacbca4",
+      "bytes": 17072
+    }
+  },
+  "implementation_sha256": {
+    "scripts/accept_v025_full_history.py": "5f2b772c9bc339b4e9b198a6fc3c1f3f300d928b29a8294c226f29edb6d84db7",
+    "scripts/report_v025_full_history.py": "640518586d1e5ab5770643bae23d7de9be81b2424a31fcfcadb35e951d5d4e57",
+    "src/style_rotation/product/runtime.py": "93d2c1887eee41c5f9d0f216241a128819f5b1d9ddfa03006cf7afa934e73ffb",
+    "src/style_rotation/product/rotation_promotion.py": "92e9e1cbf32a3d800c8ea4361e0234d6ecefddebcb4a31be625d1e7da44e9914",
+    "src/style_rotation/catalog/products.py": "5abd57d212da8d3f52d8d4274ee4f7c51fb290f7d6637c69e520b0f44e311af0"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "products": {
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "74059a7b49a5ec43783e3bd90f7148fb807f35a1a246b9d02fa848412e07841a",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "5f7c7f3625464d84eb7aeb3a04433bc43bbd91598a1c6bc9a60da70e6cf45e99",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_INDUSTRY_M_EW3_K1_BASE": {
+      "status": "completed",
+      "date": "2026-08-31"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "c0d55bd3b18e62781d34618750f0d10ff8efdec5725564c508013c3a5b17a810",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "7c19cc718a69eb33374189a5eb5ae7b48e49ee3c48e9462ff892ab24535997cd",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "347970de83041c30f51ff8af3b0e4d1228fba6d6b3ac68891bf464f1025012c8",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0": {
+      "status": "completed",
+      "date": "2026-09-11",
+      "fingerprint": "1c996c2c74d0fdf7f99255c977206fd4a6a37e8e829191a0ce8b07af3dcad2c7",
+      "effective_session": "2026-09-14"
+    },
+    "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0": {
+      "status": "research_only_not_activated"
+    }
+  },
+  "restart_api_repeat_passed": true
+}

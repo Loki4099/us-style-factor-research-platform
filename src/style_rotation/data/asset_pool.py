@@ -14,7 +14,7 @@ import pandas as pd
 from sqlalchemy import Engine, and_, select
 from sqlalchemy.engine import Connection
 
-from style_rotation.config.current_release import current_contract_component_sha256
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.revision.reader import (
     DatasetReadRequest,
@@ -286,7 +286,7 @@ class AssetPoolService:
         self._engine = engine
         self._dataset_reader = DatasetRevisionReader(
             engine,
-            data_contract_sha256=current_contract_component_sha256("data_contracts"),
+            data_contract_sha256=runtime_contract_release().component_sha256("data_contracts"),
         )
 
     def list_active(

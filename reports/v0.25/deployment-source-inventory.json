@@ -1,0 +1,10 @@
+{
+  "src/style_rotation/product/runtime.py": "0014aea4ea4402e54b2366d4dbac0614fc2b697d13633329134fc8d24c4e6437",
+  "src/style_rotation/product/management.py": "c58ed70631b1c09cd0296347b658d1375f83032b38012e7d23a7505e78ad7ee6",
+  "scripts/accept_v025_full_history.py": "04d94ffde57e559aadcccb749bc6feef0a8f07c2260a55cc6cbf2884d5172e9b",
+  "scripts/promote_v025_products.py": "170b114c857d06e568dfdb92965bc7d57219435d7309b5eabb3e0f9f65499a54",
+  "scripts/v025_candidate_runtime.py": "7b990cfeb8fca290cf4ea6d31ba6cdd088c9fe0fd32143f1ee8cfbb6a7e9a5c5",
+  "scripts/serve_v025_products.py": "1c86ba13b29a892cb695e216d5a3072417f7e1c8c08c6289ea4486e1e8e50fe8",
+  "scripts/accept_v025_product_api.py": "ab5c3bca815660448e74554fb96b77abe76eadf364172f314999d760a7a8ee3f",
+  "tests/unit/test_v025_parent_history.py": "f5e22d3675ed38472c67612f1f630b728537e4a878a5fb4db67099fda8ea7535"
+}

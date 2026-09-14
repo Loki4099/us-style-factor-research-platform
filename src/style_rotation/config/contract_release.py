@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -21,13 +22,6 @@ _EXPECTED_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "factors": ("data_contracts", "assets"),
     "research_methods": ("data_contracts", "assets", "factors"),
     "products": ("data_contracts", "assets", "factors", "research_methods"),
-}
-_EXPECTED_PATHS: dict[str, str] = {
-    "data_contracts": "catalogs/data_contracts.v0.24.0.json",
-    "assets": "registries/assets.v0.24.0.json",
-    "factors": "registries/factors.v0.24.0.json",
-    "research_methods": "registries/research_methods.v0.24.0.json",
-    "products": "registries/products.v0.24.0.json",
 }
 _FORBIDDEN_DOCUMENT_KEYS = {
     "extends",
@@ -54,7 +48,10 @@ class ContractComponent(StrictModel):
         path = PurePosixPath(self.path)
         if path.is_absolute() or ".." in path.parts or path.suffix != ".json":
             raise ValueError("Contract component path must be a confined JSON path")
-        if self.path != _EXPECTED_PATHS[self.kind]:
+        folder = "catalogs" if self.kind == "data_contracts" else "registries"
+        if re.fullmatch(
+            rf"{folder}/{self.kind}\.v[0-9]+\.[0-9]+\.[0-9]+\.json", self.path
+        ) is None:
             raise ValueError(
                 f"Contract component {self.kind} must use its versioned canonical path"
             )
@@ -73,9 +70,9 @@ class ContractGovernancePolicy(StrictModel):
     obsolete_contract_retention: Literal["direct_delete"]
     legacy_identity_relabeling: Literal["forbidden"]
     replacement_sequence: Literal["build_validate_activate_delete"]
-    product_contract: Literal["canonical_v0.24_component"]
-    cross_module_audit: Literal["wp0.6_complete"]
-    freeze_status: Literal["frozen_for_implementation"]
+    product_contract: str = Field(pattern=r"^canonical_v[0-9]+\.[0-9]+_component$")
+    cross_module_audit: Literal["wp0.6_complete", "candidate_dependency_audit"]
+    freeze_status: Literal["frozen_for_implementation", "candidate_not_active"]
     change_control: Literal[
         "reopen_only_for_demonstrable_contract_error_then_revalidate_all_components"
     ]
@@ -85,13 +82,23 @@ class ContractGovernancePolicy(StrictModel):
 class ContractReleaseManifest(StrictModel):
     schema_version: Literal["migratory_bird.contract_release.v2"]
     contract_kind: Literal["contract_release"]
-    release_key: Literal["MigratoryBird-v0.24"]
-    contract_version: Literal["0.24.0"]
+    release_key: str = Field(pattern=r"^MigratoryBird-v[0-9]+\.[0-9]+$")
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     governance: ContractGovernancePolicy
     components: tuple[ContractComponent, ...]
 
     @model_validator(mode="after")
     def validate_components(self) -> ContractReleaseManifest:
+        major, minor, _patch = self.contract_version.split(".")
+        if self.release_key != f"MigratoryBird-v{major}.{minor}":
+            raise ValueError("Contract release key and version differ")
+        if self.governance.product_contract != f"canonical_v{major}.{minor}_component":
+            raise ValueError("Product governance identity differs from the release")
+        for component in self.components:
+            folder = "catalogs" if component.kind == "data_contracts" else "registries"
+            expected = f"{folder}/{component.kind}.v{self.contract_version}.json"
+            if component.path != expected:
+                raise ValueError("Contract component path differs from the release version")
         kinds = tuple(item.kind for item in self.components)
         if kinds != (
             "data_contracts",
@@ -108,13 +115,15 @@ class ContractReleaseManifest(StrictModel):
 
 
 def load_contract_release(manifest_path: Path) -> ContractReleaseManifest:
-    """Load the only active contract release and verify every byte-bound component."""
+    """Validate a complete explicit release; only Current Release may activate it."""
 
     resolved_manifest = manifest_path.resolve()
     release_root = resolved_manifest.parent
     manifest = ContractReleaseManifest.model_validate_json(
         resolved_manifest.read_text(encoding="utf-8")
     )
+    if resolved_manifest.name != f"contract_release.v{manifest.contract_version}.json":
+        raise ValueError("Contract release filename differs from its declared version")
     listed_paths = {item.path for item in manifest.components}
     discovered = {
         path.relative_to(release_root).as_posix()
@@ -123,7 +132,7 @@ def load_contract_release(manifest_path: Path) -> ContractReleaseManifest:
     }
     if discovered != listed_paths:
         raise ValueError(
-            "v0.24 contains an unlisted or missing contract JSON: "
+            "Release contains an unlisted or missing contract JSON: "
             f"unlisted={sorted(discovered - listed_paths)}, "
             f"missing={sorted(listed_paths - discovered)}"
         )
@@ -291,10 +300,13 @@ def _validate_cross_module_closure(documents: dict[str, dict[str, Any]]) -> None
         dependency for dataset in datasets.values() for dependency in dataset["input_datasets"]
     }
     terminal_datasets = set(datasets) - consumed_datasets
-    if terminal_datasets != {
+    declared_product_outputs = {
         "product_research_evidence_daily",
         "product_recommendation_snapshot",
-    }:
+    }
+    if products.get("timing_runtime") is not None:
+        declared_product_outputs.add(products["timing_runtime"]["state_dataset"]["dataset_key"])
+    if terminal_datasets != declared_product_outputs - consumed_datasets:
         raise ValueError(
             "Data contract contains an unconsumed non-terminal Dataset: "
             f"{sorted(terminal_datasets)}"

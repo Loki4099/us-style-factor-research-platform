@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "candidate": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0",
+  "release_sha256": "0f73a84ac87742c866506b408b71caac34bbb64a844fcadefc0dd44c7372e57c",
+  "backend_tests_passed": 459,
+  "frontend_tests_passed": 40,
+  "frontend_tests_failed": 0,
+  "strict_mypy_source_files": 123,
+  "ruff": "passed",
+  "typescript": "passed",
+  "eslint": "passed",
+  "vite_build": "passed",
+  "postgresql": "16, isolated container migratorybird-v025-p1-postgres, port 55525",
+  "main_instance_modified": false,
+  "main_worktree_status": "existing untracked exports/ only",
+  "current_release": "MigratoryBird-v0.24",
+  "candidate_http_port": 18525,
+  "completed_at": "2026-09-11T13:28:01.652591+00:00"
+}

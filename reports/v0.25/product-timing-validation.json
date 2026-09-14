@@ -1,0 +1,25 @@
+{
+  "stage": "daily_product_timing_persistence_core",
+  "status": "candidate_not_active",
+  "active_version": "0.24.0",
+  "unit_tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "402",
+    "time": "102.704",
+    "timestamp": "2026-09-11T18:10:37.733702+08:00",
+    "hostname": "ltq"
+  },
+  "mypy_source_files": 116,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "storage_verification": "isolated temporary SQLite transactions; PostgreSQL DDL compiled only",
+  "limitations": [
+    "No active deployment or live service/database writes",
+    "API/frontend and production refresh/parent-target service wiring pending",
+    "PostgreSQL migration and concurrency acceptance pending",
+    "Eight-product economic replay and simulation ledger integration pending"
+  ]
+}

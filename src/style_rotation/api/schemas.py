@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from style_rotation.config.current_release import current_release_manifest
+from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.signal.views import SignalTransformStep
 
 QualityState = Literal["ok", "partial", "warning", "error"]
@@ -48,7 +48,7 @@ class CurrentRuntimeStatusResponse(ApiModel):
     product_operations_allowed: bool
     maintenance_read_only: bool
     workspace_compatibility_epoch: str = Field(
-        default_factory=lambda: current_release_manifest().workspace_epoch
+        default_factory=lambda: runtime_contract_release().manifest.release_key
     )
     reason_codes: list[str] = Field(default_factory=list)
 
@@ -99,7 +99,9 @@ class CurrentAssetPoolSummary(ApiModel):
 class CurrentAssetPoolCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     items: list[CurrentAssetPoolSummary]
 
 
@@ -122,7 +124,9 @@ class CurrentAssetPoolSelectableAsset(ApiModel):
 class CurrentAssetPoolSelectableCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     asset_pool_revision_id: UUID
     activation_channel: str
     release_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -139,7 +143,9 @@ class AssetInformationSource(ApiModel):
 class CurrentAssetInformationResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     security_sid: UUID
     security_key: str
     symbol: str
@@ -209,20 +215,30 @@ class CurrentResearchMethodScope(ApiModel):
     market_execution_environment_key: str
 
 
+class CurrentResearchTimingMethod(ApiModel):
+    method_key: str
+    name: str
+
+
 class CurrentResearchMethods(ApiModel):
     """Minimal public method choices; the internal registry remains authoritative."""
 
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     models: list[CurrentResearchModelMethod] = Field(min_length=1)
     strategies: list[CurrentResearchStrategyMethod] = Field(min_length=1)
     strategy_presets: list[CurrentResearchStrategyPreset] = Field(min_length=1)
     defenses: list[CurrentResearchDefenseMethod]
+    timing_methods: list[CurrentResearchTimingMethod] = Field(default_factory=list)
 
 
 class CurrentResearchMethodCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     scope: CurrentResearchMethodScope
     methods: CurrentResearchMethods
 
@@ -243,6 +259,13 @@ class CurrentExperimentModelDraft(ApiModel):
     dimension_keys: list[str] = Field(default_factory=list, max_length=256)
 
 
+class CurrentExperimentTimingDraft(ApiModel):
+    method_key: str = Field(min_length=1)
+    factor_definition_id: str = Field(min_length=1)
+    anchor_activation_channel: str = Field(min_length=1)
+    anchor_security: str = Field(min_length=1)
+
+
 class CurrentExperimentStrategyDraft(ApiModel):
     selection_key: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
     model_selection_key: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$")
@@ -251,6 +274,7 @@ class CurrentExperimentStrategyDraft(ApiModel):
     schedules: list[Literal["weekly", "monthly"]] = Field(min_length=1, max_length=2)
     research_mode: Literal["formal", "exploratory"]
     defense_variant_key: Literal["none", "rsp_spy63_relative_strength_defense"] = "none"
+    timing: CurrentExperimentTimingDraft | None = None
 
 
 class CurrentExperimentAssetSelection(ApiModel):
@@ -330,7 +354,9 @@ class CurrentExperimentWindowChoice(ApiModel):
 class CurrentExperimentWindowChoicesResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     choices: list[CurrentExperimentWindowChoice] = Field(min_length=1)
 
 
@@ -342,7 +368,9 @@ class CurrentExperimentCompileRequest(ApiModel):
 class CurrentExperimentCompilationResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     compiled_experiment_id: UUID
     plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     compiled_at: datetime
@@ -385,7 +413,9 @@ class CurrentProductPromotionRequest(ApiModel):
 class CurrentProductPromotionResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     product_definition_id: UUID
     product_version_id: UUID
     product_research_evidence_id: UUID
@@ -408,6 +438,8 @@ class CurrentProductSummary(ApiModel):
     latest_version_number: int = Field(ge=1)
     decision_schedule_key: Literal["weekly", "monthly"]
     production_activation_channel: str
+    market_key: str | None = None
+    instrument_family: str | None = None
     recommendation_state: Literal["current", "degraded", "unavailable"]
     recommendation_decision_session: date | None
     recommendation_effective_session: date | None
@@ -419,7 +451,9 @@ class CurrentProductSummary(ApiModel):
 class CurrentProductCatalogResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     items: list[CurrentProductSummary] = Field(default_factory=list)
 
 
@@ -505,9 +539,7 @@ class CurrentProductBacktestPoint(ApiModel):
 
 
 class CurrentProductBacktest(ApiModel):
-    cost_profile_key: Literal[
-        "standard_10bps_per_side", "stress_20bps_per_side"
-    ]
+    cost_profile_key: Literal["standard_10bps_per_side", "stress_20bps_per_side"]
     coverage_start: date
     coverage_end: date
     total_point_count: int = Field(ge=1)
@@ -527,7 +559,9 @@ class CurrentProductMethod(ApiModel):
 class CurrentProductDetailResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     summary: CurrentProductSummary
     versions: list[CurrentProductVersion] = Field(min_length=1)
     selected_version_id: UUID
@@ -552,7 +586,9 @@ class CurrentProductLifecycleRequest(ApiModel):
 class CurrentProductLifecycleResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     product_key: str
     product_version_id: UUID
     lifecycle_state: Literal["active", "suspended"]
@@ -563,7 +599,9 @@ class CurrentProductLifecycleResponse(ApiModel):
 class CurrentProductRunResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     product_key: str
     product_version_id: UUID
     product_run_id: UUID
@@ -632,7 +670,9 @@ class CurrentExperimentTaskSummaryResponse(ApiModel):
 
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     task_id: UUID
     plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     status: Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
@@ -660,7 +700,9 @@ class CurrentExperimentTaskSummaryResponse(ApiModel):
 class CurrentExperimentTaskResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     task_id: UUID
     plan_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     status: Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
@@ -697,9 +739,7 @@ class CurrentExperimentResultMetric(ApiModel):
 
 
 class CurrentExperimentResultWindow(ApiModel):
-    window_key: Literal[
-        "full_history", "trailing_10_years", "trailing_4_years", "trailing_1_year"
-    ]
+    window_key: Literal["full_history", "trailing_10_years", "trailing_4_years", "trailing_1_year"]
     availability_status: Literal["eligible", "excluded"]
     exclusion_reason: str | None
     requested_start: date
@@ -727,7 +767,17 @@ class CurrentExperimentExecutionStats(ApiModel):
     gross_path_reused: bool
 
 
+class CurrentExperimentTimingResult(ApiModel):
+    method_key: str
+    factor_definition_id: str
+    anchor_security: str
+    observation_count: int
+    decision_count: int
+    fingerprint: str
+
+
 class CurrentExperimentBranchResult(ApiModel):
+    timing: CurrentExperimentTimingResult | None = None
     experiment_run_id: UUID
     result_id: UUID
     evaluation_id: UUID
@@ -749,7 +799,9 @@ class CurrentExperimentBranchResult(ApiModel):
 class CurrentExperimentResultResponse(ApiModel):
     context: ApiContext
     quality: QualitySummary
-    contract_version: Literal["0.24.0"] = "0.24.0"
+    contract_version: str = Field(
+        default_factory=lambda: runtime_contract_release().manifest.contract_version
+    )
     task_id: UUID
     task_status: Literal["completed", "incomplete"]
     product_promotion_allowed: bool

@@ -5,6 +5,21 @@ export const supportedLanguages = ["zh-CN", "en"] as const;
 export type SupportedLanguage = (typeof supportedLanguages)[number];
 
 const zh = {
+  timing: {
+    persistedDaily: "择时状态按日持久化；最新记录见上方择时推荐。",
+    title: "择时后的目标配置", run: "更新择时推荐", running: "正在更新…",
+    state: "择时状态", neutral: "正常配置", defensive: "防御配置", warming: "历史样本积累中",
+    exposure: "目标风险比例", cash: "现金目标", percentile: "历史分位数",
+    decision: "决策日 → 生效日", parent: "父策略最近调仓日",
+    changed: "本次观察形成下一交易日目标。", unchanged: "本次观察未触发调仓，继续沿用上次目标。",
+    reused: "当天已完成更新，未重复生成目标。", empty: "尚未生成择时推荐。",
+    failed: "更新或读取失败。已有结果仍保留为上一次成功的推荐。",
+    readOnly: "当前仅可查看，运行入口不可用。",
+    versionChanged: "当前择时绑定与所选版本不同，请切换到当前产品版本。",
+    availabilityFailed: "暂时无法核对产品运行入口，请重新加载后再运行。",
+    unresolvedAsset: "资产名称待同步",
+    parentFrequency: "父策略调仓频率",
+  },
   brand: { name: "候鸟实验室" },
   nav: {
     dashboard: "研究台",
@@ -39,6 +54,9 @@ const zh = {
     ruleBody: "查询与受控写入都通过同一套 current API；维护只读状态会统一拒绝写入。",
   },
   product: {
+    filters: "产品筛选", market: "市场", assetClass: "资产类别", allMarkets: "全部市场",
+    allAssets: "全部资产", marketCN: "A股", marketUS: "美股", assetStock: "股票",
+    unclassified: "未分类", clearFilters: "清除筛选", noFilterMatches: "没有符合筛选条件的产品",
     title: "产品管理",
     subtitle: "管理从实验晋升的持久化产品、固定频率目标仓位、研究证据与运行状态。",
     catalogSubtitle: "每个产品保持独立的完整详情页；目录只用于快速对比和进入。",
@@ -63,6 +81,7 @@ const zh = {
     warningBody: "提示会完整保留并展示，但不会阻止产品创建、激活或推荐运行。",
     runFailed: "本期推荐生成失败；上一期推荐不会被覆盖",
     operationFailed: "操作失败",
+    refreshFailed: "生产数据刷新未完成。原有推荐会保留，可在数据源恢复后重试。",
     recommendation: "当前推荐仓位",
     noRecommendation: "尚无可发布推荐",
     noRecommendationBody: "激活产品后运行一次；若生产输入暂不可用，系统不会用研究结果或旧模型伪造推荐。",
@@ -131,6 +150,21 @@ const zh = {
 };
 
 const en: typeof zh = {
+  timing: {
+    persistedDaily: "Timing states are persisted daily; see the latest timing recommendation above.",
+    title: "Timing target allocation", run: "Update timing recommendation", running: "Updating…",
+    state: "Timing state", neutral: "Normal allocation", defensive: "Defensive allocation", warming: "Building history",
+    exposure: "Target risk exposure", cash: "Cash target", percentile: "Historical percentile",
+    decision: "Decision → effective session", parent: "Latest parent rebalance",
+    changed: "This observation creates a target for the next session.", unchanged: "No rebalance was triggered; the previous target remains in effect.",
+    reused: "This session is already complete; no duplicate target was created.", empty: "No timing recommendation has been published yet.",
+    failed: "The update or read failed. Any displayed result remains the last successful recommendation.",
+    readOnly: "Viewing is available; running is currently disabled.",
+    versionChanged: "Timing is bound to another version. Select the current product version.",
+    availabilityFailed: "The product runtime could not be checked. Reload before running.",
+    unresolvedAsset: "Asset name pending sync",
+    parentFrequency: "Parent rebalance schedule",
+  },
   brand: { name: "Migratory Bird Lab" },
   nav: {
     dashboard: "Research desk",
@@ -165,6 +199,9 @@ const en: typeof zh = {
     ruleBody: "Queries and controlled mutations use one current API. Maintenance read-only mode blocks mutations consistently.",
   },
   product: {
+    filters: "Product filters", market: "Market", assetClass: "Asset class", allMarkets: "All markets",
+    allAssets: "All assets", marketCN: "China A-shares", marketUS: "US", assetStock: "Stocks",
+    unclassified: "Unclassified", clearFilters: "Clear filters", noFilterMatches: "No products match these filters",
     title: "Product management",
     subtitle: "Manage promoted Products, scheduled target allocations, research evidence, and runtime state.",
     catalogSubtitle: "Each Product keeps a complete, independent detail page. Use this catalog to compare and open one.",
@@ -189,6 +226,7 @@ const en: typeof zh = {
     warningBody: "Warnings remain visible but never block Product creation, activation, or a run attempt.",
     runFailed: "This refresh failed; the previous complete recommendation was not replaced",
     operationFailed: "Operation failed",
+    refreshFailed: "Production data refresh did not complete. Existing recommendations are preserved; retry when the data source recovers.",
     recommendation: "Current target allocation",
     noRecommendation: "No published recommendation",
     noRecommendationBody: "Activate and run the Product. Missing production input never falls back to research output or a stale model.",

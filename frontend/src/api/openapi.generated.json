@@ -678,8 +678,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -806,8 +804,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -938,8 +934,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1272,6 +1266,16 @@
             "title": "Strategy Variant Key",
             "type": "string"
           },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentExperimentTimingResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "total_path_points": {
             "minimum": 1.0,
             "title": "Total Path Points",
@@ -1334,8 +1338,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -1799,8 +1801,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -2173,6 +2173,16 @@
             "pattern": "^[a-z][a-z0-9_]*$",
             "title": "Strategy Variant Key",
             "type": "string"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentExperimentTimingDraft"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2375,8 +2385,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -2603,8 +2611,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -2772,6 +2778,78 @@
           "retry_available"
         ],
         "title": "CurrentExperimentTaskSummaryResponse",
+        "type": "object"
+      },
+      "CurrentExperimentTimingDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_activation_channel": {
+            "minLength": 1,
+            "title": "Anchor Activation Channel",
+            "type": "string"
+          },
+          "anchor_security": {
+            "minLength": 1,
+            "title": "Anchor Security",
+            "type": "string"
+          },
+          "factor_definition_id": {
+            "minLength": 1,
+            "title": "Factor Definition Id",
+            "type": "string"
+          },
+          "method_key": {
+            "minLength": 1,
+            "title": "Method Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method_key",
+          "factor_definition_id",
+          "anchor_activation_channel",
+          "anchor_security"
+        ],
+        "title": "CurrentExperimentTimingDraft",
+        "type": "object"
+      },
+      "CurrentExperimentTimingResult": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor_security": {
+            "title": "Anchor Security",
+            "type": "string"
+          },
+          "decision_count": {
+            "title": "Decision Count",
+            "type": "integer"
+          },
+          "factor_definition_id": {
+            "title": "Factor Definition Id",
+            "type": "string"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "method_key": {
+            "title": "Method Key",
+            "type": "string"
+          },
+          "observation_count": {
+            "title": "Observation Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method_key",
+          "factor_definition_id",
+          "anchor_security",
+          "observation_count",
+          "decision_count",
+          "fingerprint"
+        ],
+        "title": "CurrentExperimentTimingResult",
         "type": "object"
       },
       "CurrentExperimentWindowChoice": {
@@ -2971,8 +3049,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3097,8 +3173,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3135,8 +3209,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3303,8 +3375,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3486,8 +3556,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -3938,8 +4006,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4072,6 +4138,17 @@
             "title": "Display Name",
             "type": "string"
           },
+          "instrument_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Family"
+          },
           "latest_version_number": {
             "minimum": 1.0,
             "title": "Latest Version Number",
@@ -4085,6 +4162,17 @@
             ],
             "title": "Lifecycle State",
             "type": "string"
+          },
+          "market_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Key"
           },
           "product_definition_id": {
             "format": "uuid",
@@ -4277,8 +4365,6 @@
             "$ref": "#/components/schemas/ApiContext"
           },
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4366,8 +4452,6 @@
         "description": "Minimal public method choices; the internal registry remains authoritative.",
         "properties": {
           "contract_version": {
-            "const": "0.24.0",
-            "default": "0.24.0",
             "title": "Contract Version",
             "type": "string"
           },
@@ -4400,6 +4484,13 @@
             },
             "minItems": 1,
             "title": "Strategy Presets",
+            "type": "array"
+          },
+          "timing_methods": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentResearchTimingMethod"
+            },
+            "title": "Timing Methods",
             "type": "array"
           }
         },
@@ -4555,6 +4646,25 @@
           "target_k"
         ],
         "title": "CurrentResearchStrategyPreset",
+        "type": "object"
+      },
+      "CurrentResearchTimingMethod": {
+        "additionalProperties": false,
+        "properties": {
+          "method_key": {
+            "title": "Method Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method_key",
+          "name"
+        ],
+        "title": "CurrentResearchTimingMethod",
         "type": "object"
       },
       "CurrentRuntimeStatusResponse": {
@@ -5872,6 +5982,18 @@
       "HistoryContract": {
         "additionalProperties": false,
         "properties": {
+          "calculation_history_sessions": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calculation History Sessions"
+          },
           "required_calendar_history": {
             "anyOf": [
               {

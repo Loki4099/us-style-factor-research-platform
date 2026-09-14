@@ -1,0 +1,39 @@
+{
+  "schema": "v0.25.rotation_scheduler_validation.v1",
+  "checked_at": "2026-09-11T12:16:27.393602+00:00",
+  "status": "candidate_wiring_not_live_deployment",
+  "tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "451",
+    "time": "83.909",
+    "timestamp": "2026-09-11T20:14:26.741832+08:00",
+    "hostname": "ltq"
+  },
+  "new_tests": 11,
+  "strict_mypy_source_files": 121,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "verified": [
+    "separate parent and anchor channels",
+    "parent version preflight before refresh",
+    "deployment guard",
+    "parent failure preserves timing head",
+    "explicit scheduler lifecycle and maintenance guard"
+  ],
+  "active_release": "0.24.0",
+  "main_branch": "MigratoryBird-v0.24",
+  "main_status": [
+    "?? exports/"
+  ],
+  "not_completed": [
+    "concrete candidate anchor-history plan resolver and isolated environment instance",
+    "historical parent recommendation backfill",
+    "PostgreSQL migration and locking integration",
+    "promotion API and UI",
+    "eight-product real economic replay",
+    "release activation and old artifact retirement"
+  ]
+}

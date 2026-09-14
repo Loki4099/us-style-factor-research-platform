@@ -1,0 +1,2882 @@
+{
+  "artifact_identity_boundary_policy": {
+    "content_identity_rule": "content_hash_is_not_semantic_identity",
+    "dataset_revision_identity_authority": "data_contracts",
+    "factor_materialization_identity_authority": "factors",
+    "foreign_identity_rule": "dataset_rows_reference_declared_foreign_identities_without_redefining_their_semantic_hashes",
+    "product_runtime_identity_authority": "products",
+    "research_runtime_identity_authority": "research_methods",
+    "semantic_hash_rule": "identity_hash_and_semantic_payload_use_identical_fields"
+  },
+  "canonical_price_policy": {
+    "accumulation": "forward_cumulative",
+    "adjusted_ohlc_formula": "OHLC_tr_t=provider_split_normalized_OHLC_t*factor_t",
+    "append_policy": "later_sessions_do_not_rescale_existing_history",
+    "as_traded_close": "product_current_display_or_evidence_backed_lifecycle_settlement_only",
+    "as_traded_close_allowed_uses": [
+      "product_current_recommendation_display",
+      "evidence_backed_lifecycle_settlement_accounting"
+    ],
+    "as_traded_close_forbidden_uses": [
+      "factor",
+      "signal",
+      "model",
+      "strategy",
+      "ordinary_backtest_return"
+    ],
+    "backtest_price": "system_total_return_adjusted_ohlc",
+    "base_session": "listing_first_published_canonical_session",
+    "base_value": "1",
+    "calculation_price": "system_total_return_adjusted_ohlc",
+    "canonical_price": "system_total_return_adjusted_ohlc",
+    "distribution_inputs": [
+      "cash_dividend",
+      "capital_gain_distribution"
+    ],
+    "factor_formula": "factor_t=TRI_t/C_t",
+    "period_return_formula": "r_t=(C_t+D_t+G_t)/C_{t-1}-1",
+    "pre_base_backfill_policy": "requires_new_price_coordinate_version",
+    "provider_adjusted_close": "provider_evidence_only",
+    "provider_raw_response": "immutable_source_evidence_only",
+    "provider_split_normalized_allowed_uses": [
+      "notional",
+      "liquidity",
+      "capacity_and_market_impact"
+    ],
+    "provider_split_normalized_forbidden_uses": [
+      "return",
+      "trend",
+      "backtest_return"
+    ],
+    "provider_split_normalized_ohlcv": "price_only_notional_liquidity_and_capacity_input",
+    "source_ohlc": "provider_split_normalized_ohlc",
+    "terminal_or_tail_anchoring": "forbidden",
+    "total_return_index_formula": "TRI_t=TRI_{t-1}*(1+r_t)"
+  },
+  "cleaning": [
+    {
+      "configuration": {
+        "fill_policy": "none",
+        "policy_reference": "canonical_price_policy"
+      },
+      "description": "Build the sole calculation and backtest price from provider split-normalized OHLC plus same-session dividends and capital-gain distributions. Yahoo Adj Close is evidence only.",
+      "implementation_key": "style_rotation.data.total_return.calculate_total_return_ohlc",
+      "implementation_version": "0.24.0",
+      "key": "adjusted_ohlc",
+      "name": "Forward cumulative total-return adjusted OHLC",
+      "version_number": 1
+    },
+    {
+      "configuration": {
+        "availability_evidence": "provider_vintage_release_calendar_or_conservative_snapshot_fetched_date",
+        "availability_required": true,
+        "availability_rule": "external_evidence_required_no_observation_date_derivation",
+        "missing_marker": ".",
+        "provider_vintage_claim": "none",
+        "rate_unit": "annual_percent",
+        "synthetic_fill": false
+      },
+      "description": "Normalize FRED missing markers while preserving observation and availability dates for every declared FRED rate series.",
+      "implementation_key": "style_rotation.data.rates.parse_fred_rate_payload",
+      "implementation_version": "0.24.0",
+      "key": "fred_rate_observation",
+      "name": "FRED rate observation normalization",
+      "version_number": 1
+    }
+  ],
+  "contract_kind": "data_contracts",
+  "contract_scope_policy": {
+    "authority": "this_catalog_is_the_only_v0.25_data_contract_authority",
+    "category_extension_rule": "v0.24_supports_daily_ohlcv_and_its_declared_dependencies_only; a materially_new_data_category_requires_an_explicit_future_contract_revision",
+    "forbidden_inventory_constants": [
+      "asset_or_member_count",
+      "ticker_or_security_member_list",
+      "current_coverage_start_or_end",
+      "current_provider_inventory"
+    ],
+    "governs": [
+      "dataset_schema_and_semantics",
+      "source_and_cleaning_bindings",
+      "temporal_and_identity_coordinates",
+      "quality_and_usage_qualification",
+      "revision_lineage_and_activation",
+      "product_owned_research_evidence_model_state_and_recommendation_data"
+    ],
+    "unsupported_category_rule": "source_evidence_may_be_retained_but_cannot_be_cleaned_qualified_or_activated_under_this_contract"
+  },
+  "contract_version": "0.25.0",
+  "daily_ohlcv_quality_policy": {
+    "admission_statuses": [
+      "passed",
+      "blocked"
+    ],
+    "applies_to_category": "daily_ohlcv_market_bar",
+    "common_checks": {
+      "calendar": [
+        "every_row_maps_to_one_session_in_the_bound_calendar_revision",
+        "unexpected_non_session_rows_are_blocked"
+      ],
+      "corporate_actions": [
+        "cash_dividend_and_capital_gain_distribution_are_finite_and_nonnegative",
+        "split_events_are_evidence_backed_and_never_applied_twice",
+        "action_corrections_publish_a_new_revision_and_rebuild_the_affected_listing_coordinate"
+      ],
+      "identity": [
+        "listing_sid_resolves_exactly_once_to_security_sid_for_the_session",
+        "session_is_inside_the_evidenced_listing_validity_interval",
+        "provider_identifier_resolves_through_a_non_overlapping_dated_interval"
+      ],
+      "lineage": [
+        "every_row_partition_resolves_to_exact_source_snapshots_cleaning_version_and_parent_partitions",
+        "source_row_fingerprint_and_partition_hash_are_reproducible"
+      ],
+      "price": [
+        "provider_split_normalized_ohlc_are_finite_and_strictly_positive",
+        "high_is_not_below_open_close_or_low_and_low_is_not_above_open_close_or_high",
+        "system_total_return_adjusted_ohlc_match_the_declared_distribution_formula",
+        "provider_adjusted_close_is_evidence_only_and_absent_from_the_canonical_dataset"
+      ],
+      "schema": [
+        "schema_fingerprint_matches_the_declared_market_daily_bar_schema",
+        "listing_sid_and_session_date_primary_key_is_unique",
+        "required_fields_are_present_with_declared_types_and_nullability"
+      ],
+      "volume_currency": [
+        "volume_is_finite_nonnegative_and_not_synthetically_filled",
+        "currency_matches_the_listing_quote_currency_for_the_session"
+      ]
+    },
+    "profile_checks": {
+      "production_current": {
+        "freshness": [
+          "coverage_includes_the_latest_completed_session_required_by_the_bound_calendar_and_refresh_policy",
+          "source_fetch_completion_and_head_activation_times_are_observable",
+          "unknown_or_over_budget_staleness_blocks_head_replacement"
+        ],
+        "history": [
+          "every_current_listing_reports_observed_history_coverage_and_continuity",
+          "short_but_valid_history_is_not_misclassified_as_bad_market_data",
+          "history_gaps_inside_claimed_usable_coverage_block_the_affected_listing",
+          "product_configuration_readiness_is_resolved_from_the_exact_product_dependencies"
+        ],
+        "operations": [
+          "refresh_is_incremental_idempotent_and_reports_per_listing_failures",
+          "partial_or_failed_refresh_never_replaces_the_last_passed_production_head",
+          "the_activated_head_and_its_exact_profile_assessment_are_changed_atomically"
+        ]
+      },
+      "research_backtest": {
+        "history": [
+          "coverage_and_continuity_are_measured_without_a_fixed_downstream_warmup",
+          "coverage_continues_through_each_listing_member_or_potentially_held_interval",
+          "missing_inside_a_published_usable_market_data_interval_blocks_the_release",
+          "a_potentially_held_missing_session_requires_explicit_nontradable_state_and_last_legal_close_valuation",
+          "an_unrepairable_gap_is_published_as_an_unavailable_asset_state_and_discloses_representation_loss",
+          "experiment_readiness_is_forbidden_until_exact_assets_factors_models_and_strategy_are_known"
+        ],
+        "membership": [
+          "each_selectable_session_uses_the_bound_point_in_time_or_evidence_backed_reconstructed_membership_interval",
+          "current_membership_never_fills_historical_membership_gaps"
+        ],
+        "reproducibility": [
+          "the_research_release_pins_exact_market_membership_calendar_lifecycle_and_cleaning_revisions",
+          "replay_of_the_pinned_release_produces_identical_canonical_rows"
+        ]
+      }
+    },
+    "threshold_resolution": "history_and_freshness_thresholds_are_resolved_from_versioned_consumer_requirements_and_calendar_policy_not_from_current_inventory_statistics",
+    "warning_activation": "forbidden"
+  },
+  "data_categories": [
+    {
+      "description": "Daily listing-grained OHLCV, distributions, split evidence, and the sole system total-return price coordinate.",
+      "key": "daily_ohlcv_market_bar",
+      "required_quality_dimensions": [
+        "identity",
+        "ohlc_invariants",
+        "volume",
+        "currency",
+        "calendar",
+        "corporate_actions",
+        "history",
+        "freshness",
+        "lineage"
+      ],
+      "subject_identity": "listing_sid",
+      "temporal_axes": [
+        "session_date"
+      ]
+    },
+    {
+      "description": "Daily non-tradable market reference observations.",
+      "key": "daily_reference_market_observation",
+      "required_quality_dimensions": [
+        "identity",
+        "value_domain",
+        "calendar",
+        "history",
+        "freshness",
+        "lineage"
+      ],
+      "subject_identity": "series_key",
+      "temporal_axes": [
+        "session_date"
+      ]
+    },
+    {
+      "description": "Rate observations whose event and evidenced availability dates remain distinct.",
+      "key": "rate_observation",
+      "required_quality_dimensions": [
+        "identity",
+        "value_domain",
+        "availability",
+        "history",
+        "freshness",
+        "lineage"
+      ],
+      "subject_identity": "series_key",
+      "temporal_axes": [
+        "observation_date",
+        "available_date"
+      ]
+    },
+    {
+      "description": "Version-frozen exchange session definitions.",
+      "key": "trading_calendar_session",
+      "required_quality_dimensions": [
+        "identity",
+        "session_order",
+        "coverage",
+        "version",
+        "lineage"
+      ],
+      "subject_identity": "calendar_key",
+      "temporal_axes": [
+        "session_date"
+      ]
+    },
+    {
+      "description": "Persisted profile-qualified daily factor values on the Security axis.",
+      "key": "factor_value",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "missingness",
+        "input_lineage"
+      ],
+      "subject_identity": "security_sid",
+      "temporal_axes": [
+        "session_date",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Persisted daily market-context factor values stored once per definition and session rather than repeated for every Security.",
+      "key": "factor_context_value",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "missingness",
+        "input_lineage"
+      ],
+      "subject_identity": "factor_definition_id",
+      "temporal_axes": [
+        "session_date",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Daily signal values derived from exact factor revisions.",
+      "key": "signal_value",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "missingness",
+        "input_lineage"
+      ],
+      "subject_identity": "security_sid",
+      "temporal_axes": [
+        "session_date",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Experiment-local model training and validation observations.",
+      "key": "model_training_observation",
+      "required_quality_dimensions": [
+        "identity",
+        "fold_isolation",
+        "availability",
+        "population",
+        "input_lineage"
+      ],
+      "subject_identity": "security_sid",
+      "temporal_axes": [
+        "observation_session",
+        "decision_cutoff_at"
+      ]
+    },
+    {
+      "description": "Daily model scores independent from strategy decision frequency.",
+      "key": "model_score",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "missingness",
+        "model_lineage"
+      ],
+      "subject_identity": "security_sid",
+      "temporal_axes": [
+        "session_date",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Versioned decision and execution sessions.",
+      "key": "decision_schedule",
+      "required_quality_dimensions": [
+        "identity",
+        "calendar",
+        "cutoff",
+        "version"
+      ],
+      "subject_identity": "schedule_id",
+      "temporal_axes": [
+        "decision_session",
+        "cutoff_at"
+      ]
+    },
+    {
+      "description": "Strategy targets sampled from exact model-score and schedule revisions.",
+      "key": "strategy_target",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "weight_invariants",
+        "input_lineage"
+      ],
+      "subject_identity": "security_sid",
+      "temporal_axes": [
+        "decision_session",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Experiment-scoped daily performance path.",
+      "key": "backtest_path",
+      "required_quality_dimensions": [
+        "identity",
+        "path_invariants",
+        "accounting",
+        "input_lineage"
+      ],
+      "subject_identity": "experiment_run_id",
+      "temporal_axes": [
+        "session_date"
+      ]
+    },
+    {
+      "description": "Product-owned immutable copy of the promoted research paths that remains readable after the source experiment expires.",
+      "key": "product_research_evidence_path",
+      "required_quality_dimensions": [
+        "identity",
+        "path_invariants",
+        "cost_profile_completeness",
+        "research_lineage",
+        "permanent_disclosure"
+      ],
+      "subject_identity": "product_version_id",
+      "temporal_axes": [
+        "session_date"
+      ]
+    },
+    {
+      "description": "Immutable fitted supervised-model state published only for a due Product decision.",
+      "key": "product_model_state",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "feature_schema",
+        "training_lineage",
+        "state_replay"
+      ],
+      "subject_identity": "product_version_id",
+      "temporal_axes": [
+        "decision_session",
+        "decision_cutoff_at",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Immutable advisory ranking and target-allocation snapshot generated from one passed production input revision.",
+      "key": "product_recommendation",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "population_completeness",
+        "weight_invariants",
+        "production_lineage",
+        "atomic_publication"
+      ],
+      "subject_identity": "product_version_id",
+      "temporal_axes": [
+        "decision_session",
+        "decision_cutoff_at",
+        "data_known_at",
+        "published_at",
+        "effective_session"
+      ]
+    },
+    {
+      "description": "Daily causal strategy state over an explicitly bound ordinary Security factor.",
+      "key": "market_timing_state",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "weight_invariants",
+        "input_lineage"
+      ],
+      "subject_identity": "timing_stream_id",
+      "temporal_axes": [
+        "session_date",
+        "known_at"
+      ]
+    },
+    {
+      "description": "Product-owned daily timing checkpoint and advisory target, atomically published with its head.",
+      "key": "product_timing_daily_state",
+      "required_quality_dimensions": [
+        "identity",
+        "availability",
+        "weight_invariants",
+        "input_lineage"
+      ],
+      "subject_identity": "product_version_id",
+      "temporal_axes": [
+        "decision_session"
+      ]
+    }
+  ],
+  "dataset_revision_envelope_policy": {
+    "content_revision": "immutable_content_addressed_and_usage_neutral",
+    "event_time_rule": "session_date_is_the_exchange_event_axis_and_never_the_ingestion_or_knowledge_time",
+    "input_lineage_rule": "every_revision_references_only_exact_contributing_snapshots_and_parent_revisions",
+    "knowledge_time_rule": "source_as_of_at_and_knowledge_cutoff_at_are_recorded_from_evidence_and_never_fabricated_from_session_date",
+    "production_activation_rule": "only_a_passed_production_qualification_may_atomically_replace_the_current_head; failed_or_partial_refresh_keeps_the_prior_head",
+    "qualification_rule": "one_content_revision_may_receive_separate_research_backtest_and_production_current_assessments; one_profile_never_implies_the_other",
+    "required_coordinates": [
+      "dataset_key",
+      "revision_id",
+      "schema_fingerprint",
+      "content_manifest",
+      "event_time_range",
+      "knowledge_cutoff_at",
+      "source_snapshot_ids",
+      "input_revision_ids"
+    ],
+    "research_activation_rule": "only_a_passed_qualification_may_enter_an_immutable_pinned_research_release",
+    "subject_coverage_rule": "coverage_is_assessed_per_listing_against_listing_validity_membership_and_declared_computation_windows_not_against_one_global_date_range"
+  },
+  "datasets": [
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": null,
+      "availability_class": "retrospective_research",
+      "cleaning": [
+        "adjusted_ohlc"
+      ],
+      "data_category": "daily_ohlcv_market_bar",
+      "domain": "market_daily_bar",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Permanent Listing identity and first primary-key axis.",
+          "name": "listing_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Unique canonical Security mapped from this Listing for the row.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Exchange session date and second primary-key axis.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "ISO-4217 quote currency.",
+          "name": "currency",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Price-only provider open normalized for later splits.",
+          "name": "open_provider_split_normalized",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Price-only provider high normalized for later splits.",
+          "name": "high_provider_split_normalized",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Price-only provider low normalized for later splits.",
+          "name": "low_provider_split_normalized",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Price-only provider close normalized for later splits.",
+          "name": "close_provider_split_normalized",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider volume on the same split-normalized coordinate as price-only OHLC.",
+          "name": "volume_provider_split_normalized",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Reconstructed as-traded close; allowed only for Product display and evidence-backed per-share lifecycle settlement accounting, never ordinary research returns.",
+          "name": "close_as_traded",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Cash dividend effective on this session; zero means no event.",
+          "name": "cash_dividend",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Capital-gain distribution effective on this session; zero means no event.",
+          "name": "capital_gain_distribution",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Declared split event evidence; never applied twice to provider split-normalized OHLC.",
+          "name": "split_ratio",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "System total return; null only on the frozen base session.",
+          "name": "period_return",
+          "nullable": true
+        },
+        {
+          "data_type": "float64",
+          "description": "Append-stable forward cumulative total-return index with frozen base value 1.",
+          "name": "total_return_index",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Total-return index divided by provider split-normalized close.",
+          "name": "adjustment_factor",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Canonical total-return open consumed by research and backtests.",
+          "name": "open_adj",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Canonical total-return high consumed by research and backtests.",
+          "name": "high_adj",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Canonical total-return low consumed by research and backtests.",
+          "name": "low_adj",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Canonical total-return close consumed by research and backtests.",
+          "name": "close_adj",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Snapshot availability cutoff that produced the row.",
+          "name": "source_as_of_at",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Deterministic fingerprint of source values and actions for the row.",
+          "name": "source_row_fingerprint",
+          "nullable": false
+        }
+      ],
+      "grain": "listing_session",
+      "input_datasets": [],
+      "key": "market_daily_bar",
+      "primary_key": [
+        "listing_sid",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "listing_sid_maps_to_exactly_one_security_sid_within_revision",
+        "provider_adj_close_evidence_is_not_canonical",
+        "period_return_is_null_only_on_frozen_base_session",
+        "total_return_coordinate_is_append_stable"
+      ],
+      "source_series": [
+        "us_listing_daily_ohlcv"
+      ],
+      "storage": "dataset_revision_parquet",
+      "subject_identity": "listing_sid",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": null,
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "daily_reference_market_observation",
+      "domain": "reference_market_daily",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Stable reference-series identity; never an Asset or Listing.",
+          "name": "series_key",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Reference observation session date.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider reference open.",
+          "name": "open_reference",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider reference high.",
+          "name": "high_reference",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider reference low.",
+          "name": "low_reference",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider reference close; no total-return semantics are implied.",
+          "name": "close_reference",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Provider reference volume when the series declares it.",
+          "name": "volume_reference",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Snapshot availability cutoff that produced the row.",
+          "name": "source_as_of_at",
+          "nullable": false
+        }
+      ],
+      "grain": "reference_series_session",
+      "input_datasets": [],
+      "key": "reference_market_daily",
+      "primary_key": [
+        "series_key",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "no_tradable_instrument_identity",
+        "no_total_return_semantics_implied"
+      ],
+      "source_series": [
+        "us_market_reference_daily"
+      ],
+      "storage": "dataset_revision_parquet",
+      "subject_identity": "series_key",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "available_date",
+      "availability_class": "retrospective_research",
+      "cleaning": [
+        "fred_rate_observation"
+      ],
+      "data_category": "rate_observation",
+      "domain": "reference_rate_observation",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Stable FRED series identity.",
+          "name": "series_key",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Economic observation date.",
+          "name": "observation_date",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Earliest date available to point-in-time consumers.",
+          "name": "available_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Annual percent rate; null preserves a declared provider missing marker without fill.",
+          "name": "annual_rate_percent",
+          "nullable": true
+        }
+      ],
+      "grain": "reference_series_observation",
+      "input_datasets": [],
+      "key": "reference_rate_observation",
+      "primary_key": [
+        "series_key",
+        "observation_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "available_date_is_independent_from_observation_date",
+        "no_synthetic_fill"
+      ],
+      "source_series": [
+        "dgs3mo_daily",
+        "dgs10_daily",
+        "dgs2_daily"
+      ],
+      "storage": "dataset_revision_parquet",
+      "subject_identity": "series_key",
+      "time_axis": "observation_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": null,
+      "availability_class": "version_frozen",
+      "cleaning": [],
+      "data_category": "trading_calendar_session",
+      "domain": "calendar_session",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Version-frozen exchange calendar identity.",
+          "name": "calendar_key",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Exchange session date.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Regular session open in UTC.",
+          "name": "open_at_utc",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Regular session close in UTC.",
+          "name": "close_at_utc",
+          "nullable": false
+        }
+      ],
+      "grain": "calendar_session",
+      "input_datasets": [],
+      "key": "calendar_session",
+      "primary_key": [
+        "calendar_key",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "open_at_utc_precedes_close_at_utc"
+      ],
+      "source_series": [
+        "xnys_calendar"
+      ],
+      "storage": "dataset_revision_parquet",
+      "subject_identity": "calendar_key",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "factor_value",
+      "domain": "factor_value_daily",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Versioned factor definition identity.",
+          "name": "factor_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Permanent Security identity; research rows never use asset_id or listing_sid.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Completed market session represented by the value.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Factor value when computation is valid for this expected row.",
+          "name": "value",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Closed-enum reason when value is absent; mutually exclusive with value.",
+          "name": "missing_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum input availability and computation availability for the row.",
+          "name": "known_at",
+          "nullable": false
+        }
+      ],
+      "grain": "factor_security_session",
+      "input_datasets": [
+        "market_daily_bar",
+        "reference_market_daily",
+        "reference_rate_observation",
+        "calendar_session"
+      ],
+      "key": "factor_value_daily",
+      "primary_key": [
+        "factor_definition_id",
+        "security_sid",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "value_xor_missing_reason",
+        "known_at_equals_maximum_input_and_computation_availability",
+        "revision_manifest_binds_exact_profile_passed_asset_pool_data_bindings_and_factor_definitions",
+        "out_of_universe_rows_are_absent_not_missing",
+        "decision_frequency_is_absent_from_factor_rows_and_revision_identity",
+        "factor_values_are_long_term_persisted"
+      ],
+      "source_series": [],
+      "storage": "long_term_partitioned_parquet",
+      "subject_identity": "security_sid",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "profile_qualified_daily_context",
+      "cleaning": [],
+      "data_category": "factor_context_value",
+      "domain": "factor_context_value_daily",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Versioned market-context factor definition identity.",
+          "name": "factor_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Completed session represented by this market-context value.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Context value when every declared input and population condition is valid.",
+          "name": "value",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Declared reason when the context value is not computable; mutually exclusive with value.",
+          "name": "missing_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum availability across market, reference, rate, membership, and computation inputs.",
+          "name": "known_at",
+          "nullable": false
+        }
+      ],
+      "grain": "factor_definition_session",
+      "input_datasets": [
+        "market_daily_bar",
+        "reference_market_daily",
+        "reference_rate_observation",
+        "calendar_session"
+      ],
+      "key": "factor_context_value_daily",
+      "primary_key": [
+        "factor_definition_id",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "value_xor_missing_reason",
+        "known_at_equals_maximum_input_and_computation_availability",
+        "revision_manifest_binds_exact_profile_passed_asset_pool_data_bindings_and_factor_definitions",
+        "context_value_is_stored_once_and_is_never_persisted_as_per_security_broadcast_rows",
+        "decision_frequency_is_absent_from_factor_rows_and_revision_identity",
+        "factor_values_are_long_term_persisted"
+      ],
+      "source_series": [],
+      "storage": "long_term_partitioned_parquet",
+      "subject_identity": "factor_definition_id",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "profile_qualified_computation",
+      "cleaning": [],
+      "data_category": "signal_value",
+      "domain": "signal_value_daily",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable signal dataset revision identity.",
+          "name": "dataset_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned signal transformation identity.",
+          "name": "signal_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Permanent Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Daily completed-session grid; never a weekly or monthly decision grid.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Signal value when transformation is valid for this expected row.",
+          "name": "value",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Closed-enum reason when value is absent; mutually exclusive with value.",
+          "name": "missing_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Availability inherited from inputs and signal computation.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact factor dataset revision consumed by the transformation.",
+          "name": "source_factor_dataset_id",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Fingerprint of direction, normalization, rank, and all transformation parameters.",
+          "name": "transformation_fingerprint",
+          "nullable": false
+        }
+      ],
+      "grain": "signal_security_session",
+      "input_datasets": [
+        "factor_value_daily",
+        "factor_context_value_daily"
+      ],
+      "key": "signal_value_daily",
+      "primary_key": [
+        "dataset_id",
+        "signal_definition_id",
+        "security_sid",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "value_xor_missing_reason",
+        "fixed_daily_completed_session_grid",
+        "signal_cache_may_be_rebuilt_from_factor_values",
+        "revision_manifest_pins_exact_usage_profile_asset_pool_quality_gate_and_factor_revision",
+        "research_and_production_signal_heads_are_never_substituted_for_each_other",
+        "out_of_universe_rows_are_absent_not_missing"
+      ],
+      "source_series": [],
+      "storage": "profile_scoped_rebuildable_columnar_cache",
+      "subject_identity": "security_sid",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest"
+      ],
+      "availability_axis": "decision_cutoff_at",
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "model_training_observation",
+      "domain": "model_training_batch",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Identity of the exact model, feature, target, population, and lineage context.",
+          "name": "training_context_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned model member identity.",
+          "name": "model_member_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Walk-forward fold identity.",
+          "name": "fold_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Permanent Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Daily feature observation session.",
+          "name": "observation_session",
+          "nullable": false
+        },
+        {
+          "data_type": "float64_array",
+          "description": "Contiguous ordered float64 feature vector matching the frozen feature schema.",
+          "name": "ordered_feature_values",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Mature target for training or validation; prediction-only rows may omit it.",
+          "name": "target_value",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Earliest timestamp when the complete target outcome was knowable.",
+          "name": "target_known_at",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Declared target entry session.",
+          "name": "target_entry_session",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Declared target exit session.",
+          "name": "target_exit_session",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Closed enum: training, validation, or prediction_only.",
+          "name": "row_role",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Fold cutoff against which feature and target availability is checked.",
+          "name": "decision_cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned ex-ante universe and eligibility policy.",
+          "name": "population_policy_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact passed Asset Pool revision shared by training, validation, and prediction rows.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        }
+      ],
+      "grain": "model_member_security_observation_fold",
+      "input_datasets": [
+        "signal_value_daily",
+        "market_daily_bar",
+        "calendar_session"
+      ],
+      "key": "model_training_batch",
+      "primary_key": [
+        "training_context_id",
+        "model_member_id",
+        "fold_id",
+        "security_sid",
+        "observation_session",
+        "row_role"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "training_and_validation_rows_require_mature_target",
+        "prediction_only_rows_may_omit_target",
+        "target_known_at_must_not_exceed_fold_cutoff",
+        "target_observation_cohort_uses_observation_session_eligibility_only",
+        "target_outcome_projection_may_cross_membership_exit_in_the_same_pinned_market_revision",
+        "future_outcome_price_membership_and_lifecycle_evidence_are_label_only_never_features",
+        "missing_terminal_outcome_excludes_the_label_with_an_explicit_reason_and_never_shifts_horizon",
+        "prediction_population_must_not_be_filtered_by_future_target_availability",
+        "experiment_local_columnar_only_no_row_artifact_publication"
+      ],
+      "source_series": [],
+      "storage": "experiment_local_columnar",
+      "subject_identity": "security_sid",
+      "time_axis": "observation_session"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "model_score",
+      "domain": "model_score_daily",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable daily model-score dataset identity.",
+          "name": "score_dataset_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned model member identity.",
+          "name": "model_member_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Permanent Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Daily prediction session, independent of strategy decision frequency.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily model score when prediction is valid for this expected row.",
+          "name": "score",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Closed-enum reason when score is absent; mutually exclusive with score.",
+          "name": "missing_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Timestamp when features and the fitted model state were available.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Walk-forward fold that produced the score.",
+          "name": "fold_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Exact fitted model-state identity.",
+          "name": "model_state_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Frozen ordered feature schema identity.",
+          "name": "feature_schema_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact daily signal dataset revision scored by this model state.",
+          "name": "source_signal_dataset_id",
+          "nullable": false
+        }
+      ],
+      "grain": "model_member_security_session",
+      "input_datasets": [
+        "signal_value_daily",
+        "model_training_batch"
+      ],
+      "key": "model_score_daily",
+      "primary_key": [
+        "score_dataset_id",
+        "model_member_id",
+        "security_sid",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "score_xor_missing_reason",
+        "fixed_daily_completed_session_grid",
+        "deterministic_models_consume_signal_value_daily_without_training",
+        "supervised_models_consume_model_training_batch_and_retain_signal_lineage",
+        "strategy_frequency_is_not_intrinsic_to_model_score_identity",
+        "out_of_population_rows_are_absent_not_missing"
+      ],
+      "source_series": [],
+      "storage": "experiment_scoped_columnar",
+      "subject_identity": "security_sid",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "cutoff_at",
+      "availability_class": "version_frozen",
+      "cleaning": [],
+      "data_category": "decision_schedule",
+      "domain": "decision_schedule",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable schedule identity including frequency and calendar revision.",
+          "name": "schedule_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Closed strategy decision frequency; this is its only dataset-level home.",
+          "name": "frequency",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Session on which the daily score panel is sampled.",
+          "name": "decision_session",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Latest information time permitted for this decision.",
+          "name": "cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Declared execution session following the decision.",
+          "name": "execution_session",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned rule that maps the decision to its execution session and canonical execution price field.",
+          "name": "execution_rule",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact frozen calendar revision used to derive the schedule.",
+          "name": "calendar_revision_id",
+          "nullable": false
+        }
+      ],
+      "grain": "schedule_decision_session",
+      "input_datasets": [
+        "calendar_session"
+      ],
+      "key": "decision_schedule",
+      "primary_key": [
+        "schedule_id",
+        "decision_session"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "frequency_is_defined_only_on_decision_schedule",
+        "decision_and_execution_sessions_exist_in_calendar_revision",
+        "cutoff_at_precedes_execution",
+        "product_supervised_models_retrain_only_when_a_bound_decision_session_is_due"
+      ],
+      "source_series": [],
+      "storage": "versioned_small_table",
+      "subject_identity": "schedule_id",
+      "time_axis": "decision_session"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "strategy_target",
+      "domain": "strategy_target",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Exact cost-neutral Strategy Target identity; it is resolved before cost-specific Experiment Run identities and never aliases a compile-time cell request.",
+          "name": "strategy_target_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned strategy definition identity.",
+          "name": "strategy_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact Decision Schedule identity sampled by this target.",
+          "name": "decision_schedule_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Schedule session at which daily scores are sampled.",
+          "name": "decision_session",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Permanent Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact daily score dataset revision sampled by the strategy.",
+          "name": "source_score_dataset_id",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily model score sampled without recomputation.",
+          "name": "score",
+          "nullable": false
+        },
+        {
+          "data_type": "int64",
+          "description": "Cross-sectional rank among rankable securities.",
+          "name": "rank",
+          "nullable": false
+        },
+        {
+          "data_type": "int64",
+          "description": "Frozen decision-time candidate order used for execution fallback without reranking or lookahead.",
+          "name": "candidate_priority",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Whether the candidate belongs to the unconstrained strategy target at decision time.",
+          "name": "selected_at_decision",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Decision-time share of one cross-sectional slot; zero for nonselected fallback candidates.",
+          "name": "slot_share",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Unconstrained decision-time strategy target weight; zero for fallback candidates.",
+          "name": "target_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Whether half-K retention kept an actually held pre-trade position ahead of pure score order; prior intended targets never count as holdings.",
+          "name": "retained_by_buffer",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Latest availability among the sampled score and strategy computation.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Declared execution session inherited from the decision schedule.",
+          "name": "execution_session",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Optional exact daily composed target content identity.",
+          "name": "timing_target_fingerprint",
+          "nullable": true
+        },
+        {
+          "data_type": "uuid",
+          "description": "Original cost-neutral parent target identity.",
+          "name": "parent_target_id",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Most recent legal parent ranking decision; never recomputed on timing-only dates.",
+          "name": "parent_decision_session",
+          "nullable": true
+        },
+        {
+          "data_type": "float64",
+          "description": "One in neutral, fixed floor in defensive.",
+          "name": "risk_scalar",
+          "nullable": true
+        },
+        {
+          "data_type": "float64",
+          "description": "One minus final asset target weights, CASH_ZERO.",
+          "name": "cash_target_weight",
+          "nullable": true
+        }
+      ],
+      "grain": "strategy_security_decision",
+      "input_datasets": [
+        "model_score_daily",
+        "decision_schedule",
+        "market_daily_bar",
+        "market_timing_state_daily"
+      ],
+      "key": "strategy_target",
+      "primary_key": [
+        "strategy_target_id",
+        "decision_session",
+        "security_sid"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "strategy_target_identity_binds_exact_score_strategy_schedule_window_asset_pool_contract_release_execution_market_and_lifecycle_evidence",
+        "cell_request_id_experiment_run_id_and_cost_profile_key_are_forbidden",
+        "score_is_sampled_from_model_score_daily_on_decision_schedule",
+        "complete_candidate_priority_is_frozen_at_decision_time",
+        "selection_buffer_uses_actual_pretrade_holdings_not_prior_target_intent",
+        "boundary_score_ties_preserve_declared_fractional_slot_shares_and_target_weights",
+        "untradeable_selected_candidate_remains_pending_without_lower_rank_substitution",
+        "strategy_does_not_recompute_factor_signal_or_model",
+        "known_at_must_not_exceed_schedule_cutoff",
+        "timing_target_uses_latest_parent_intent_not_drifted_holdings",
+        "same_open_parent_and_timing_net_once"
+      ],
+      "source_series": [],
+      "storage": "experiment_scoped_columnar",
+      "subject_identity": "security_sid",
+      "time_axis": "decision_session"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest"
+      ],
+      "availability_axis": null,
+      "availability_class": "ex_post_result",
+      "cleaning": [],
+      "data_category": "backtest_path",
+      "domain": "backtest_result",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Exact experiment run identity whose config, registries, revisions, and schedule are frozen in run metadata.",
+          "name": "experiment_run_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact cost-neutral Strategy Target consumed without reconstructing Top-K selections.",
+          "name": "strategy_target_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Completed session on the continuous daily result path.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily gross net-asset value before trading costs.",
+          "name": "gross_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily net net-asset value after declared costs.",
+          "name": "net_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Frictionless total-return buy-and-hold NAV for the benchmark resolved by the run's market execution environment, normalized to one on the result path start.",
+          "name": "benchmark_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Buy notional divided by pre-trade NAV; charged once at the run cost profile's per-side rate.",
+          "name": "buy_notional_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Sell notional divided by pre-trade NAV; charged once at the run cost profile's per-side rate.",
+          "name": "sell_notional_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Sum of buy and sell notional fractions used by the linear cost formula.",
+          "name": "gross_traded_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "One half of the sum of absolute pre-trade-to-target weight changes.",
+          "name": "one_way_turnover",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Gross traded fraction multiplied by the declared per-side basis points divided by 10,000; no second double-side multiplier.",
+          "name": "transaction_cost_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Policy risk budget in force for the session.",
+          "name": "target_risk_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Executable risk weight achieved before the session close return.",
+          "name": "achieved_risk_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Uninvested cash-reserve weight after execution and before the session close return.",
+          "name": "reserve_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "int64",
+          "description": "Held positions that could not legally trade and were valued at their last legal close.",
+          "name": "frozen_position_count",
+          "nullable": false
+        },
+        {
+          "data_type": "int64",
+          "description": "Selected cross-sectional slots not filled under the resolved market execution constraints.",
+          "name": "execution_shortfall_count",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Explicit frozen-holding, pending-order, or target-budget constraint; null when unconstrained.",
+          "name": "execution_constraint_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "int64",
+          "description": "Age in calendar days of the reserve-rate observation causally available at interval start; null when the environment uses constant cash NAV.",
+          "name": "reserve_rate_staleness_days",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "normal, warning, not_applicable, or not_bound under the resolved reserve policy.",
+          "name": "reserve_rate_quality_status",
+          "nullable": false
+        }
+      ],
+      "grain": "experiment_daily_path",
+      "input_datasets": [
+        "strategy_target",
+        "decision_schedule",
+        "market_daily_bar",
+        "reference_rate_observation"
+      ],
+      "key": "backtest_result",
+      "primary_key": [
+        "experiment_run_id",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "one_daily_path_row_per_completed_session",
+        "first_row_is_the_decision_close_baseline_with_strategy_and_benchmark_nav_exactly_one",
+        "initial_trade_cost_and_open_to_close_return_begin_on_the_following_execution_session",
+        "backtest_consumes_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection",
+        "positions_and_trades_if_materialized_use_security_sid",
+        "returns_use_system_total_return_adjusted_price",
+        "corporate_actions_are_not_applied_again_after_adjustment",
+        "gross_traded_fraction_equals_buy_plus_sell",
+        "cost_charges_each_buy_and_sell_notional_exactly_once",
+        "held_untradeable_positions_require_explicit_frozen_or_lifecycle_evidence",
+        "frozen_positions_keep_their_last_legal_close_and_cross_sectional_slot",
+        "complete_lifecycle_terms_are_applied_on_the_actual_settlement_session_without_strategy_rebalance_or_transaction_cost",
+        "new_untradeable_selected_candidates_remain_pending_and_never_trigger_lower_rank_substitution",
+        "defense_events_scale_existing_tradable_positions_without_strategy_reranking",
+        "target_and_achieved_risk_are_both_recorded_when_frozen_exposure_binds",
+        "resolved_reserve_policy_uses_causal_observations_or_constant_cash_nav_as_declared_by_the_environment",
+        "benchmark_is_the_frictionless_total_return_subject_resolved_by_the_market_environment"
+      ],
+      "source_series": [],
+      "storage": "experiment_scoped_daily_path",
+      "subject_identity": "experiment_run_id",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest"
+      ],
+      "availability_axis": null,
+      "availability_class": "product_owned_promoted_research_evidence",
+      "cleaning": [],
+      "data_category": "product_research_evidence_path",
+      "domain": "product_research_evidence_daily",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable Product-owned research evidence identity.",
+          "name": "product_research_evidence_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Immutable Product Version that exclusively owns this evidence snapshot.",
+          "name": "product_version_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "standard_10bps_per_side or stress_20bps_per_side.",
+          "name": "cost_profile_key",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Completed research result session.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily gross Product research NAV before transaction costs.",
+          "name": "gross_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Daily net Product research NAV under this cost profile.",
+          "name": "net_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Frictionless total-return buy-and-hold NAV for the benchmark resolved by the source run's market execution environment.",
+          "name": "benchmark_nav",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Buy notional divided by pre-trade NAV.",
+          "name": "buy_notional_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Sell notional divided by pre-trade NAV.",
+          "name": "sell_notional_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Buy plus sell notional fraction.",
+          "name": "gross_traded_fraction",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "One half of absolute pre-trade-to-target weight changes.",
+          "name": "one_way_turnover",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Transaction cost charged exactly once per buy and sell notional.",
+          "name": "transaction_cost_fraction",
+          "nullable": false
+        }
+      ],
+      "grain": "product_version_cost_profile_session",
+      "input_datasets": [
+        "backtest_result"
+      ],
+      "key": "product_research_evidence_daily",
+      "primary_key": [
+        "product_research_evidence_id",
+        "cost_profile_key",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "every_evidence_snapshot_contains_exactly_the_standard_10bps_and_stress_20bps_profiles_on_the_same_session_grid",
+        "daily_values_equal_the_verified_source_experiment_result_at_promotion_time",
+        "evidence_manifest_owns_resolved_configuration_metrics_evaluation_windows_exact_research_lineage_and_quality_disclosures",
+        "source_experiment_identity_is_a_nonbinding_audit_value_and_never_a_required_foreign_key",
+        "source_experiment_expiry_does_not_change_product_evidence_readability",
+        "product_page_backtest_reads_only_this_product_owned_snapshot"
+      ],
+      "source_series": [],
+      "storage": "product_owned_long_term_partitioned_parquet",
+      "subject_identity": "product_version_id",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "production_decision_state",
+      "cleaning": [],
+      "data_category": "product_model_state",
+      "domain": "product_model_state",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable fitted Product Model State identity.",
+          "name": "product_model_state_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact Product Version whose method produced the state.",
+          "name": "product_version_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned supervised model-member identity.",
+          "name": "model_member_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Due weekly or monthly decision session that triggered fitting.",
+          "name": "decision_session",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum permitted input availability for this fit.",
+          "name": "decision_cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Timestamp when all fitted state inputs and computation were available.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Frozen ordered feature-schema identity.",
+          "name": "feature_schema_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "First observation session included by the declared training policy.",
+          "name": "training_start",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Last mature observation session included by the declared training policy.",
+          "name": "training_end",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact passed production_current Asset Pool revision used for fitting.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact production_current Signal Dataset revision.",
+          "name": "source_signal_dataset_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Model-family state payload schema version.",
+          "name": "state_schema_version",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "SHA-256 of coefficients or estimator state, preprocessing state, hyperparameters, feature order, and training lineage.",
+          "name": "state_payload_hash",
+          "nullable": false
+        },
+        {
+          "data_type": "object_uri",
+          "description": "Content-addressed immutable state payload location.",
+          "name": "state_payload_uri",
+          "nullable": false
+        }
+      ],
+      "grain": "product_version_supervised_model_member_decision",
+      "input_datasets": [
+        "signal_value_daily",
+        "market_daily_bar",
+        "calendar_session"
+      ],
+      "key": "product_model_state",
+      "primary_key": [
+        "product_model_state_id",
+        "model_member_id"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "only_supervised_models_publish_fitted_state_rows",
+        "fitting_occurs_only_when_the_bound_decision_schedule_is_due",
+        "known_at_and_every_input_known_at_do_not_exceed_decision_cutoff_at",
+        "training_targets_are_mature_at_decision_cutoff_at",
+        "state_payload_replays_identical_scores_from_the_same_feature_rows",
+        "training_matrices_are_ephemeral_and_never_product_persistent",
+        "state_and_the_recommendation_that_uses_it_publish_atomically"
+      ],
+      "source_series": [],
+      "storage": "product_owned_immutable_content_addressed_state",
+      "subject_identity": "product_version_id",
+      "time_axis": "decision_session"
+    },
+    {
+      "allowed_usage_profiles": [
+        "production_current"
+      ],
+      "availability_axis": "data_known_at",
+      "availability_class": "production_decision_output",
+      "cleaning": [],
+      "data_category": "product_recommendation",
+      "domain": "product_recommendation_snapshot",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable advisory Recommendation identity.",
+          "name": "product_recommendation_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact active Product Version.",
+          "name": "product_version_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Due schedule session on which production signals are sampled.",
+          "name": "decision_session",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum permitted information timestamp.",
+          "name": "decision_cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum known_at among every input used by this Recommendation.",
+          "name": "data_known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Time the complete immutable Recommendation was committed.",
+          "name": "published_at",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Declared execution session inherited from the decision schedule.",
+          "name": "effective_session",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact passed production_current Asset Pool revision.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact passing production quality assessment.",
+          "name": "quality_gate_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact weekly or monthly Decision Schedule identity.",
+          "name": "schedule_id",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Exact production signal transformation identity.",
+          "name": "signal_transformation_fingerprint",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Fitted state used by a supervised model; absent for deterministic models.",
+          "name": "product_model_state_id",
+          "nullable": true
+        },
+        {
+          "data_type": "sha256",
+          "description": "Exact strategy, defense, reserve, and parameter identity.",
+          "name": "strategy_identity",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "risk, defense, or reserve.",
+          "name": "member_role",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Canonical member key unique within its role.",
+          "name": "member_key",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Security identity for risk or defense members; absent for reserve.",
+          "name": "security_sid",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Reserve balance identity; absent for Security members.",
+          "name": "reserve_balance_key",
+          "nullable": true
+        },
+        {
+          "data_type": "int64",
+          "description": "Cross-sectional rank when the member is rankable.",
+          "name": "rank",
+          "nullable": true
+        },
+        {
+          "data_type": "float64",
+          "description": "Model score when the member is rankable.",
+          "name": "score",
+          "nullable": true
+        },
+        {
+          "data_type": "boolean",
+          "description": "Whether the Strategy selected this member.",
+          "name": "selected",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Whether a declared turnover buffer retained the member.",
+          "name": "retained_by_buffer",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Advisory target weight; never a share or trade quantity.",
+          "name": "target_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Declared reason when a population member is not rankable.",
+          "name": "missing_reason",
+          "nullable": true
+        },
+        {
+          "data_type": "string_array",
+          "description": "Lossless production and carried research disclosure codes.",
+          "name": "warning_codes",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Fingerprint of the complete header and ordered member content.",
+          "name": "recommendation_fingerprint",
+          "nullable": false
+        }
+      ],
+      "grain": "product_recommendation_member",
+      "input_datasets": [
+        "signal_value_daily",
+        "decision_schedule",
+        "product_model_state"
+      ],
+      "key": "product_recommendation_snapshot",
+      "primary_key": [
+        "product_recommendation_id",
+        "member_role",
+        "member_key"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "every_row_in_one_recommendation_has_identical_header_lineage_time_and_fingerprint_fields",
+        "data_known_at_does_not_exceed_decision_cutoff_at",
+        "decision_and_effective_sessions_match_the_bound_schedule",
+        "asset_pool_revision_and_quality_gate_are_active_passed_and_production_current",
+        "full_production_population_is_present_with_rank_score_or_explicit_missing_reason",
+        "security_sid_xor_reserve_balance_key_matches_member_role",
+        "target_weights_are_finite_nonnegative_and_sum_to_the_bound_strategy_total_including_defense_and_reserve",
+        "share_trade_and_actual_account_position_fields_are_forbidden",
+        "as_traded_close_may_only_be_joined_at_read_time_for_display",
+        "a_complete_snapshot_is_committed_before_compare_and_swap_updates_the_current_head",
+        "failed_or_partial_attempts_never_replace_the_last_successful_head"
+      ],
+      "source_series": [],
+      "storage": "product_owned_append_only_normalized_postgresql_with_immutable_export",
+      "subject_identity": "product_version_id",
+      "time_axis": "decision_session"
+    },
+    {
+      "allowed_usage_profiles": [
+        "research_backtest",
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "retrospective_research",
+      "cleaning": [],
+      "data_category": "market_timing_state",
+      "domain": "market_timing_state_daily",
+      "fields": [
+        {
+          "data_type": "string",
+          "description": "Exact factor revision, selected anchor and fixed state rule identity; no parent frequency or floor.",
+          "name": "timing_stream_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Completed anchor market session.",
+          "name": "session_date",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Actual source availability, never later than decision cutoff.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "float64",
+          "description": "Unmodified selected Security factor value.",
+          "name": "raw_value",
+          "nullable": true
+        },
+        {
+          "data_type": "float64",
+          "description": "Historical less-than-or-equal count divided by strictly prior valid count.",
+          "name": "percentile",
+          "nullable": true
+        },
+        {
+          "data_type": "int64",
+          "description": "Prior finite observation count.",
+          "name": "reference_observations",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Neutral or defensive before the observation.",
+          "name": "state_before",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Neutral or defensive after the observation.",
+          "name": "state_after",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "At least one valid operational percentile has been observed.",
+          "name": "ready",
+          "nullable": false
+        }
+      ],
+      "grain": "timing_stream_completed_session",
+      "input_datasets": [
+        "factor_value_daily",
+        "calendar_session"
+      ],
+      "key": "market_timing_state_daily",
+      "primary_key": [
+        "timing_stream_id",
+        "session_date"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "own_history_past_only",
+        "factor_formula_remains_asset_neutral",
+        "next_session_activation_only",
+        "pre_ready_neutral_post_ready_missing_carry",
+        "first_ready_policy_explicit_in_method_identity"
+      ],
+      "source_series": [],
+      "storage": "profile_scoped_columnar_and_product_owned_checkpoint",
+      "subject_identity": "timing_stream_id",
+      "time_axis": "session_date"
+    },
+    {
+      "allowed_usage_profiles": [
+        "production_current"
+      ],
+      "availability_axis": "known_at",
+      "availability_class": "production_decision_state",
+      "cleaning": [],
+      "data_category": "product_timing_daily_state",
+      "domain": "product_timing_daily_state",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "product version id",
+          "name": "product_version_id",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "configuration fingerprint",
+          "name": "configuration_fingerprint",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "calendar revision id",
+          "name": "calendar_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "decision session",
+          "name": "decision_session",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "effective session",
+          "name": "effective_session",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "checkpoint",
+          "name": "checkpoint",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "observation history fingerprint",
+          "name": "observation_history_fingerprint",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "parent",
+          "name": "parent",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "asset weights",
+          "name": "asset_weights",
+          "nullable": false
+        },
+        {
+          "data_type": "decimal",
+          "description": "cash weight",
+          "name": "cash_weight",
+          "nullable": false
+        },
+        {
+          "data_type": "decimal",
+          "description": "risk scalar",
+          "name": "risk_scalar",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "emit target",
+          "name": "emit_target",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "target identity",
+          "name": "target_identity",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "previous record fingerprint",
+          "name": "previous_record_fingerprint",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Latest availability among selected timing and parent inputs.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum permissible input availability for this completed session.",
+          "name": "decision_cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "Production source pins asset pool revision, passed quality gate, calendar and factor dataset revisions, and head generation. Required for production-service publications; null only in isolated core validation.",
+          "name": "production_input_lineage",
+          "nullable": true
+        }
+      ],
+      "grain": "product_version_completed_session",
+      "input_datasets": [
+        "factor_value_daily",
+        "calendar_session",
+        "product_recommendation_snapshot"
+      ],
+      "key": "product_timing_daily_state",
+      "primary_key": [
+        "product_version_id",
+        "decision_session"
+      ],
+      "row_constraints": [
+        "primary_key_unique",
+        "past_only_checkpoint",
+        "parent_known_by_cutoff",
+        "append_only_consumed_history",
+        "atomic_checkpoint_target_head",
+        "unchanged_observation_does_not_emit_rebalance",
+        "cash_and_asset_weights_sum_to_one",
+        "configured_history_origin_cannot_roll_forward",
+        "production_service_persists_passed_input_lineage",
+        "parent_snapshot_matches_immutable_producer_configuration"
+      ],
+      "source_series": [],
+      "storage": "product_owned_transactional_immutable_json_record",
+      "subject_identity": "product_version_id",
+      "time_axis": "decision_session"
+    }
+  ],
+  "missing_reason_policy": {
+    "codes": [
+      "insufficient_history",
+      "missing_input",
+      "invalid_input",
+      "not_computable",
+      "quality_rejected"
+    ],
+    "out_of_scope_rule": "row_absent_not_missing",
+    "value_rule": "exactly_one_of_value_or_missing_reason"
+  },
+  "providers": [
+    {
+      "homepage": "https://ranaroussi.github.io/yfinance/",
+      "key": "yahoo_yfinance",
+      "name": "Yahoo Finance Chart response captured through the governed adapter",
+      "provider_type": "market_data_http_source",
+      "terms_note": "Personal/job-search/internal research only; the exact Yahoo Chart JSON response is source evidence whether captured through yfinance or the direct fallback. There is no SLA, commercial license, provider-native PIT, or historical vendor-vintage claim."
+    },
+    {
+      "homepage": "https://fred.stlouisfed.org/",
+      "key": "fred",
+      "name": "Federal Reserve Economic Data",
+      "provider_type": "official_api",
+      "terms_note": "Official FRED observations; observation and availability semantics remain separate."
+    },
+    {
+      "homepage": "https://github.com/gerrymanoim/exchange_calendars",
+      "key": "exchange_calendars",
+      "name": "exchange_calendars",
+      "provider_type": "software_calendar",
+      "terms_note": "Generated calendar output is frozen with the exact library version and coverage."
+    }
+  ],
+  "qualified_import_schema": {
+    "field_roles": {
+      "approval_evidence": "approval_document",
+      "content_identity": "content_hash",
+      "extraction_identity": "extraction_fingerprint",
+      "extraction_time": "extracted_at",
+      "identity": "import_snapshot_id",
+      "knowledge_cutoff": "knowledge_cutoff_at",
+      "payload_location": "object_uri",
+      "reconciliation_evidence": "reconciliation_document",
+      "schema_identity": "source_schema_fingerprint",
+      "source_release": "source_release_key",
+      "source_system": "source_system_key"
+    },
+    "fields": [
+      {
+        "data_type": "uuid",
+        "description": "Immutable identity of the reviewed import occurrence.",
+        "name": "import_snapshot_id",
+        "nullable": false
+      },
+      {
+        "data_type": "sha256",
+        "description": "SHA-256 of the exact exported payload bytes.",
+        "name": "content_hash",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "System from which the reviewed export was produced; never treated as a market-data provider claim.",
+        "name": "source_system_key",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "Exact source dataset/release identity within the source system.",
+        "name": "source_release_key",
+        "nullable": false
+      },
+      {
+        "data_type": "sha256",
+        "description": "Fingerprint of the exported source schema.",
+        "name": "source_schema_fingerprint",
+        "nullable": false
+      },
+      {
+        "data_type": "sha256",
+        "description": "Fingerprint of the query, resolver, and export implementation.",
+        "name": "extraction_fingerprint",
+        "nullable": false
+      },
+      {
+        "data_type": "timestamp_utc",
+        "description": "UTC completion time of the export.",
+        "name": "extracted_at",
+        "nullable": false
+      },
+      {
+        "data_type": "timestamp_utc",
+        "description": "Maximum information time permitted in the export.",
+        "name": "knowledge_cutoff_at",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "Export payload media type.",
+        "name": "media_type",
+        "nullable": false
+      },
+      {
+        "data_type": "int64",
+        "description": "Exact payload byte count.",
+        "name": "byte_count",
+        "nullable": false
+      },
+      {
+        "data_type": "int64",
+        "description": "Verified exported row count.",
+        "name": "row_count",
+        "nullable": false
+      },
+      {
+        "data_type": "object_uri",
+        "description": "Content-addressed object location.",
+        "name": "object_uri",
+        "nullable": false
+      },
+      {
+        "data_type": "json",
+        "description": "Counts, coverage, exclusions, known limitations, and source-to-v0.24 reconciliation results.",
+        "name": "reconciliation_document",
+        "nullable": false
+      },
+      {
+        "data_type": "json",
+        "description": "Human review decision, quality disclosures, and explicit non-PIT/provider-vintage claims.",
+        "name": "approval_document",
+        "nullable": false
+      }
+    ],
+    "key": "qualified_import_snapshot",
+    "payload_policy": "exact_bytes_of_reviewed_source_system_export_with_explicit_non_provider_and_non_pit_disclosures",
+    "primary_key": [
+      "import_snapshot_id"
+    ],
+    "storage": "content_addressed_reviewed_export_with_postgresql_metadata"
+  },
+  "schema_version": "v0.24.data_contracts.v4",
+  "series": [
+    {
+      "description": "Exact Yahoo Chart daily observations for any supported US Listing, independent of whether the Security is a stock or ETF. Provider split-normalized OHLCV and declared cash actions are canonical inputs; provider adjusted close is reconciliation evidence only.",
+      "key": "us_listing_daily_ohlcv",
+      "name": "US Listing Daily OHLCV and Actions",
+      "price_role": "price_only_with_declared_distributions",
+      "subject_identity": "listing_sid",
+      "subject_type": "asset_listing",
+      "value_kind": "market_bar",
+      "version": {
+        "availability_semantics": "exact response is known at fetched_at and frozen with its request; historical observations have no provider-native PIT or vintage claim",
+        "calendar_key": "XNYS",
+        "field_mapping": {
+          "chart.events.capitalGains.amount": "capital_gain_distribution",
+          "chart.events.dividends.amount": "cash_dividend",
+          "chart.events.splits.splitRatio": "split_ratio",
+          "chart.indicators.adjclose.adjclose": "provider_adj_close_evidence",
+          "chart.indicators.quote.close": "close_provider_split_normalized",
+          "chart.indicators.quote.high": "high_provider_split_normalized",
+          "chart.indicators.quote.low": "low_provider_split_normalized",
+          "chart.indicators.quote.open": "open_provider_split_normalized",
+          "chart.indicators.quote.volume": "volume_provider_split_normalized",
+          "chart.meta.currency": "currency",
+          "chart.timestamp": "session_date"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "style_rotation.data.etf.canonical.parse_yahoo_chart_snapshot@0.24.0",
+        "provider": "yahoo_yfinance",
+        "provider_series_key": "{provider_symbol}",
+        "request_template": {
+          "end_semantics": "exclusive",
+          "events": [
+            "dividends",
+            "splits",
+            "capitalGains"
+          ],
+          "include_adjusted_close": true,
+          "interval": "1d",
+          "period1": "inclusive_utc_start",
+          "period2": "exclusive_utc_end"
+        },
+        "timestamp_semantics": "exchange_session_date",
+        "version_number": 1
+      }
+    },
+    {
+      "description": "Raw daily observations for non-tradable US market reference indices such as VIX.",
+      "key": "us_market_reference_daily",
+      "name": "US Market Reference Daily Data",
+      "price_role": "reference_observation",
+      "subject_identity": "series_key",
+      "subject_type": "reference_series",
+      "value_kind": "market_bar",
+      "version": {
+        "availability_semantics": "exact response is known at fetched_at; completed-session event time and ingestion time remain separate",
+        "calendar_key": "XNYS",
+        "field_mapping": {
+          "chart.indicators.adjclose.adjclose": "provider_adj_close_evidence",
+          "chart.indicators.quote.close": "close_reference",
+          "chart.indicators.quote.high": "high_reference",
+          "chart.indicators.quote.low": "low_reference",
+          "chart.indicators.quote.open": "open_reference",
+          "chart.indicators.quote.volume": "volume_reference",
+          "chart.timestamp": "session_date"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "style_rotation.data.references.parse_yahoo_reference_payload@0.24.0",
+        "provider": "yahoo_yfinance",
+        "provider_series_key": "{vendor_symbol}",
+        "request_template": {
+          "end_semantics": "exclusive",
+          "events": [
+            "dividends",
+            "splits",
+            "capitalGains"
+          ],
+          "include_adjusted_close": true,
+          "interval": "1d",
+          "period1": "inclusive_utc_start",
+          "period2": "exclusive_utc_end"
+        },
+        "timestamp_semantics": "exchange_session_date",
+        "version_number": 2
+      }
+    },
+    {
+      "description": "Three-month Treasury constant maturity rate observations with separate observation and availability dates.",
+      "key": "dgs3mo_daily",
+      "name": "DGS3MO Daily Observation",
+      "price_role": "reference_observation",
+      "subject_identity": "series_key",
+      "subject_type": "reference_series",
+      "value_kind": "rate_observation",
+      "version": {
+        "availability_semantics": "available_date is stored independently from observation_date",
+        "calendar_key": "CALENDAR",
+        "field_mapping": {
+          "date": "observation_date",
+          "value": "annual_rate_percent"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "fred_csv_v1",
+        "provider": "fred",
+        "provider_series_key": "DGS3MO",
+        "request_template": {
+          "format": "csv",
+          "series_id": "DGS3MO"
+        },
+        "timestamp_semantics": "observation_date",
+        "version_number": 1
+      }
+    },
+    {
+      "description": "Ten-year Treasury constant maturity rate observations with separate observation and availability dates.",
+      "key": "dgs10_daily",
+      "name": "DGS10 Daily Observation",
+      "price_role": "reference_observation",
+      "subject_identity": "series_key",
+      "subject_type": "reference_series",
+      "value_kind": "rate_observation",
+      "version": {
+        "availability_semantics": "available_date is stored independently from observation_date",
+        "calendar_key": "CALENDAR",
+        "field_mapping": {
+          "date": "observation_date",
+          "value": "annual_rate_percent"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "fred_csv_v1",
+        "provider": "fred",
+        "provider_series_key": "DGS10",
+        "request_template": {
+          "format": "csv",
+          "series_id": "DGS10"
+        },
+        "timestamp_semantics": "observation_date",
+        "version_number": 1
+      }
+    },
+    {
+      "description": "Two-year Treasury constant maturity rate observations with separate observation and availability dates.",
+      "key": "dgs2_daily",
+      "name": "DGS2 Daily Observation",
+      "price_role": "reference_observation",
+      "subject_identity": "series_key",
+      "subject_type": "reference_series",
+      "value_kind": "rate_observation",
+      "version": {
+        "availability_semantics": "available_date is stored independently from observation_date",
+        "calendar_key": "CALENDAR",
+        "field_mapping": {
+          "date": "observation_date",
+          "value": "annual_rate_percent"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "fred_csv_v1",
+        "provider": "fred",
+        "provider_series_key": "DGS2",
+        "request_template": {
+          "format": "csv",
+          "series_id": "DGS2"
+        },
+        "timestamp_semantics": "observation_date",
+        "version_number": 1
+      }
+    },
+    {
+      "description": "Version-frozen regular XNYS sessions with UTC open and close times.",
+      "key": "xnys_calendar",
+      "name": "XNYS Trading Sessions",
+      "price_role": "not_applicable",
+      "subject_identity": "calendar_key",
+      "subject_type": "calendar",
+      "value_kind": "calendar_session",
+      "version": {
+        "availability_semantics": "software calendar known at generation time and frozen by artifact",
+        "calendar_key": "XNYS",
+        "field_mapping": {
+          "close": "close_at_utc",
+          "open": "open_at_utc",
+          "session": "session_date"
+        },
+        "interval_count": 1,
+        "interval_unit": "session",
+        "parser_version": "exchange_calendars_xnys_v1",
+        "provider": "exchange_calendars",
+        "provider_series_key": "XNYS",
+        "request_template": {
+          "calendar": "XNYS"
+        },
+        "timestamp_semantics": "session_date_with_utc_open_close",
+        "version_number": 1
+      }
+    }
+  ],
+  "source_snapshot_schema": {
+    "field_roles": {
+      "completion_time": "fetched_at",
+      "content_identity": "content_hash",
+      "identity": "snapshot_id",
+      "knowledge_cutoff": "as_of_at",
+      "payload_location": "object_uri",
+      "request_evidence": "request_parameters",
+      "request_time": "requested_at",
+      "response_evidence": "response_metadata",
+      "series_definition": "series_key",
+      "subject": "subject_key"
+    },
+    "fields": [
+      {
+        "data_type": "uuid",
+        "description": "Immutable semantic identity of this provider request and response occurrence; never derived from response bytes alone.",
+        "name": "snapshot_id",
+        "nullable": false
+      },
+      {
+        "data_type": "sha256",
+        "description": "SHA-256 of the exact provider response bytes.",
+        "name": "content_hash",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "Series definition that declared the request and parser.",
+        "name": "series_key",
+        "nullable": false
+      },
+      {
+        "data_type": "int64",
+        "description": "Published version of the declared series.",
+        "name": "series_version",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "One of listing_sid, series_key, or calendar_key.",
+        "name": "subject_identity",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "Canonical value of the declared subject identity.",
+        "name": "subject_key",
+        "nullable": false
+      },
+      {
+        "data_type": "timestamp_utc",
+        "description": "UTC request start time.",
+        "name": "requested_at",
+        "nullable": false
+      },
+      {
+        "data_type": "timestamp_utc",
+        "description": "UTC response completion time.",
+        "name": "fetched_at",
+        "nullable": false
+      },
+      {
+        "data_type": "timestamp_utc",
+        "description": "Observation availability cutoff represented by the snapshot.",
+        "name": "as_of_at",
+        "nullable": false
+      },
+      {
+        "data_type": "string",
+        "description": "Provider response media type.",
+        "name": "media_type",
+        "nullable": false
+      },
+      {
+        "data_type": "int64",
+        "description": "Exact uncompressed response byte count.",
+        "name": "byte_count",
+        "nullable": false
+      },
+      {
+        "data_type": "object_uri",
+        "description": "Content-addressed object location; response bytes never live in PostgreSQL.",
+        "name": "object_uri",
+        "nullable": false
+      },
+      {
+        "data_type": "json",
+        "description": "Exact normalized provider request parameters.",
+        "name": "request_parameters",
+        "nullable": false
+      },
+      {
+        "data_type": "json",
+        "description": "Wrapper version, headers, and transport evidence.",
+        "name": "response_metadata",
+        "nullable": false
+      }
+    ],
+    "key": "source_snapshot",
+    "payload_policy": "exact_provider_response_bytes",
+    "primary_key": [
+      "snapshot_id"
+    ],
+    "storage": "content_addressed_object_with_postgresql_metadata"
+  },
+  "storage_retention_policy": {
+    "canonical_dataset": "immutable_parquet_revision_partitioned_by_stable_listing_bucket_and_session_year",
+    "incremental_revision": "rewrite_only_affected_partitions_and_reference_unchanged_parent_partitions",
+    "lineage_manifest": "deduplicated_exact_contributing_snapshots_and_parent_partitions_only",
+    "obsolete_unreferenced_revision": "direct_purge",
+    "partition_assignment": "stable_hash_of_listing_sid_with_frozen_bucket_count_per_dataset_definition",
+    "postgresql": "identity_metadata_quality_and_activation_only_no_long_term_full_panel",
+    "product_model_state": "immutable_content_addressed_state_retained_only_while_its_product_exists",
+    "product_owned_research_evidence": "immutable_long_term_columnar_path_with_postgresql_identity_metrics_lineage_and_disclosure",
+    "product_recommendation": "append_only_normalized_postgresql_snapshot_with_optional_immutable_export",
+    "product_retirement": "verified_physical_purge_of_all_product_owned_rows_objects_heads_and_payloads",
+    "product_transient_computation": "ephemeral_until_the_atomic_recommendation_attempt_finishes",
+    "provider_adjusted_close": "retained_with_source_or_reconciliation_evidence_only",
+    "qualified_import_retention": "active_revision_lineage_references_and_permanent_migration_reconciliation_evidence",
+    "qualified_import_snapshot": "content_addressed_reviewed_export_with_postgresql_metadata_never_relabelled_as_provider_raw",
+    "source_snapshot": "content_addressed_immutable_object",
+    "source_snapshot_retention": "active_revision_lineage_references_only"
+  },
+  "subject_identity_policy": {
+    "calendar_session": "calendar_key",
+    "downstream_security_output": "security_sid",
+    "market_bar": "listing_sid",
+    "reference_series": "series_key"
+  },
+  "usage_profiles": [
+    {
+      "consumer_boundary": [
+        "factor_research",
+        "signal_research",
+        "model_research",
+        "strategy_research",
+        "backtest"
+      ],
+      "forbidden_substitution": [
+        "current_membership_for_historical_membership",
+        "production_head_for_pinned_research_revision",
+        "post_cutoff_revision_without_explicit_requalification"
+      ],
+      "history_requirement": "each_listing_publishes_objective_usable_coverage_and_continuity_without_a_factor_model_strategy_or_experiment_warmup",
+      "key": "research_backtest",
+      "membership_semantics": "point_in_time_or_evidence_backed_reconstructed_membership_intervals",
+      "quality_priority": [
+        "point_in_time_membership",
+        "listing_specific_history_coverage",
+        "corporate_action_completeness",
+        "calendar_alignment",
+        "immutable_lineage"
+      ],
+      "revision_selection": "one_immutable_research_release_pins_every_exact_input_revision",
+      "temporal_priority": "historical_correctness_and_reproducibility"
+    },
+    {
+      "consumer_boundary": [
+        "product_current_factor",
+        "product_current_signal",
+        "product_current_model",
+        "product_current_strategy",
+        "product_current_analysis"
+      ],
+      "forbidden_substitution": [
+        "production_head_for_historical_backtest",
+        "partial_refresh_for_last_passed_head",
+        "asset_data_quality_status_as_product_configuration_readiness"
+      ],
+      "history_requirement": "each_current_listing_includes_the_latest_completed_session_and_reports_its_observed_history_without_assuming_a_product_lookback",
+      "key": "production_current",
+      "membership_semantics": "latest_evidence_backed_current_membership_and_listing_state",
+      "quality_priority": [
+        "latest_completed_session",
+        "observed_history_coverage_and_continuity",
+        "current_membership",
+        "corporate_action_continuity",
+        "observable_refresh_and_staleness"
+      ],
+      "revision_selection": "atomic_compare_and_swap_head_points_to_the_latest_independently_passed_immutable_revision",
+      "temporal_priority": "freshness_with_objective_history_coverage_and_continuity"
+    }
+  ]
+}

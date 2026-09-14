@@ -1,0 +1,34 @@
+{
+  "stage": "production_timing_service_and_optional_api",
+  "candidate_status": "candidate_not_active",
+  "active_version": "0.24.0",
+  "unit_tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "415",
+    "time": "95.651",
+    "timestamp": "2026-09-11T18:29:29.378326+08:00",
+    "hostname": "ltq"
+  },
+  "focused_tests_after_final_guards": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "13",
+    "time": "3.134",
+    "timestamp": "2026-09-11T18:32:04.444941+08:00",
+    "hostname": "ltq"
+  },
+  "mypy_source_files": 118,
+  "ruff": "passed",
+  "limits": [
+    "SQLite temporary storage and test input providers only",
+    "No real production refresh or PostgreSQL parent repository integration run",
+    "Explicit composition required; default application unchanged",
+    "Frontend and formal promotion metadata wiring pending",
+    "Eight-product economic parity and release activation pending"
+  ]
+}

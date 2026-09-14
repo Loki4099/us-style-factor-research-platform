@@ -1,0 +1,30 @@
+{
+  "stage": "candidate_contracts_and_native_timing_experiment_backtest",
+  "candidate_version": "0.25.0",
+  "candidate_status": "candidate_not_active",
+  "active_version": "0.24.0",
+  "candidate_component_count": 5,
+  "validation": {
+    "unit_tests": {
+      "passed": 392,
+      "warnings": 1,
+      "elapsed_seconds": 106.85
+    },
+    "timing_integration_after_promotion_guard": {
+      "passed": 6
+    },
+    "mypy": {
+      "source_files": 114,
+      "passed": true
+    },
+    "ruff": "passed",
+    "git_diff_check": "passed"
+  },
+  "limitations": [
+    "synthetic integration fixtures; not eight-product economic parity",
+    "programmatic timing input; API/compiler/UI connection pending",
+    "product timing persistence and daily scheduling pending",
+    "no live database migration or product activation",
+    "old artifacts retained until validated unified activation"
+  ]
+}

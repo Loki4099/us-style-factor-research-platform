@@ -1,0 +1,101 @@
+{
+  "status": "passed",
+  "scope": "state replay from frozen raw values; not factor or economic-result parity",
+  "raw_values_sha256": "e3b7d35e3247d57fe9a50cc39e62902e4a9a3eca9f74d99fb49837664aad1008",
+  "freeze_sha256": "a9911f74eddf8e46cab16c6421d3cef2442bbde2ee0cd254f18598cc4e8302eb",
+  "first_ready_policy": "neutral",
+  "research_missing_hash_value": -1.0,
+  "operational_missing_policy": "neutral before ready; carry last state after ready",
+  "checks": [
+    {
+      "selection_id": "TFS01_RAW_MARKET_RV126",
+      "factor_definition_id": "core.realized_volatility.w126",
+      "pool": "STYLE",
+      "rows": 5230,
+      "expected_hash": "29c5745d0753c9ecd706e073f9d9841630e55e1a419091b2d746e74271f27769",
+      "actual_hash": "29c5745d0753c9ecd706e073f9d9841630e55e1a419091b2d746e74271f27769",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-12-18",
+        "percentile": 0.5158730158730159,
+        "would_enter_without_initial_neutral": false
+      },
+      "operational_state_hash": "9d9ef8938f6223cbef6d016332df232163ed378eb9d7430a2d52305659289a62"
+    },
+    {
+      "selection_id": "TFS01_RAW_MARKET_RV126",
+      "factor_definition_id": "core.realized_volatility.w126",
+      "pool": "INDUSTRY",
+      "rows": 5230,
+      "expected_hash": "29c5745d0753c9ecd706e073f9d9841630e55e1a419091b2d746e74271f27769",
+      "actual_hash": "29c5745d0753c9ecd706e073f9d9841630e55e1a419091b2d746e74271f27769",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-12-18",
+        "percentile": 0.5158730158730159,
+        "would_enter_without_initial_neutral": false
+      },
+      "operational_state_hash": "9d9ef8938f6223cbef6d016332df232163ed378eb9d7430a2d52305659289a62"
+    },
+    {
+      "selection_id": "TFS02_RAW_MARKET_NATR20",
+      "factor_definition_id": "core.normalized_atr.w20",
+      "pool": "STYLE",
+      "rows": 5230,
+      "expected_hash": "97488c6101cd12782d607b1aebdea29a4e58bc2c1c6d03f2f4c1a724f28a71ec",
+      "actual_hash": "97488c6101cd12782d607b1aebdea29a4e58bc2c1c6d03f2f4c1a724f28a71ec",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-07-11",
+        "percentile": 0.9880952380952381,
+        "would_enter_without_initial_neutral": true
+      },
+      "operational_state_hash": "626812095397fd4644f602370c40c564c4ff98b756b58e7b960fa8c897861562"
+    },
+    {
+      "selection_id": "TFS02_RAW_MARKET_NATR20",
+      "factor_definition_id": "core.normalized_atr.w20",
+      "pool": "INDUSTRY",
+      "rows": 5230,
+      "expected_hash": "97488c6101cd12782d607b1aebdea29a4e58bc2c1c6d03f2f4c1a724f28a71ec",
+      "actual_hash": "97488c6101cd12782d607b1aebdea29a4e58bc2c1c6d03f2f4c1a724f28a71ec",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-07-11",
+        "percentile": 0.9880952380952381,
+        "would_enter_without_initial_neutral": true
+      },
+      "operational_state_hash": "626812095397fd4644f602370c40c564c4ff98b756b58e7b960fa8c897861562"
+    },
+    {
+      "selection_id": "TFS04_RAW_MARKET_AMIHUD20",
+      "factor_definition_id": "core.amihud_illiquidity.w20",
+      "pool": "STYLE",
+      "rows": 5230,
+      "expected_hash": "98c1efde0c5914d903e036a2086d196e23472243b0c95bd8447bda0a84686c79",
+      "actual_hash": "98c1efde0c5914d903e036a2086d196e23472243b0c95bd8447bda0a84686c79",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-07-15",
+        "percentile": 0.9880952380952381,
+        "would_enter_without_initial_neutral": true
+      },
+      "operational_state_hash": "2ed4ede0cea227f4b9b132dbcef99f862c0b699a4970ff5a852df3f911ecae07"
+    },
+    {
+      "selection_id": "TFS04_RAW_MARKET_AMIHUD20",
+      "factor_definition_id": "core.amihud_illiquidity.w20",
+      "pool": "INDUSTRY",
+      "rows": 5230,
+      "expected_hash": "98c1efde0c5914d903e036a2086d196e23472243b0c95bd8447bda0a84686c79",
+      "actual_hash": "98c1efde0c5914d903e036a2086d196e23472243b0c95bd8447bda0a84686c79",
+      "passed": true,
+      "first_ready": {
+        "session": "2013-07-15",
+        "percentile": 0.9880952380952381,
+        "would_enter_without_initial_neutral": true
+      },
+      "operational_state_hash": "2ed4ede0cea227f4b9b132dbcef99f862c0b699a4970ff5a852df3f911ecae07"
+    }
+  ]
+}

@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, is_dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 import numpy as np
 import pandas as pd
@@ -22,7 +22,6 @@ from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
 from style_rotation.catalog.products import current_product_registry
 from style_rotation.catalog.research_methods import current_research_method_registry
-from style_rotation.config.current_release import current_release_manifest
 from style_rotation.data.production import PRODUCTION_LANES, ProductionLaneDefinition
 from style_rotation.experiment.runtime import (
     ExperimentCellResult,
@@ -30,6 +29,14 @@ from style_rotation.experiment.runtime import (
     ExperimentTaskSnapshot,
 )
 from style_rotation.model.runtime import ModelRuntimeResult
+
+if TYPE_CHECKING:
+    from style_rotation.experiment.run_context import ResolvedRunInputs
+    from style_rotation.factor.materialization import FactorMaterializationResult
+    from style_rotation.product.rotation_promotion import (
+        PreparedRotationPromotion,
+        RotationPromotionRequest,
+    )
 from style_rotation.persistence.v024_schema import V024_METADATA
 from style_rotation.product.persistence import (
     ProductAssetSelectionIdentity,
@@ -122,6 +129,41 @@ class ProductPromotionService:
         snapshot: ExperimentTaskSnapshot,
         request: ProductPromotionRequest,
     ) -> ProductPromotionResult:
+        return self._promote(snapshot, request, rotation=None)
+
+    def promote_rotation(
+        self,
+        snapshot: ExperimentTaskSnapshot,
+        request: ProductPromotionRequest,
+        *,
+        rotation: RotationPromotionRequest,
+        inputs: ResolvedRunInputs,
+        timing_factors: FactorMaterializationResult | None = None,
+    ) -> ProductPromotionResult:
+        """Explicit candidate entry; creates immutable versions, never deployments."""
+        from style_rotation.product.rotation_promotion import prepare_rotation_promotion
+        from style_rotation.product.timing_evidence import TimingEvidenceStore
+
+        if not request.user_confirmation:
+            raise ProductPromotionError("product_promotion_requires_user_confirmation")
+        prepared = prepare_rotation_promotion(
+            snapshot,
+            source_run_id=request.source_experiment_run_id,
+            product_key=request.definition.product_key,
+            request=rotation,
+            inputs=inputs,
+            timing_factors=timing_factors,
+            evidence_store=TimingEvidenceStore(self._product_root / "timing-evidence"),
+        )
+        return self._promote(snapshot, request, rotation=prepared)
+
+    def _promote(
+        self,
+        snapshot: ExperimentTaskSnapshot,
+        request: ProductPromotionRequest,
+        *,
+        rotation: PreparedRotationPromotion | None,
+    ) -> ProductPromotionResult:
         if not request.user_confirmation:  # Literal[True] also protects non-Pydantic callers.
             raise ProductPromotionError("product_promotion_requires_user_confirmation")
         result = snapshot.result
@@ -134,10 +176,10 @@ class ProductPromotionService:
             raise ProductPromotionError("product_promotion_requires_complete_experiment")
 
         cohort = _resolve_cohort(result.cells, request.source_experiment_run_id)
+        if rotation is None and any(item.timing is not None for item in cohort):
+            raise ProductPromotionError("market_timing_product_persistence_not_yet_available")
         selected = next(
-            item
-            for item in cohort
-            if item.experiment_run_id == request.source_experiment_run_id
+            item for item in cohort if item.experiment_run_id == request.source_experiment_run_id
         )
         context = result.context
         lane = _resolve_production_lane(
@@ -145,9 +187,8 @@ class ProductPromotionService:
             market_keys=context.market_keys,
             instrument_families=context.instrument_families,
         )
-        environment = current_research_method_registry().market_environment(
-            context.market_execution_environment_key
-        )
+        methods = rotation.methods if rotation is not None else current_research_method_registry()
+        environment = methods.market_environment(context.market_execution_environment_key)
         if environment.benchmark_subject_security_key is None:
             raise ProductPromotionError("product_promotion_benchmark_identity_is_absent")
         benchmark_revision_id = context.binding(
@@ -156,9 +197,7 @@ class ProductPromotionService:
         selection = ProductAssetSelectionIdentity(
             mode=context.asset_selection_mode,
             security_sids=(
-                context.available_security_sids
-                if context.asset_selection_mode == "subset"
-                else ()
+                context.available_security_sids if context.asset_selection_mode == "subset" else ()
             ),
         )
 
@@ -173,12 +212,12 @@ class ProductPromotionService:
         factor_definition_ids = {
             str(item["source_factor_definition_id"]) for item in signal_bindings
         }
+        if rotation is not None and rotation.timing_factor_id is not None:
+            factor_definition_ids.add(rotation.timing_factor_id)
         defense_key = selected.strategy.request.defense_variant_key
         if defense_key != "none":
             factor_definition_ids.add(
-                current_research_method_registry().defense_source_factor_definition_id(
-                    defense_key
-                )
+                current_research_method_registry().defense_source_factor_definition_id(defense_key)
             )
         model = _selected_model(result.models, selected.strategy.request.model_member_id)
         resolved_configuration = _resolved_configuration(
@@ -190,6 +229,9 @@ class ProductPromotionService:
             selection=selection,
             benchmark_revision_id=benchmark_revision_id,
         )
+        if rotation is not None:
+            resolved_configuration.update(rotation.document)
+            resolved_configuration["schema"] = "migratory_bird.product_resolved_configuration.v0.25"
         metrics_document, evaluation_windows = _evaluation_documents(cohort)
         lineage_document, warning_codes = self._lineage_and_warnings(
             result=result,
@@ -220,8 +262,7 @@ class ProductPromotionService:
         )
         evidence = ProductResearchEvidence(
             source_experiment_identity=(
-                f"experiment-task:{snapshot.task_id}:cohort:"
-                f"{selected.strategy.target_fingerprint}"
+                f"experiment-task:{snapshot.task_id}:cohort:{_cohort_target_fingerprint(selected)}"
             ),
             source_plan_fingerprint=result.plan_fingerprint,
             decision_schedule_key=selected.strategy.schedule.schedule_key,
@@ -243,7 +284,7 @@ class ProductPromotionService:
         )
         version = ProductVersionIdentity(
             stable_product_key=request.definition.product_key,
-            contract_release_sha256=current_release_manifest().contract_release.manifest_sha256,
+            contract_release_sha256=context.contract_release_sha256,
             product_research_evidence_fingerprint=evidence.evidence_fingerprint,
             research_asset_pool_revision_id=context.asset_pool_revision_id,
             factor_definition_ids=tuple(sorted(factor_definition_ids)),
@@ -261,9 +302,10 @@ class ProductPromotionService:
                         "strategy/"
                         f"{selected.strategy.request.variant_key}/"
                         f"{selected.strategy.request.preset_key}",
+                        *({f"defense/{defense_key}"} if defense_key != "none" else set()),
                         *(
-                            {f"defense/{defense_key}"}
-                            if defense_key != "none"
+                            {f"timing/{selected.timing.method.method_key}"}
+                            if selected.timing is not None
                             else set()
                         ),
                     }
@@ -313,6 +355,11 @@ class ProductPromotionService:
                 dataset_revision_ids={
                     *(item.dataset_revision_id for item in context.dataset_bindings),
                     *result.factors.dataset_revision_ids,
+                    *(
+                        uuid.UUID(item.timing.stream.binding.factor_series_revision_id)
+                        for item in cohort
+                        if item.timing is not None
+                    ),
                 },
             )
         lineage = _jsonable(
@@ -361,9 +408,7 @@ class ProductPromotionService:
             if any(
                 value == "evidence_backed_reconstruction"
                 for value in _values_for_key(disclosure, "historical_membership")
-            ) or any(
-                value is False for value in _values_for_key(disclosure, "provider_pit_claim")
-            ):
+            ) or any(value is False for value in _values_for_key(disclosure, "provider_pit_claim")):
                 warnings.add("historical_membership_retrospective")
         return cast(dict[str, object], lineage), tuple(sorted(warnings))
 
@@ -428,15 +473,11 @@ class ProductPromotionService:
                 "schema": "migratory_bird.product_research_evidence.v0.24",
                 "product_definition_id": str(prepared.product_definition_id),
                 "product_version_id": str(prepared.product_version_id),
-                "product_research_evidence_id": str(
-                    prepared.product_research_evidence_id
-                ),
+                "product_research_evidence_id": str(prepared.product_research_evidence_id),
                 "product_version_fingerprint": fingerprint,
                 "evidence_fingerprint": prepared.evidence.evidence_fingerprint,
                 "promoted_at": prepared.evidence.promoted_at.isoformat(),
-                "source_experiment_identity": (
-                    prepared.evidence.source_experiment_identity
-                ),
+                "source_experiment_identity": (prepared.evidence.source_experiment_identity),
                 "source_plan_fingerprint": prepared.evidence.source_plan_fingerprint,
                 "decision_schedule_key": prepared.evidence.decision_schedule_key,
                 "market_execution_environment_key": (
@@ -518,43 +559,51 @@ class ProductPromotionService:
                 )
                 .on_conflict_do_nothing(index_elements=[_DEFINITION.c.product_key])
             )
-            definition_row = connection.execute(
-                select(_DEFINITION)
-                .where(_DEFINITION.c.product_key == definition.product_key)
-                .with_for_update()
-            ).mappings().one()
+            definition_row = (
+                connection.execute(
+                    select(_DEFINITION)
+                    .where(_DEFINITION.c.product_key == definition.product_key)
+                    .with_for_update()
+                )
+                .mappings()
+                .one()
+            )
             if definition_row["product_definition_id"] != prepared.product_definition_id:
                 raise ProductPromotionError("product_promotion_definition_identity_conflict")
             if (
                 definition_row["display_name"] != definition.display_name
                 or definition_row["description"] != definition.description
             ):
-                raise ProductPromotionError(
-                    "product_promotion_definition_display_metadata_differs"
+                raise ProductPromotionError("product_promotion_definition_display_metadata_differs")
+            existing = (
+                connection.execute(
+                    select(_VERSION).where(
+                        _VERSION.c.semantic_fingerprint == prepared.version.semantic_fingerprint
+                    )
                 )
-            existing = connection.execute(
-                select(_VERSION).where(
-                    _VERSION.c.semantic_fingerprint
-                    == prepared.version.semantic_fingerprint
-                )
-            ).mappings().one_or_none()
+                .mappings()
+                .one_or_none()
+            )
             if existing is not None:
                 _verify_persisted_evidence(
                     connection,
                     prepared,
                     cast(Mapping[str, object], existing),
                 )
+                self._persist_rotation(connection, prepared, reused=True)
                 return _promotion_result(prepared, int(existing["version_number"]), True)
 
-            version_number = int(
-                connection.scalar(
-                    select(func.coalesce(func.max(_VERSION.c.version_number), 0)).where(
-                        _VERSION.c.product_definition_id
-                        == prepared.product_definition_id
+            version_number = (
+                int(
+                    connection.scalar(
+                        select(func.coalesce(func.max(_VERSION.c.version_number), 0)).where(
+                            _VERSION.c.product_definition_id == prepared.product_definition_id
+                        )
                     )
+                    or 0
                 )
-                or 0
-            ) + 1
+                + 1
+            )
             version_document = prepared.version.model_dump(mode="json")
             connection.execute(
                 insert(_VERSION).values(
@@ -574,9 +623,7 @@ class ProductPromotionService:
             partitions = evidence_document.pop("partitions")
             connection.execute(
                 insert(_EVIDENCE).values(
-                    product_research_evidence_id=(
-                        prepared.product_research_evidence_id
-                    ),
+                    product_research_evidence_id=(prepared.product_research_evidence_id),
                     product_version_id=prepared.product_version_id,
                     row_count=prepared.evidence.row_count,
                     evidence_fingerprint=prepared.evidence.evidence_fingerprint,
@@ -587,15 +634,25 @@ class ProductPromotionService:
                 insert(_PARTITION),
                 [
                     {
-                        "product_research_evidence_id": (
-                            prepared.product_research_evidence_id
-                        ),
+                        "product_research_evidence_id": (prepared.product_research_evidence_id),
                         **item,
                     }
                     for item in cast(list[dict[str, object]], partitions)
                 ],
             )
+            self._persist_rotation(connection, prepared)
         return _promotion_result(prepared, version_number, False)
+
+    @staticmethod
+    def _persist_rotation(
+        connection: Connection, prepared: _PreparedPromotion, *, reused: bool = False
+    ) -> None:
+        if "rotation_promotion" in prepared.version.resolved_configuration:
+            from style_rotation.product.rotation_promotion import persist_rotation_configuration
+
+            persist_rotation_configuration(
+                connection, prepared.product_version_id, prepared.version, require_existing=reused
+            )
 
 
 def _resolve_cohort(
@@ -611,7 +668,7 @@ def _resolve_cohort(
     cohort = tuple(
         item
         for item in cells
-        if item.strategy.target_fingerprint == selected.strategy.target_fingerprint
+        if _cohort_target_fingerprint(item) == _cohort_target_fingerprint(selected)
     )
     costs = tuple(sorted(item.backtest.request.cost_profile_key for item in cohort))
     if costs != _COST_PROFILES:
@@ -624,6 +681,13 @@ def _resolve_cohort(
     ):
         raise ProductPromotionError("product_promotion_cost_cohort_identity_differs")
     return tuple(sorted(cohort, key=lambda item: item.backtest.request.cost_profile_key))
+
+
+def _cohort_target_fingerprint(item: ExperimentCellResult) -> str:
+    """Costs pair on the executed target, including the exact timing input and floor."""
+    if item.timing is not None:
+        return item.timing.fingerprint
+    return item.strategy.target_fingerprint
 
 
 def _strategy_semantic_key(item: ExperimentCellResult) -> tuple[object, ...]:
@@ -669,18 +733,15 @@ def _selected_signal_bindings(
         document = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise ProductPromotionError("product_promotion_signal_manifest_is_unreadable") from error
-    if (
-        document.get("materialization_id") != materialization_id
-        or document.get("dataset_id") != str(dataset_id)
-    ):
+    if document.get("materialization_id") != materialization_id or document.get(
+        "dataset_id"
+    ) != str(dataset_id):
         raise ProductPromotionError("product_promotion_signal_manifest_identity_differs")
     bindings = document.get("signal_bindings")
     if not isinstance(bindings, list):
         raise ProductPromotionError("product_promotion_signal_bindings_are_absent")
     by_id = {
-        str(item.get("signal_definition_id")): item
-        for item in bindings
-        if isinstance(item, dict)
+        str(item.get("signal_definition_id")): item for item in bindings if isinstance(item, dict)
     }
     try:
         selected = tuple(dict(by_id[key]) for key in ordered_signal_definition_ids)
@@ -762,17 +823,13 @@ def _resolved_configuration(
         _jsonable(
             {
                 "schema": "migratory_bird.product_resolved_configuration.v0.24",
-                "contract_release_sha256": (
-                    current_release_manifest().contract_release.manifest_sha256
-                ),
+                "contract_release_sha256": (context.contract_release_sha256),
                 "source_plan_fingerprint": result.plan_fingerprint,
                 "run_context_id": context.run_context_id,
                 "research_activation_channel": context.activation_channel,
                 "research_asset_pool_revision_id": context.asset_pool_revision_id,
                 "research_asset_selection": selection.model_dump(mode="json"),
-                "dataset_bindings": [
-                    item.identity_document() for item in context.dataset_bindings
-                ],
+                "dataset_bindings": [item.identity_document() for item in context.dataset_bindings],
                 "factor_definition_ids": result.factors.definition_ids,
                 "factor_dataset_revision_ids": result.factors.dataset_revision_ids,
                 "selected_signal_bindings": signal_bindings,
@@ -783,9 +840,7 @@ def _resolved_configuration(
                     "schedule_fingerprint": selected.strategy.schedule.schedule_fingerprint,
                     "schedule_key": selected.strategy.schedule.schedule_key,
                 },
-                "market_execution_environment_key": (
-                    context.market_execution_environment_key
-                ),
+                "market_execution_environment_key": (context.market_execution_environment_key),
                 "benchmark_dataset_revision_id": benchmark_revision_id,
                 "window": context.window.identity_document(),
                 "production_binding": {
@@ -822,9 +877,13 @@ def _research_quality_document(
     quality_gate_id: uuid.UUID,
     dataset_revision_ids: set[uuid.UUID],
 ) -> dict[str, object]:
-    gate = connection.execute(
-        select(_QUALITY_GATE).where(_QUALITY_GATE.c.quality_gate_id == quality_gate_id)
-    ).mappings().one_or_none()
+    gate = (
+        connection.execute(
+            select(_QUALITY_GATE).where(_QUALITY_GATE.c.quality_gate_id == quality_gate_id)
+        )
+        .mappings()
+        .one_or_none()
+    )
     if gate is None:
         raise ProductPromotionError("product_promotion_quality_gate_is_absent")
     pending = set(dataset_revision_ids)
@@ -837,9 +896,13 @@ def _research_quality_document(
         if not batch:
             break
         all_revisions.update(batch)
-        rows = connection.execute(
-            select(_DATASET_INPUT).where(_DATASET_INPUT.c.dataset_revision_id.in_(batch))
-        ).mappings().all()
+        rows = (
+            connection.execute(
+                select(_DATASET_INPUT).where(_DATASET_INPUT.c.dataset_revision_id.in_(batch))
+            )
+            .mappings()
+            .all()
+        )
         inputs.extend(cast(Iterable[Mapping[str, object]], rows))
         for row in rows:
             kind = row["input_kind"]
@@ -850,29 +913,41 @@ def _research_quality_document(
                 qualified_ids.add(input_id)
             elif kind == "source_snapshot":
                 source_ids.add(input_id)
-    revisions = connection.execute(
-        select(_DATASET_REVISION).where(
-            _DATASET_REVISION.c.dataset_revision_id.in_(all_revisions)
+    revisions = (
+        connection.execute(
+            select(_DATASET_REVISION).where(
+                _DATASET_REVISION.c.dataset_revision_id.in_(all_revisions)
+            )
         )
-    ).mappings().all()
-    assessments = connection.execute(
-        select(_DATASET_QUALITY).where(
-            _DATASET_QUALITY.c.dataset_revision_id.in_(all_revisions)
+        .mappings()
+        .all()
+    )
+    assessments = (
+        connection.execute(
+            select(_DATASET_QUALITY).where(
+                _DATASET_QUALITY.c.dataset_revision_id.in_(all_revisions)
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     qualified = (
         connection.execute(
             select(_QUALIFIED_IMPORT).where(
                 _QUALIFIED_IMPORT.c.import_snapshot_id.in_(qualified_ids)
             )
-        ).mappings().all()
+        )
+        .mappings()
+        .all()
         if qualified_ids
         else []
     )
     sources = (
         connection.execute(
             select(_SOURCE_SNAPSHOT).where(_SOURCE_SNAPSHOT.c.snapshot_id.in_(source_ids))
-        ).mappings().all()
+        )
+        .mappings()
+        .all()
         if source_ids
         else []
     )
@@ -911,16 +986,10 @@ def _load_existing_evidence(
         "source_experiment_identity": prepared.evidence.source_experiment_identity,
         "source_plan_fingerprint": prepared.evidence.source_plan_fingerprint,
         "decision_schedule_key": prepared.evidence.decision_schedule_key,
-        "market_execution_environment_key": (
-            prepared.evidence.market_execution_environment_key
-        ),
+        "market_execution_environment_key": (prepared.evidence.market_execution_environment_key),
         "benchmark_policy_key": prepared.evidence.benchmark_policy_key,
-        "benchmark_subject_security_key": (
-            prepared.evidence.benchmark_subject_security_key
-        ),
-        "benchmark_dataset_revision_id": str(
-            prepared.evidence.benchmark_dataset_revision_id
-        ),
+        "benchmark_subject_security_key": (prepared.evidence.benchmark_subject_security_key),
+        "benchmark_dataset_revision_id": str(prepared.evidence.benchmark_dataset_revision_id),
         "coverage_start": prepared.evidence.coverage_start.isoformat(),
         "coverage_end": prepared.evidence.coverage_end.isoformat(),
         "resolved_configuration": prepared.evidence.resolved_configuration,
@@ -935,8 +1004,7 @@ def _load_existing_evidence(
     if not isinstance(raw_partitions, list):
         raise ProductPromotionError("product_promotion_existing_evidence_is_invalid")
     partitions = tuple(
-        ProductResearchEvidencePartition.model_validate(item)
-        for item in raw_partitions
+        ProductResearchEvidencePartition.model_validate(item) for item in raw_partitions
     )
     for item in partitions:
         path = (root / item.object_uri).resolve()
@@ -964,25 +1032,30 @@ def _verify_persisted_evidence(
     if (
         version_row["product_definition_id"] != prepared.product_definition_id
         or version_row["product_version_id"] != prepared.product_version_id
+        or version_row["resolved_configuration"] != prepared.version.resolved_configuration
     ):
         raise ProductPromotionError("product_promotion_existing_version_identity_differs")
-    evidence = connection.execute(
-        select(_EVIDENCE).where(
-            _EVIDENCE.c.product_version_id == prepared.product_version_id
+    evidence = (
+        connection.execute(
+            select(_EVIDENCE).where(_EVIDENCE.c.product_version_id == prepared.product_version_id)
         )
-    ).mappings().one_or_none()
-    partitions = connection.execute(
-        select(_PARTITION).where(
-            _PARTITION.c.product_research_evidence_id
-            == prepared.product_research_evidence_id
+        .mappings()
+        .one_or_none()
+    )
+    partitions = (
+        connection.execute(
+            select(_PARTITION).where(
+                _PARTITION.c.product_research_evidence_id == prepared.product_research_evidence_id
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     if (
         evidence is None
-        or evidence["product_research_evidence_id"]
-        != prepared.product_research_evidence_id
-        or evidence["evidence_fingerprint"]
-        != prepared.evidence.evidence_fingerprint
+        or evidence["resolved_configuration"] != prepared.evidence.resolved_configuration
+        or evidence["product_research_evidence_id"] != prepared.product_research_evidence_id
+        or evidence["evidence_fingerprint"] != prepared.evidence.evidence_fingerprint
         or evidence["manifest_uri"] != prepared.evidence.manifest_uri
         or evidence["manifest_hash"] != prepared.evidence.manifest_hash
         or int(cast(int, evidence["row_count"])) != prepared.evidence.row_count
@@ -990,8 +1063,7 @@ def _verify_persisted_evidence(
     ):
         raise ProductPromotionError("product_promotion_existing_database_evidence_differs")
     expected_partitions = {
-        item.cost_profile_key: item.model_dump(mode="json")
-        for item in prepared.evidence.partitions
+        item.cost_profile_key: item.model_dump(mode="json") for item in prepared.evidence.partitions
     }
     observed_partitions = {
         str(item["cost_profile_key"]): {
@@ -1071,9 +1143,7 @@ def _source_warning_codes(value: object) -> set[str]:
             elif isinstance(candidate, Iterable) and not isinstance(
                 candidate, (str, bytes, Mapping)
             ):
-                found.update(
-                    item for item in candidate if isinstance(item, str) and item
-                )
+                found.update(item for item in candidate if isinstance(item, str) and item)
         if value.get("severity") == "warning":
             reason_code = value.get("reason_code")
             if isinstance(reason_code, str) and reason_code:

@@ -16,7 +16,9 @@ import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
+from time import sleep
 from typing import Any
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from sqlalchemy import Engine, and_, func, insert, select
@@ -27,12 +29,9 @@ from style_rotation.data.refresh.planning import ProviderRawResponse
 from style_rotation.persistence.v024_schema import V024_METADATA
 
 STATE_STREET_SPY_HOLDINGS_URL = (
-    "https://www.ssga.com/library-content/products/fund-data/etfs/us/"
-    "holdings-daily-us-en-spy.xlsx"
+    "https://www.ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-spy.xlsx"
 )
-NASDAQ_LISTED_URL = (
-    "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
-)
+NASDAQ_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt"
 OTHER_LISTED_URL = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt"
 
 _OTHER_EXCHANGE_TO_MIC = {
@@ -85,6 +84,7 @@ class CurrentSp500Evidence:
     other_listed_payload_hash: str
     constituents: tuple[CurrentSp500Constituent, ...]
     excluded_non_security_rows: tuple[dict[str, str], ...]
+    reviewed_symbol_mappings: tuple[dict[str, str], ...] = ()
 
     @property
     def fingerprint(self) -> str:
@@ -100,6 +100,10 @@ class CurrentMembershipPublication:
     coverage_end: date
     knowledge_cutoff_at: datetime
     reused: bool
+
+
+class PublicEvidenceUnavailableError(RuntimeError):
+    """A required current-membership source remains unavailable after retries."""
 
 
 def fetch_public_evidence(
@@ -122,17 +126,32 @@ def fetch_public_evidence(
             "Accept": "*/*",
         },
     )
-    with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
-        payload = response.read()
-        fetched_at = datetime.now(UTC)
-        metadata: dict[str, object] = {
-            "series_key": series_key,
-            "media_type": response.headers.get_content_type(),
-            "final_url": response.geturl(),
-            "status_code": int(response.status),
-            "headers": dict(response.headers.items()),
-            "provider_key": provider_key,
-        }
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=timeout_seconds) as response:  # noqa: S310
+                payload = response.read()
+                fetched_at = datetime.now(UTC)
+                metadata: dict[str, object] = {
+                    "series_key": series_key,
+                    "media_type": response.headers.get_content_type(),
+                    "final_url": response.geturl(),
+                    "status_code": int(response.status),
+                    "headers": dict(response.headers.items()),
+                    "provider_key": provider_key,
+                }
+            break
+        except (URLError, TimeoutError, ConnectionError) as error:
+            retryable = not isinstance(error, HTTPError) or error.code in {
+                408,
+                429,
+                500,
+                502,
+                503,
+                504,
+            }
+            if not retryable or attempt == 2:
+                raise PublicEvidenceUnavailableError(provider_key) from error
+            sleep(2**attempt)
     if not payload:
         raise ValueError(f"{provider_key} returned an empty evidence payload")
     return ProviderRawResponse(
@@ -160,8 +179,7 @@ def parse_current_sp500_evidence(
     as_of, rows = _parse_state_street_rows(state_street_payload)
     if as_of > target_session:
         raise ValueError(
-            "State Street holdings date is after the production target: "
-            f"{as_of} > {target_session}"
+            f"State Street holdings date is after the production target: {as_of} > {target_session}"
         )
     if (target_session - as_of).days > CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS:
         raise ValueError(
@@ -175,6 +193,7 @@ def parse_current_sp500_evidence(
     constituents: list[CurrentSp500Constituent] = []
     excluded: list[dict[str, str]] = []
     unresolved: list[str] = []
+    reviewed_mappings: list[dict[str, str]] = []
     for row in rows:
         name = row.get("Name", "").strip()
         symbol = row.get("Ticker", "").strip().upper()
@@ -185,6 +204,29 @@ def parse_current_sp500_evidence(
             excluded.append({"kind": "contra", "name": name, "symbol": symbol})
             continue
         yahoo_symbol = _provider_symbol(symbol)
+        # The fund file temporarily uses Bloomberg's placeholder after the
+        # September 10 holding-company reorganization. Never infer an alias
+        # from a similar name, drop the holding, or apply it before effectiveness.
+        if (
+            symbol == "2682320D"
+            and name == "FALCON TOPCO INC"
+            and row.get("Identifier", "").strip().upper() == "30609A109"
+            and as_of >= date(2026, 9, 10)
+        ):
+            yahoo_symbol = "OKE"
+            reviewed_mappings.append(
+                {
+                    "source_symbol": symbol,
+                    "cusip": "30609A109",
+                    "listed_symbol": "OKE",
+                    "effective_from": "2026-09-10",
+                    "source_url": "https://www.sec.gov/Archives/edgar/data/1039684/"
+                    "000119312526377023/d405989d8k.htm",
+                    "completion_source_url": "https://ir.oneok.com/news-and-events/"
+                    "press-releases/2026/09-10-2026-211556751",
+                    "reason": "one_for_one_holding_company_reorganization_same_trading_symbol",
+                }
+            )
         matches = listings_by_symbol.get(yahoo_symbol, ())
         if len(matches) != 1:
             unresolved.append(symbol)
@@ -193,8 +235,7 @@ def parse_current_sp500_evidence(
         venue_mic = listing["venue_mic"]
         if listing["is_etf"] != "N" or venue_mic not in _SUPPORTED_CURRENT_VENUES:
             unresolved.append(
-                f"{symbol}:invalid_listing_type_or_venue:{listing['is_etf']}:"
-                f"{venue_mic}"
+                f"{symbol}:invalid_listing_type_or_venue:{listing['is_etf']}:{venue_mic}"
             )
             continue
         cusip = row.get("Identifier", "").strip().upper()
@@ -236,12 +277,11 @@ def parse_current_sp500_evidence(
         as_of_session=as_of,
         knowledge_cutoff_at=knowledge_cutoff_at,
         state_street_payload_hash=hashlib.sha256(state_street_payload).hexdigest(),
-        nasdaq_listed_payload_hash=hashlib.sha256(
-            nasdaq_listed_payload
-        ).hexdigest(),
+        nasdaq_listed_payload_hash=hashlib.sha256(nasdaq_listed_payload).hexdigest(),
         other_listed_payload_hash=hashlib.sha256(other_listed_payload).hexdigest(),
         constituents=ordered,
         excluded_non_security_rows=tuple(excluded),
+        reviewed_symbol_mappings=tuple(reviewed_mappings),
     )
 
 
@@ -279,9 +319,12 @@ class CurrentSp500MembershipRepository:
             f"MigratoryBird-v0.24:current-membership-evidence:{fingerprint}",
         )
         with self._engine.begin() as connection:
-            if connection.scalar(
-                select(_ARTIFACT.c.artifact_id).where(_ARTIFACT.c.artifact_id == artifact_id)
-            ) is None:
+            if (
+                connection.scalar(
+                    select(_ARTIFACT.c.artifact_id).where(_ARTIFACT.c.artifact_id == artifact_id)
+                )
+                is None
+            ):
                 connection.execute(
                     insert(_ARTIFACT).values(
                         artifact_id=artifact_id,
@@ -317,8 +360,7 @@ class CurrentSp500MembershipRepository:
                     )
                     .where(
                         and_(
-                            _UNIVERSE.c.universe_definition_id
-                            == universe_definition_id,
+                            _UNIVERSE.c.universe_definition_id == universe_definition_id,
                             _MEMBERSHIP_REVISION.c.coverage_end <= target_session,
                             _MEMBERSHIP_REVISION.c.coverage_end
                             >= target_session
@@ -339,9 +381,7 @@ class CurrentSp500MembershipRepository:
             count = connection.scalar(
                 select(func.count())
                 .select_from(_MEMBERSHIP)
-                .where(
-                    _MEMBERSHIP.c.membership_revision_id == row["membership_revision_id"]
-                )
+                .where(_MEMBERSHIP.c.membership_revision_id == row["membership_revision_id"])
             )
         return CurrentMembershipPublication(
             universe_definition_id=row["universe_definition_id"],
@@ -412,11 +452,14 @@ class CurrentSp500MembershipRepository:
                     knowledge_cutoff_at=evidence.knowledge_cutoff_at,
                     reused=True,
                 )
-            if connection.scalar(
-                select(_UNIVERSE.c.universe_definition_id).where(
-                    _UNIVERSE.c.universe_definition_id == universe_definition_id
+            if (
+                connection.scalar(
+                    select(_UNIVERSE.c.universe_definition_id).where(
+                        _UNIVERSE.c.universe_definition_id == universe_definition_id
+                    )
                 )
-            ) is None:
+                is None
+            ):
                 connection.execute(
                     insert(_UNIVERSE).values(
                         universe_definition_id=universe_definition_id,
@@ -481,9 +524,7 @@ class CurrentSp500MembershipRepository:
                         "membership_mode": "current_snapshot",
                         "current_member_count": len(members),
                         "venue_counts": dict(sorted(exchange_counts.items())),
-                        "excluded_non_security_rows": list(
-                            evidence.excluded_non_security_rows
-                        ),
+                        "excluded_non_security_rows": list(evidence.excluded_non_security_rows),
                         "historical_pit_claimed": False,
                         "source_is_official_index_constituent_file": False,
                         "source_proxy": "State Street SPY daily holdings",
@@ -500,9 +541,7 @@ class CurrentSp500MembershipRepository:
                         "effective_from": member["effective_from"],
                         "effective_to": member["effective_to"],
                         "known_at": evidence.knowledge_cutoff_at,
-                        "knowledge_class": (
-                            "current_public_proxy_nasdaq_trader_listing_confirmed"
-                        ),
+                        "knowledge_class": ("current_public_proxy_nasdaq_trader_listing_confirmed"),
                         "source_fingerprint": member["source_fingerprint"],
                     }
                     for member in members
@@ -570,17 +609,15 @@ class CurrentSp500MembershipRepository:
         symbol_map: dict[str, set[uuid.UUID]] = {}
         for row in identifier_rows:
             if row["provider_key"] == "state_street_spy" and row["identifier_type"] == "cusip":
-                cusip_map.setdefault(str(row["identifier_value"]), set()).add(
-                    row["security_sid"]
-                )
+                cusip_map.setdefault(str(row["identifier_value"]), set()).add(row["security_sid"])
             if row["provider_key"] == "yahoo_yfinance" and row["identifier_type"] in {
                 "acquisition_symbol_hint",
                 "acquisition_symbol_current",
                 "provider_symbol",
             }:
-                symbol_map.setdefault(
-                    _provider_symbol(str(row["identifier_value"])), set()
-                ).add(row["security_sid"])
+                symbol_map.setdefault(_provider_symbol(str(row["identifier_value"])), set()).add(
+                    row["security_sid"]
+                )
         listing_map: dict[uuid.UUID, list[dict[str, Any]]] = {}
         for row in connection.execute(select(_LISTING)).mappings():
             listing_map.setdefault(row["security_sid"], []).append(dict(row))
@@ -658,7 +695,7 @@ class CurrentSp500MembershipRepository:
                 (
                     "nasdaq_trader",
                     "listed_symbol_exchange",
-                    f"{item.listing_source}:{item.source_symbol}:"
+                    f"{item.listing_source}:{item.yahoo_symbol}:"
                     f"{item.exchange_code}:{item.venue_mic}",
                 ),
                 ("yahoo_yfinance", "acquisition_symbol_current", item.yahoo_symbol),
@@ -679,11 +716,14 @@ class CurrentSp500MembershipRepository:
                     uuid.NAMESPACE_URL,
                     f"MigratoryBird-v0.24:identifier:{fingerprint}",
                 )
-                if connection.scalar(
-                    select(_IDENTIFIER.c.identifier_interval_id).where(
-                        _IDENTIFIER.c.identifier_interval_id == identifier_id
+                if (
+                    connection.scalar(
+                        select(_IDENTIFIER.c.identifier_interval_id).where(
+                            _IDENTIFIER.c.identifier_interval_id == identifier_id
+                        )
                     )
-                ) is None:
+                    is None
+                ):
                     connection.execute(
                         insert(_IDENTIFIER).values(
                             identifier_interval_id=identifier_id,
@@ -746,9 +786,7 @@ def _parse_state_street_rows(payload: bytes) -> tuple[date, tuple[dict[str, str]
                 value = shared[int(value)]
             values[column] = value
         rows.append(values)
-    holdings_text = next(
-        (row.get("B", "") for row in rows if row.get("A") == "Holdings:"), ""
-    )
+    holdings_text = next((row.get("B", "") for row in rows if row.get("A") == "Holdings:"), "")
     try:
         as_of = datetime.strptime(holdings_text, "As of %d-%b-%Y").date()
     except ValueError as error:

@@ -10,9 +10,7 @@ import pytest
 from style_rotation.data.current_membership import parse_current_sp500_evidence
 
 
-def _payloads(
-    *, as_of: date = date(2026, 9, 2), count: int = 500
-) -> tuple[bytes, bytes, bytes]:
+def _payloads(*, as_of: date = date(2026, 9, 2), count: int = 500) -> tuple[bytes, bytes, bytes]:
     headings = [
         "Name",
         "Ticker",
@@ -35,8 +33,7 @@ def _payloads(
         "Round Lot Size|ETF|NextShares"
     ]
     other_rows = [
-        "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|"
-        "Test Issue|NASDAQ Symbol"
+        "ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot Size|Test Issue|NASDAQ Symbol"
     ]
     for ordinal in range(count):
         symbol = f"T{ordinal:04d}"
@@ -54,13 +51,9 @@ def _payloads(
             ]
         )
         if ordinal == 0:
-            other_rows.append(
-                f"{symbol}|Issuer {ordinal}|Z|{symbol}|N|100|N|{symbol}"
-            )
+            other_rows.append(f"{symbol}|Issuer {ordinal}|Z|{symbol}|N|100|N|{symbol}")
         else:
-            nasdaq_rows.append(
-                f"{symbol}|Issuer {ordinal}|Q|N|N|100|N|N"
-            )
+            nasdaq_rows.append(f"{symbol}|Issuer {ordinal}|Q|N|N|100|N|N")
     rows.extend(
         [
             ["US DOLLAR", "-", "999USDZ92", "-", "0.1", "-", "1", "USD"],
@@ -169,3 +162,165 @@ def test_current_membership_rejects_future_stale_or_unresolved_evidence() -> Non
             target_session=date(2026, 9, 2),
             knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
         )
+
+
+def test_public_evidence_retries_transient_failure_without_changing_payload(monkeypatch):
+    from email.message import Message
+    from urllib.error import URLError
+
+    from style_rotation.data import current_membership as module
+
+    class Response(io.BytesIO):
+        headers = Message()
+        status = 200
+
+        def geturl(self):
+            return "https://example.test/listed.txt"
+
+    attempts = []
+
+    def request(*args, **kwargs):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise URLError(TimeoutError())
+        return Response(b"exact source bytes")
+
+    monkeypatch.setattr(module, "urlopen", request)
+    monkeypatch.setattr(module, "sleep", lambda _: None)
+    result = module.fetch_public_evidence(
+        provider_key="nasdaq_trader",
+        url="https://example.test/listed.txt",
+        series_key="test",
+        user_agent="test-evidence-reader",
+    )
+    assert result.payload == b"exact source bytes"
+    assert len(attempts) == 2
+
+
+@pytest.mark.parametrize("status,attempt_count", [(404, 1), (503, 3)])
+def test_public_evidence_stops_with_explicit_source_failure(monkeypatch, status, attempt_count):
+    from urllib.error import HTTPError
+
+    from style_rotation.data import current_membership as module
+
+    attempts = []
+
+    def request(*args, **kwargs):
+        attempts.append(1)
+        raise HTTPError("https://example.test", status, "unavailable", {}, None)
+
+    monkeypatch.setattr(module, "urlopen", request)
+    monkeypatch.setattr(module, "sleep", lambda _: None)
+    with pytest.raises(module.PublicEvidenceUnavailableError, match="nasdaq_trader"):
+        module.fetch_public_evidence(
+            provider_key="nasdaq_trader",
+            url="https://example.test/listed.txt",
+            series_key="test",
+            user_agent="test-evidence-reader",
+        )
+    assert len(attempts) == attempt_count
+
+
+@pytest.mark.parametrize(
+    "as_of,cusip,listed,accepted",
+    [
+        (date(2026, 9, 10), "30609A109", True, True),
+        (date(2026, 9, 9), "30609A109", True, False),
+        (date(2026, 9, 10), "30609A108", True, False),
+        (date(2026, 9, 10), "30609A109", False, False),
+    ],
+)
+def test_reviewed_placeholder_requires_identity_date_and_official_listing(
+    monkeypatch, as_of, cusip, listed, accepted
+):
+    from style_rotation.data import current_membership as module
+
+    payload, nasdaq, other = _payloads(as_of=as_of)
+    _, rows = module._parse_state_street_rows(payload)
+    replacement = dict(rows[0], Name="FALCON TOPCO INC", Ticker="2682320D", Identifier=cusip)
+    monkeypatch.setattr(
+        module, "_parse_state_street_rows", lambda _: (as_of, (replacement, *rows[1:]))
+    )
+    if listed:
+        other = other.replace(
+            b"File Creation Time:", b"OKE|ONEOK Inc.|N|OKE|N|100|N|OKE\nFile Creation Time:"
+        )
+    if not accepted:
+        with pytest.raises(ValueError, match="unresolved securities"):
+            module.parse_current_sp500_evidence(
+                payload,
+                nasdaq,
+                other,
+                target_session=as_of,
+                knowledge_cutoff_at=datetime(2026, 9, 14, tzinfo=UTC),
+            )
+        return
+    result = module.parse_current_sp500_evidence(
+        payload,
+        nasdaq,
+        other,
+        target_session=as_of,
+        knowledge_cutoff_at=datetime(2026, 9, 14, tzinfo=UTC),
+    )
+    match = next(item for item in result.constituents if item.yahoo_symbol == "OKE")
+    assert match.source_symbol == "2682320D"
+    assert match.cusip == cusip
+    assert match.venue_mic == "XNYS"
+    assert len(result.constituents) == 500
+    assert result.reviewed_symbol_mappings[0]["listed_symbol"] == "OKE"
+
+
+def test_windows_unicode_certificate_path_preserves_trust_bundle(tmp_path, monkeypatch):
+    import os
+
+    from style_rotation.data.etf import acquisition as module
+
+    if os.name != "nt":
+        pytest.skip("Windows libcurl path regression")
+    source = tmp_path / "证书" / "cacert.pem"
+    source.parent.mkdir()
+    source.write_bytes(b"unchanged certificate bytes")
+    monkeypatch.setattr(module.certifi, "where", lambda: str(source))
+    monkeypatch.setattr(module.tempfile, "gettempdir", lambda: str(tmp_path))
+    module._curl_ca_bundle.cache_clear()
+    try:
+        copied = module._curl_ca_bundle()
+        assert copied.isascii()
+        assert module.Path(copied).read_bytes() == source.read_bytes()
+    finally:
+        module._curl_ca_bundle.cache_clear()
+
+
+def test_yahoo_transient_retry_preserves_verified_session_and_exact_response(monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from style_rotation.data.etf import acquisition as module
+
+    body = json.dumps({"chart": {"error": None, "result": [{"timestamp": [1789128000]}]}}).encode()
+    options = []
+    calls = []
+
+    class Session:
+        def __init__(self, **kwargs):
+            options.append(kwargs)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def get(self, url, **kwargs):
+            calls.append(url)
+            if len(calls) == 1:
+                raise module.CurlTimeout("transient timeout")
+            return SimpleNamespace(content=body, status_code=200, headers={}, url=url)
+
+    monkeypatch.setattr(module, "Session", Session)
+    monkeypatch.setattr(module, "sleep", lambda _: None)
+    result = module.DirectYahooChartAdapter().fetch("SPY", date(2026, 9, 11), date(2026, 9, 12))
+    assert result.payload == body
+    assert calls[0] == calls[1]
+    assert options[0].get("verify", True) is True
+    assert module.CurlOpt.CAINFO in options[0]["curl_options"]

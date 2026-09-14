@@ -119,6 +119,7 @@ export function buildCurrentExperimentDraft(
       schedules: [...state.schedules].sort(),
       research_mode: "exploratory",
       defense_variant_key: state.defenseVariantKey,
+      ...(state.timing ? { timing: state.timing } : {}),
     }],
   };
 }

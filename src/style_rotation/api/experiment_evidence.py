@@ -9,6 +9,7 @@ import uuid
 import zipfile
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import numpy as np
@@ -34,9 +35,7 @@ def experiment_evidence_archive(
 
     members: dict[str, bytes] = {}
     factor_files: list[dict[str, object]] = []
-    factor_dataset_keys = tuple(
-        sorted({item.dataset_key for item in result.factors.datasets})
-    )
+    factor_dataset_keys = tuple(sorted({item.dataset_key for item in result.factors.datasets}))
     for dataset_key in factor_dataset_keys:
         datasets = result.factors.datasets_for(dataset_key)
         name = f"factors/{_safe(dataset_key)}.parquet"
@@ -116,14 +115,26 @@ def experiment_evidence_archive(
         windows_name = f"{stem}/evaluation-windows.parquet"
         metrics_name = f"{stem}/evaluation-metrics.parquet"
         members[target_name] = _parquet_bytes(cell.strategy.targets)
-        members[decision_name] = _json_bytes(
-            [asdict(item) for item in cell.strategy.decisions]
-        )
+        members[decision_name] = _json_bytes([asdict(item) for item in cell.strategy.decisions])
         members[path_name] = _parquet_bytes(cell.backtest.daily_path)
         members[trade_name] = _parquet_bytes(cell.backtest.trades)
         members[holdings_name] = _parquet_bytes(cell.backtest.holdings)
         members[windows_name] = _parquet_bytes(cell.evaluation.windows)
         members[metrics_name] = _parquet_bytes(cell.evaluation.metrics)
+        timing_members = {}
+        if cell.timing is not None:
+            timing_name = f"{stem}/market-timing.json"
+            members[timing_name] = _json_bytes(
+                {
+                    "method": cell.timing.method.model_dump(mode="json"),
+                    "input_binding": cell.timing.stream.binding.model_dump(mode="json"),
+                    "events": [item.model_dump(mode="json") for item in cell.timing.stream.events],
+                    "decisions": [asdict(item) for item in cell.timing.decisions],
+                    "parent_target_fingerprint": cell.timing.parent_target_fingerprint,
+                    "fingerprint": cell.timing.fingerprint,
+                }
+            )
+            timing_members["market_timing"] = timing_name
         branch_records.append(
             {
                 "experiment_run_id": cell.experiment_run_id,
@@ -141,6 +152,7 @@ def experiment_evidence_archive(
                 "quality_status": cell.evaluation.quality_status,
                 "execution_stats": asdict(cell.backtest.stats),
                 "archive_members": {
+                    **timing_members,
                     "strategy_targets": target_name,
                     "strategy_decisions": decision_name,
                     "daily_path": path_name,
@@ -266,7 +278,7 @@ def _json_default(value: object) -> object:
         return asdict(value)
     if isinstance(value, (date, datetime)):
         return value.isoformat()
-    if isinstance(value, (uuid.UUID, Path)):
+    if isinstance(value, (uuid.UUID, Path, Decimal)):
         return str(value)
     if isinstance(value, np.generic):
         return value.item()

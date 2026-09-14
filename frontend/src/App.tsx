@@ -53,7 +53,7 @@ function EpochBoundRoutes({ epoch }: { epoch: string }) {
 function RuntimeBoundRoutes() {
   const runtime = useCurrentRuntimeStatus();
   if (runtime.isLoading) {
-    return <div className="page" role="status">Validating v0.24 browser session…</div>;
+    return <div className="page" role="status">Validating browser session…</div>;
   }
   if (runtime.data?.workspace_compatibility_epoch) {
     return <EpochBoundRoutes

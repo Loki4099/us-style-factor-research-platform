@@ -1,0 +1,1836 @@
+{
+  "backtest_policy": {
+    "benchmark": {
+      "holding_policy": "buy_and_hold",
+      "initialization": "normalize_to_one_at_requested_start",
+      "price_field_ref": {
+        "dataset_key": "market_daily_bar",
+        "field_name": "close_adj"
+      },
+      "primary_series_cost_policy": "frictionless",
+      "resolution_rule": "from_resolved_market_execution_environment",
+      "return_semantics": "system_total_return_close_adj"
+    },
+    "blocked_order_capital_rule": "blocked_positions_have_priority_leave_unavailable_buy_budget_in_cash_never_add_leverage",
+    "boundary_tie_execution_rule": "preserve_declared_fractional_slot_shares_at_selection_boundary",
+    "corporate_action_rule": "already_in_adjusted_coordinate_never_apply_twice",
+    "cost_profiles": [
+      {
+        "applies_to": "each_buy_and_sell_notional_once",
+        "basis_points_per_side": 10,
+        "cost_formula": "gross_traded_notional_times_bps_div_10000",
+        "cost_scope": "all_in_linear_execution_friction",
+        "profile_key": "standard_10bps_per_side",
+        "round_trip_interpretation": "two_sides_no_additional_multiplier"
+      },
+      {
+        "applies_to": "each_buy_and_sell_notional_once",
+        "basis_points_per_side": 20,
+        "cost_formula": "gross_traded_notional_times_bps_div_10000",
+        "cost_scope": "all_in_linear_execution_friction",
+        "profile_key": "stress_20bps_per_side",
+        "round_trip_interpretation": "two_sides_no_additional_multiplier"
+      }
+    ],
+    "daily_bar_fill_rule": "all_or_nothing_at_open_adj_when_direction_is_tradable_else_zero_fill",
+    "defense_constraint_rule": "preserve_frozen_exposure_and_move_tradable_sleeve_as_close_as_possible",
+    "execution_price_field_ref": {
+      "dataset_key": "market_daily_bar",
+      "field_name": "open_adj"
+    },
+    "execution_rule": "next_common_session_open_adj_after_decision_close",
+    "experiment_identity_fields": [
+      "contract_release_sha256",
+      "market_execution_environment_key",
+      "asset_pool_revision_id",
+      "factor_dataset_ids",
+      "signal_fingerprints",
+      "training_context_id",
+      "model_score_dataset_id",
+      "model_definition_and_preset",
+      "strategy_definition_and_preset",
+      "strategy_target_id",
+      "defense_definition_and_factor",
+      "decision_schedule_id",
+      "resolved_window",
+      "backtest_policy_key",
+      "benchmark_data_binding_id",
+      "cost_profile_key",
+      "reserve_rate_data_binding_id",
+      "lifecycle_evidence_fingerprints"
+    ],
+    "first_execution_return_policy": "apply_initial_trade_cost_and_open_to_close_return_on_following_execution_session",
+    "frozen_holding_rule": "preserve_position_and_retry_each_completed_market_session_until_filled_or_superseded",
+    "initial_wealth": "1.000000000000000000",
+    "lifecycle_settlement_rule": "apply_complete_evidence_on_actual_settlement_session_else_fail",
+    "missing_or_unpriced_holding": "carry_last_legal_close_only_with_frozen_or_lifecycle_evidence_else_fail",
+    "output_dataset_field_refs": [
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "gross_nav"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "net_nav"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "benchmark_nav"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "buy_notional_fraction"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "sell_notional_fraction"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "gross_traded_fraction"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "one_way_turnover"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "transaction_cost_fraction"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "target_risk_weight"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "achieved_risk_weight"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "reserve_weight"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "frozen_position_count"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "execution_shortfall_count"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "execution_constraint_reason"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "reserve_rate_staleness_days"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "reserve_rate_quality_status"
+      }
+    ],
+    "pending_target_expiry_rule": "next_strategy_target_supersedes_every_unfilled_order_from_the_prior_target",
+    "policy_key": "daily_self_financing_total_return_v1",
+    "primary_cost_profile_key": "standard_10bps_per_side",
+    "reported_strategy_series": [
+      "gross_nav",
+      "net_nav"
+    ],
+    "required_sensitivity_profile_keys": [
+      "stress_20bps_per_side"
+    ],
+    "result_path_initialization": "emit_requested_start_cash_baseline_at_wealth_one_before_first_execution",
+    "selection_buffer_state_rule": "resolve_half_k_retention_from_actual_pretrade_holdings_not_prior_target_intent",
+    "self_financing": true,
+    "strategy_target_consumption_rule": "consume_declared_positions_slot_shares_and_candidate_priority_without_top_k_reselection",
+    "strategy_target_field_ref": {
+      "dataset_key": "strategy_target",
+      "field_name": "target_weight"
+    },
+    "turnover_formula": "one_way_is_half_sum_absolute_weight_change",
+    "untradeable_new_selection_rule": "preserve_original_target_leave_unfilled_notional_in_cash_and_retry_without_rank_substitution",
+    "valuation_price_field_ref": {
+      "dataset_key": "market_daily_bar",
+      "field_name": "close_adj"
+    },
+    "valuation_rule": "daily_system_total_return_close_adj"
+  },
+  "contract_kind": "research_methods",
+  "contract_version": "0.25.0",
+  "decision_schedules": [
+    {
+      "decision_cutoff": "after_completed_session",
+      "decision_rule": "last_completed_session_of_iso_week",
+      "execution_rule": "next_common_session_open_adj",
+      "frequency": "weekly",
+      "observation_grid": "market_environment_completed_session_daily",
+      "schedule_key": "weekly"
+    },
+    {
+      "decision_cutoff": "after_completed_session",
+      "decision_rule": "last_completed_session_of_calendar_month",
+      "execution_rule": "next_common_session_open_adj",
+      "frequency": "monthly",
+      "observation_grid": "market_environment_completed_session_daily",
+      "schedule_key": "monthly"
+    }
+  ],
+  "defense_allocation_policies": [
+    {
+      "family_key": "cash_reserve_exposure_remainder",
+      "formal_eligible": false,
+      "formula_identity": "one_minus_relative_strength_risk_budget_is_dgs3mo_accruing_usd_reserve",
+      "implementation_key": "style_rotation.strategy.defense.reserve_weight_from_risk_budget",
+      "name": "DGS3MO 美元现金储备",
+      "rebalance_policy": "union_with_weekly_policy",
+      "research_hypothesis": "Relative-strength defense changes total equity exposure while the uninvested remainder accrues through a DGS3MO-proxy USD reserve balance.",
+      "research_status": "exploratory",
+      "reserve_balance": {
+        "accrual_policy": {
+          "availability_field_ref": {
+            "dataset_key": "reference_rate_observation",
+            "field_name": "available_date"
+          },
+          "dataset_role": "treasury_3mo",
+          "day_count": "act_365",
+          "missing_input_policy": "fail",
+          "rate_field_ref": {
+            "dataset_key": "reference_rate_observation",
+            "field_name": "annual_rate_percent"
+          },
+          "series_key": "dgs3mo_daily"
+        },
+        "balance_key": "usd_cash_reserve",
+        "balance_type": "uninvested_cash",
+        "component_role": "reserve_balance",
+        "currency": "USD",
+        "sleeve_weight": "1.000000000000000000",
+        "target_weight_source": "defense_budget"
+      },
+      "variant_key": "usd_cash_reserve_dgs3mo_v1",
+      "version_number": 1
+    }
+  ],
+  "defense_timing_policies": [
+    {
+      "compatible_strategy_schedule_keys": [
+        "weekly",
+        "monthly"
+      ],
+      "evaluation_schedule_key": "weekly",
+      "family_key": "rsp_spy_relative_strength_state",
+      "formula_identity": "negative_63_session_log_relative_return_rsp_vs_spy_to_annual_expanding_q75_state",
+      "implementation_key": "style_rotation.strategy.defense.build_relative_strength_defense",
+      "input_dataset_field_ref": {
+        "dataset_key": "factor_context_value_daily",
+        "field_name": "value"
+      },
+      "input_policy": {
+        "decision_cutoff": "scheduled_session_close",
+        "execution_policy": "next_common_session_open_adj",
+        "known_at_required": true,
+        "market_timing_signal_required": true,
+        "missing_input_policy": "fail",
+        "stale_input_policy": "fail"
+      },
+      "name": "RSP/SPY 63日相对强弱防御暴露控制",
+      "research_hypothesis": "Weak equal-weight breadth relative to SPY may justify reducing total equity exposure without reranking holdings.",
+      "research_status": "exploratory",
+      "rule": {
+        "alert_comparison": "greater_than_or_equal",
+        "defense": {
+          "defense_budget": "0.500000000000000000",
+          "risk_budget": "0.500000000000000000"
+        },
+        "minimum_defense_scheduled_weeks": 1,
+        "normal": {
+          "defense_budget": "0.000000000000000000",
+          "risk_budget": "1.000000000000000000"
+        },
+        "purge_scheduled_weeks": 13,
+        "risk_clear_exit": "immediate_after_minimum_week",
+        "risk_priority": true,
+        "rule_type": "rsp_spy63_relative_strength_exposure",
+        "score_transform": "negative_of_factor_value",
+        "source_factor_definition_id": "context.RSP_SPY_REL_LOGRET_63",
+        "threshold_quantile": "0.750000000000000000",
+        "threshold_schedule": "annual_expanding"
+      },
+      "variant_key": "rsp_spy63_relative_strength_exposure",
+      "version_number": 1
+    }
+  ],
+  "defenses": [
+    {
+      "allocation_policy": {
+        "capital_conservation": true,
+        "long_only": true,
+        "rerank_on_policy_event": false
+      },
+      "applicable_instrument_families": [
+        "stock"
+      ],
+      "applicable_market_keys": [
+        "US"
+      ],
+      "defensive_allocation_policy_ref": {
+        "variant_key": "usd_cash_reserve_dgs3mo_v1",
+        "version_number": 1
+      },
+      "family_key": "rsp_spy_relative_strength_state",
+      "implementation_key": "style_rotation.strategy.defense.apply_relative_strength_defense",
+      "name": "RSP/SPY 63日相对强弱防御",
+      "required_universe_keys": [
+        "sp500_current_production",
+        "sp500_historical_free_research"
+      ],
+      "research_hypothesis": "The relative-strength state machine may improve risk-adjusted outcomes by halving equity exposure when RSP underperforms SPY unusually strongly.",
+      "research_status": "exploratory",
+      "timing_policy_ref": {
+        "variant_key": "rsp_spy63_relative_strength_exposure",
+        "version_number": 1
+      },
+      "variant_key": "rsp_spy63_relative_strength_defense",
+      "version_number": 1
+    }
+  ],
+  "experiment_retention": {
+    "draft_retention": "current_browser_session_only",
+    "intermediate_retention": "ephemeral_rebuildable_until_session_expiry",
+    "operational_telemetry": "may_retain_non_research_content_metrics_and_errors",
+    "product_promotion": "allowed_only_by_atomic_copy_into_product_owned_evidence",
+    "result_retention": "ephemeral_until_session_expiry",
+    "run_input_retention": "current_browser_session_only"
+  },
+  "experiment_window_policy": {
+    "asset_fact_inputs": [
+      "asset_pool_revision_id",
+      "membership_revision_id",
+      "research_asset_state_intervals",
+      "listing_validity",
+      "market_data_coverage_and_continuity",
+      "tradability_and_valuation_state",
+      "lifecycle_evidence"
+    ],
+    "asset_layer_forbidden_inputs": [
+      "fixed_factor_warmup",
+      "fixed_model_readiness",
+      "fixed_strategy_breadth",
+      "fixed_requested_start"
+    ],
+    "asset_selection_modes": [
+      "all_pool",
+      "subset"
+    ],
+    "choice_generation": "earliest_complete_then_first_complete_session_of_each_later_calendar_year",
+    "configuration_readiness_rule": "derive_from_exact_selected_assets_factors_models_strategies_benchmark_and_defense_inputs",
+    "dataset_coverage_rule": "factor_roles_cover_input_history_result_roles_cover_requested_window",
+    "default_choice_rule": "earliest_complete",
+    "free_form_start_date": "forbidden",
+    "invalid_or_stale_choice": "reject_without_silent_date_shift",
+    "policy_key": "backend_resolved_research_window_v2",
+    "quality_floor": {
+      "all_pool_semantics": "time_local_quality_admitted_membership_with_dynamic_entry_and_exit",
+      "dynamic_pool_algorithm_key": "dynamic_time_local_pool_v1",
+      "dynamic_pool_quality_rule": "factor_coverage_through_model_readiness_and_each_decision_member_coverage_from_start",
+      "fixed_member_count": false,
+      "historical_membership_population_floor_ratio": "0.580000000000000000",
+      "maximum_blocker_count": 0,
+      "membership_change_evidence": "confirmed_or_disclosed_evidence_backed_reconstruction",
+      "membership_semantics": "pit_or_evidence_backed_historical_reconstruction",
+      "minimum_factor_coverage_ratio": "0.900000000000000000",
+      "pit_claim_policy": "never_infer_from_coverage_or_member_count",
+      "quality_floor_key": "configuration_complete_research_v2",
+      "required_asset_gate_status": "passed",
+      "result_grade_without_proven_pit": "research_grade_reconstructed",
+      "security_resolution": "exactly_one_security_for_every_member",
+      "selectable_path_market_data": "complete_adjusted_ohlcv_without_synthetic_fill",
+      "strict_subset_algorithm_key": "strict_fixed_subset_v1",
+      "subset_post_start_rule": "fixed_whitelist_intersect_time_local_membership_without_unselected_replacement",
+      "subset_semantics": "fixed_security_whitelist_intersected_with_time_local_membership",
+      "subset_start_rule": "every_selected_security_complete_through_factor_and_model_warmup",
+      "usage_profile": "research_backtest",
+      "warning_policy": "permit_only_with_bias_and_source_disclosure"
+    },
+    "readiness_owner": "experiment_runtime_after_exact_asset_factor_model_and_strategy_selection",
+    "readiness_rule": "all_selected_factor_signal_target_model_schedule_benchmark_and_execution_inputs_ready",
+    "request_mode": "backend_generated_opaque_choice",
+    "requested_end_rule": "latest_common_completed_session_or_earlier_backend_choice",
+    "resolver_outputs": [
+      "requested_start",
+      "requested_end",
+      "input_history_start",
+      "first_factor_ready_session",
+      "first_model_prediction_session",
+      "first_decision_session",
+      "first_execution_session",
+      "last_valid_decision_session",
+      "last_valid_execution_session",
+      "result_end_session"
+    ],
+    "result_comparison_start_rule": "requested_start_cash_strategy_and_benchmark_normalized_to_one"
+  },
+  "fold_policies": [
+    {
+      "embargo_groups": 0,
+      "fold_mode": "expanding_walk_forward",
+      "fold_policy_key": "daily_expanding_126_21_21_v1",
+      "group_axis": "completed_session",
+      "minimum_train_groups": 126,
+      "observation_grid": "market_environment_completed_session_daily",
+      "prediction_groups": 21,
+      "prediction_rule": "strict_out_of_fold",
+      "random_split": false,
+      "refit_rule": "never_refit_on_validation_or_prediction_rows",
+      "target_maturity_rule": "target_known_at_not_after_fold_cutoff",
+      "validation_groups": 21,
+      "validation_publication_rule": "publish_diagnostics_without_mutating_preset_or_model_state",
+      "validation_role": "diagnostic_only_never_refit_or_select_on_prediction_rows"
+    }
+  ],
+  "market_execution_environments": [
+    {
+      "applicable_instrument_families": [
+        "stock"
+      ],
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_policy_key": "spy_total_return",
+      "benchmark_subject_security_key": "v024:spy",
+      "calendar_dataset_role": "calendar",
+      "cost_profile_keys": [
+        "standard_10bps_per_side",
+        "stress_20bps_per_side"
+      ],
+      "environment_key": "us_sp500_stock_v1",
+      "execution_constraint_policy_key": "asset_state_bidirectional_v1",
+      "implementation_key": "style_rotation.experiment.market.us_sp500_stock_v1",
+      "market_key": "US",
+      "runtime_status": "active",
+      "settlement_policy_key": "same_session_position_resale_allowed_v1",
+      "supported_calendar_keys": [
+        "XNYS"
+      ],
+      "supported_currencies": [
+        "USD"
+      ],
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "valuation_dataset_role": "valuation_market"
+    },
+    {
+      "applicable_instrument_families": [
+        "etf"
+      ],
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_policy_key": "spy_total_return",
+      "benchmark_subject_security_key": "v024:spy",
+      "calendar_dataset_role": "calendar",
+      "cost_profile_keys": [
+        "standard_10bps_per_side",
+        "stress_20bps_per_side"
+      ],
+      "environment_key": "us_etf_v1",
+      "execution_constraint_policy_key": "asset_state_bidirectional_v1",
+      "implementation_key": "style_rotation.experiment.market.us_etf_v1",
+      "market_key": "US",
+      "runtime_status": "active",
+      "settlement_policy_key": "same_session_position_resale_allowed_v1",
+      "supported_calendar_keys": [
+        "XNYS"
+      ],
+      "supported_currencies": [
+        "USD"
+      ],
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "valuation_dataset_role": "valuation_market"
+    },
+    {
+      "applicable_instrument_families": [
+        "etf"
+      ],
+      "backtest_policy_key": "daily_self_financing_total_return_v1",
+      "benchmark_dataset_role": "benchmark_market",
+      "benchmark_policy_key": "csi300_total_return_510300",
+      "benchmark_subject_security_key": "cn:xshg:510300",
+      "calendar_dataset_role": "calendar",
+      "cost_profile_keys": [
+        "standard_10bps_per_side",
+        "stress_20bps_per_side"
+      ],
+      "environment_key": "cn_domestic_equity_etf_v1",
+      "execution_constraint_policy_key": "cn_etf_daily_suspension_and_directional_price_limit_v1",
+      "implementation_key": "style_rotation.experiment.market.cn_domestic_equity_etf_v1",
+      "market_key": "CN",
+      "runtime_status": "active",
+      "settlement_policy_key": "cn_etf_security_t_plus_one_v1",
+      "supported_calendar_keys": [
+        "XSHE",
+        "XSHG"
+      ],
+      "supported_currencies": [
+        "CNY"
+      ],
+      "uninvested_cash_policy_key": "constant_nav_one_v1",
+      "valuation_dataset_role": "valuation_market"
+    }
+  ],
+  "market_timing_methods": [
+    {
+      "allocation": {
+        "cash_mode": "CASH_ZERO",
+        "defensive_floor": "0.000000000000000000",
+        "neutral_exposure": "1.000000000000000000"
+      },
+      "execution": "net_once_next_legal_open_retry_exact_target",
+      "identity_fields": [
+        "parent_target_id",
+        "parent_target_fingerprint",
+        "timing_stream_fingerprint",
+        "allocation_rule",
+        "calendar_revision_id",
+        "execution_sessions"
+      ],
+      "input_dataset_field_ref": {
+        "dataset_key": "factor_value_daily",
+        "field_name": "value"
+      },
+      "method_key": "market_expanding_q80_q60_f0",
+      "name": "Daily market risk percentile f0",
+      "output_dataset_field_ref": {
+        "dataset_key": "market_timing_state_daily",
+        "field_name": "state_after"
+      },
+      "parent_target_sources": [
+        "cross_sectional",
+        "fixed_basket"
+      ],
+      "rule": {
+        "activation": "next_session",
+        "entry_percentile": "0.800000000000000000",
+        "exit_percentile": "0.600000000000000000",
+        "first_ready_policy": "neutral",
+        "minimum_reference_observations": 252,
+        "observation_frequency": "daily",
+        "percentile_tie_policy": "historical_less_than_or_equal",
+        "post_ready_missing_state": "carry_last_valid",
+        "pre_ready_state": "neutral",
+        "reference_policy": "finite_observations_strictly_before_current",
+        "risk_map": 1,
+        "rule_type": "expanding_percentile_hysteresis"
+      },
+      "target_composition": "latest_legal_parent_target_times_scalar",
+      "version_number": 1
+    },
+    {
+      "allocation": {
+        "cash_mode": "CASH_ZERO",
+        "defensive_floor": "0.500000000000000000",
+        "neutral_exposure": "1.000000000000000000"
+      },
+      "execution": "net_once_next_legal_open_retry_exact_target",
+      "identity_fields": [
+        "parent_target_id",
+        "parent_target_fingerprint",
+        "timing_stream_fingerprint",
+        "allocation_rule",
+        "calendar_revision_id",
+        "execution_sessions"
+      ],
+      "input_dataset_field_ref": {
+        "dataset_key": "factor_value_daily",
+        "field_name": "value"
+      },
+      "method_key": "market_expanding_q80_q60_f50",
+      "name": "Daily market risk percentile f50",
+      "output_dataset_field_ref": {
+        "dataset_key": "market_timing_state_daily",
+        "field_name": "state_after"
+      },
+      "parent_target_sources": [
+        "cross_sectional",
+        "fixed_basket"
+      ],
+      "rule": {
+        "activation": "next_session",
+        "entry_percentile": "0.800000000000000000",
+        "exit_percentile": "0.600000000000000000",
+        "first_ready_policy": "neutral",
+        "minimum_reference_observations": 252,
+        "observation_frequency": "daily",
+        "percentile_tie_policy": "historical_less_than_or_equal",
+        "post_ready_missing_state": "carry_last_valid",
+        "pre_ready_state": "neutral",
+        "reference_policy": "finite_observations_strictly_before_current",
+        "risk_map": 1,
+        "rule_type": "expanding_percentile_hysteresis"
+      },
+      "target_composition": "latest_legal_parent_target_times_scalar",
+      "version_number": 1
+    }
+  ],
+  "model_parameter_presets": [
+    {
+      "description": "Apply equal weight to every ordered input.",
+      "model_key": "flat_equal_weight_mean",
+      "name": "Equal inputs",
+      "preset_key": "equal_inputs_v1",
+      "semantics": {
+        "quantum": "1e-18",
+        "rounding": "half_even",
+        "weight_policy": "equal_direct_inputs"
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Weight active research dimensions equally and selected centered-rank inputs equally within each dimension.",
+      "model_key": "hierarchical_weighted_mean",
+      "name": "Equal active dimensions and components",
+      "preset_key": "active_dimension_equal_component_equal_v1",
+      "semantics": {
+        "component_weight_policy": "equal_selected_components",
+        "dimension_weight_policy": "equal_active_dimensions",
+        "missing_policy": "fail_complete_case",
+        "quantum": "1e-18",
+        "recipe_mode": "compiled_native_recipe",
+        "required_direction": "higher_is_better",
+        "required_scale": "centered_rank",
+        "rounding": "half_even"
+      },
+      "version_number": 1
+    }
+  ],
+  "models": [
+    {
+      "algorithm_identity": "final=x",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true
+      },
+      "execution_mode": "deterministic",
+      "family_key": "single_signal_identity",
+      "implementation_key": "style_rotation.runtime.aggregation_runtime.single_signal_identity",
+      "input_dataset_field_ref": {
+        "dataset_key": "signal_value_daily",
+        "field_name": "value"
+      },
+      "input_policy": {
+        "all_inputs_consumed": true,
+        "stage": 3
+      },
+      "maximum_inputs": 1,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "preserve"
+      },
+      "name": "Single signal identity",
+      "objective_semantics": {
+        "type": "deterministic_identity"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [],
+      "tie_policy": {
+        "mode": "not_applicable"
+      },
+      "training_preset_keys": [],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "Q18(sum(x_i/n)) in explicit input order",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true
+      },
+      "execution_mode": "deterministic",
+      "family_key": "flat_equal_weight_mean",
+      "implementation_key": "style_rotation.runtime.aggregation_runtime.flat_equal_weight_mean",
+      "input_dataset_field_ref": {
+        "dataset_key": "signal_value_daily",
+        "field_name": "value"
+      },
+      "input_policy": {
+        "all_inputs_consumed": true,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "Flat equal-weight mean",
+      "objective_semantics": {
+        "type": "deterministic_mean"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18"
+      },
+      "parameter_preset_keys": [
+        "equal_inputs_v1"
+      ],
+      "target_keys": [],
+      "tie_policy": {
+        "mode": "preserve_numeric_ties"
+      },
+      "training_preset_keys": [],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "component weighted mean followed by dimension weighted mean",
+      "compatibility_policy": {
+        "centered_rank_required": true,
+        "numeric": true,
+        "research_quality_floor_required": true
+      },
+      "execution_mode": "deterministic",
+      "family_key": "hierarchical_weighted_mean",
+      "implementation_key": "style_rotation.runtime.aggregation_runtime.hierarchical_weighted_mean",
+      "input_dataset_field_ref": {
+        "dataset_key": "signal_value_daily",
+        "field_name": "value"
+      },
+      "input_policy": {
+        "all_inputs_consumed": true,
+        "compiled_recipe_required": true,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 2,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "Hierarchical weighted mean",
+      "objective_semantics": {
+        "type": "deterministic_hierarchical_mean"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18"
+      },
+      "parameter_preset_keys": [
+        "active_dimension_equal_component_equal_v1"
+      ],
+      "target_keys": [],
+      "tie_policy": {
+        "mode": "preserve_numeric_ties"
+      },
+      "training_preset_keys": [],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "expanding-walk-forward OLS over an exact ordered daily feature schema",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true,
+        "same_daily_panel": true
+      },
+      "execution_mode": "supervised",
+      "family_key": "ols_cross_sectional_regression",
+      "implementation_key": "style_rotation.runtime.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_training_batch",
+        "field_name": "ordered_feature_values"
+      },
+      "input_policy": {
+        "all_selected_inputs_consumed": true,
+        "feature_schema_artifact_required": true,
+        "feature_schema_version": 2,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "OLS cross-sectional regression",
+      "objective_semantics": {
+        "oof_required": true,
+        "prediction_grid": "daily_completed_session",
+        "type": "cross_sectional_regression"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18",
+        "transform": "decision_date_cross_section_average_rank_centered"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [
+        "forward_rank_h5",
+        "forward_rank_h10",
+        "forward_rank_h21"
+      ],
+      "tie_policy": {
+        "mode": "average_rank"
+      },
+      "training_preset_keys": [
+        "expanding_daily_ols_v1",
+        "expanding_daily_ols_standardized_v2"
+      ],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "expanding-walk-forward L2 regression over an exact ordered daily feature schema",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true,
+        "same_daily_panel": true
+      },
+      "execution_mode": "supervised",
+      "family_key": "ridge_cross_sectional_regression",
+      "implementation_key": "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_training_batch",
+        "field_name": "ordered_feature_values"
+      },
+      "input_policy": {
+        "all_selected_inputs_consumed": true,
+        "feature_schema_artifact_required": true,
+        "feature_schema_version": 2,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "Ridge cross-sectional regression",
+      "objective_semantics": {
+        "oof_required": true,
+        "prediction_grid": "daily_completed_session",
+        "type": "cross_sectional_regression"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18",
+        "transform": "decision_date_cross_section_average_rank_centered"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [
+        "forward_rank_h5",
+        "forward_rank_h10",
+        "forward_rank_h21"
+      ],
+      "tie_policy": {
+        "mode": "average_rank"
+      },
+      "training_preset_keys": [
+        "expanding_daily_ridge_alpha1_v1",
+        "expanding_daily_ridge_alpha1_standardized_v2",
+        "expanding_daily_ridge_alpha10_v1"
+      ],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "deterministic single-threaded expanding-walk-forward Random Forest over an exact ordered daily feature schema",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true,
+        "same_daily_panel": true
+      },
+      "execution_mode": "supervised",
+      "family_key": "random_forest_cross_sectional_regression",
+      "implementation_key": "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_training_batch",
+        "field_name": "ordered_feature_values"
+      },
+      "input_policy": {
+        "all_selected_inputs_consumed": true,
+        "feature_schema_artifact_required": true,
+        "feature_schema_version": 2,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "Random Forest cross-sectional regression",
+      "objective_semantics": {
+        "oof_required": true,
+        "prediction_grid": "daily_completed_session",
+        "type": "cross_sectional_regression"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18",
+        "transform": "decision_date_cross_section_average_rank_centered"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [
+        "forward_rank_h5",
+        "forward_rank_h10",
+        "forward_rank_h21"
+      ],
+      "tie_policy": {
+        "mode": "average_rank"
+      },
+      "training_preset_keys": [
+        "expanding_daily_rf_balanced_v1",
+        "expanding_daily_rf_feature_subsample_v1"
+      ],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "deterministic single-threaded CPU LightGBM over an exact ordered daily feature schema",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true,
+        "same_daily_panel": true
+      },
+      "execution_mode": "supervised",
+      "family_key": "lightgbm_cross_sectional_regression",
+      "implementation_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_training_batch",
+        "field_name": "ordered_feature_values"
+      },
+      "input_policy": {
+        "all_selected_inputs_consumed": true,
+        "feature_schema_artifact_required": true,
+        "feature_schema_version": 2,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "LightGBM cross-sectional regression",
+      "objective_semantics": {
+        "oof_required": true,
+        "prediction_grid": "daily_completed_session",
+        "type": "cross_sectional_regression"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18",
+        "transform": "decision_date_cross_section_average_rank_centered"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [
+        "forward_rank_h5",
+        "forward_rank_h10",
+        "forward_rank_h21"
+      ],
+      "tie_policy": {
+        "mode": "average_rank"
+      },
+      "training_preset_keys": [
+        "expanding_daily_lightgbm_balanced_v1",
+        "expanding_daily_lightgbm_feature_subsample_v1",
+        "expanding_daily_lightgbm_shallow_50_v1",
+        "expanding_daily_lightgbm_shallow_100_v1"
+      ],
+      "version_number": 1
+    },
+    {
+      "algorithm_identity": "deterministic single-threaded CPU histogram XGBoost over an exact ordered daily feature schema",
+      "compatibility_policy": {
+        "numeric": true,
+        "research_quality_floor_required": true,
+        "same_daily_panel": true
+      },
+      "execution_mode": "supervised",
+      "family_key": "xgboost_cross_sectional_regression",
+      "implementation_key": "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_training_batch",
+        "field_name": "ordered_feature_values"
+      },
+      "input_policy": {
+        "all_selected_inputs_consumed": true,
+        "feature_schema_artifact_required": true,
+        "feature_schema_version": 2,
+        "stage": 3
+      },
+      "maximum_inputs": 256,
+      "minimum_inputs": 1,
+      "missing_policy": {
+        "mode": "complete_case_fail_closed"
+      },
+      "name": "XGBoost cross-sectional regression",
+      "objective_semantics": {
+        "oof_required": true,
+        "prediction_grid": "daily_completed_session",
+        "type": "cross_sectional_regression"
+      },
+      "ordering_policy": "explicit_input_order",
+      "output_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "output_semantics": {
+        "direction": "higher_is_better",
+        "dtype": "decimal_1e_18",
+        "transform": "decision_date_cross_section_average_rank_centered"
+      },
+      "parameter_preset_keys": [],
+      "target_keys": [
+        "forward_rank_h5",
+        "forward_rank_h10",
+        "forward_rank_h21"
+      ],
+      "tie_policy": {
+        "mode": "average_rank"
+      },
+      "training_preset_keys": [
+        "expanding_daily_xgb_balanced_v1",
+        "expanding_daily_xgb_feature_subsample_v1"
+      ],
+      "version_number": 1
+    }
+  ],
+  "result_evaluation": {
+    "annualization_calendar_days": "365.2425",
+    "annualization_trading_sessions": 252,
+    "as_of_basis": "source_result_effective_end",
+    "export_contract": "immutable_result_evaluation_bundle",
+    "full_history_comparison_scopes": [
+      "strategy_absolute",
+      "relative"
+    ],
+    "full_history_first_return_basis": "nav_0_over_initial_wealth_1",
+    "input_dataset_field_refs": [
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "session_date"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "net_nav"
+      },
+      {
+        "dataset_key": "backtest_result",
+        "field_name": "benchmark_nav"
+      }
+    ],
+    "maximum_drawdown_basis": "window_local_peak_from_normalized_wealth_1",
+    "methodology_key": "result_interval_carry_in_v1",
+    "primary_metrics": [
+      "strategy.cagr",
+      "benchmark.cagr",
+      "relative.cagr_spread",
+      "strategy.sharpe_ratio",
+      "strategy.maximum_drawdown"
+    ],
+    "read_path_mutation_policy": "forbidden",
+    "risk_free_basis": "reserve_balance_accrual_intervals",
+    "risk_free_interval_rule": "resolved_environment_cash_return_for_the_same_interval",
+    "series_identity_fields": [
+      "evaluation_id",
+      "evaluation_fingerprint",
+      "methodology_key",
+      "window_key",
+      "requested_start",
+      "requested_end",
+      "resolved_start",
+      "resolved_end"
+    ],
+    "series_operation_order": "slice_then_downsample",
+    "sharpe_excess_return_rule": "daily_net_nav_return_minus_same_interval_reserve_return",
+    "source_path_basis": "complete_strategy_and_benchmark_nav",
+    "subwindow_first_return_basis": "resolved_start_nav_over_prior_session_nav",
+    "windows": [
+      {
+        "initialization_policy": "source_path",
+        "ordinal": 0,
+        "public": true,
+        "trailing_calendar_years": null,
+        "window_key": "full_history"
+      },
+      {
+        "initialization_policy": "carry_in",
+        "ordinal": 1,
+        "public": true,
+        "trailing_calendar_years": 10,
+        "window_key": "trailing_10_years"
+      },
+      {
+        "initialization_policy": "carry_in",
+        "ordinal": 2,
+        "public": true,
+        "trailing_calendar_years": 4,
+        "window_key": "trailing_4_years"
+      },
+      {
+        "initialization_policy": "carry_in",
+        "ordinal": 3,
+        "public": true,
+        "trailing_calendar_years": 1,
+        "window_key": "trailing_1_year"
+      }
+    ]
+  },
+  "run_pipeline": {
+    "branch_graph_rule": "shared_upstream_nodes_execute_once_then_schedule_and_cost_branches_use_exact_parent_ids",
+    "factor_reuse": "reuse_exact_long_term_revision_else_compute_missing_partitions_once",
+    "frequency_dependent_stages": [
+      "sample_decision_schedule",
+      "build_strategy_targets",
+      "simulate_backtest",
+      "evaluate_results"
+    ],
+    "frequency_independent_stages": [
+      "resolve_inputs",
+      "resolve_window",
+      "resolve_or_materialize_factors",
+      "materialize_signals",
+      "assemble_training_context",
+      "train_and_score_daily_model"
+    ],
+    "incomplete_task_result_policy": "successful_branches_remain_visible_but_product_promotion_is_forbidden",
+    "model_reuse": "fit_and_score_once_per_exact_training_context_across_schedules",
+    "navigation_policy": "frontend_navigation_must_not_delete_backend_run_state",
+    "policy_key": "shared_daily_model_then_schedule_branch_v1",
+    "progress_event_fields": [
+      "experiment_run_id",
+      "stage_key",
+      "completed_units",
+      "total_units",
+      "status",
+      "updated_at"
+    ],
+    "progress_source": "backend_run_state",
+    "stage_failure_policy": "continue_independent_siblings_block_descendants_and_mark_task_incomplete",
+    "stage_order": [
+      "resolve_inputs",
+      "resolve_window",
+      "resolve_or_materialize_factors",
+      "materialize_signals",
+      "assemble_training_context",
+      "train_and_score_daily_model",
+      "sample_decision_schedule",
+      "build_strategy_targets",
+      "simulate_backtest",
+      "evaluate_results"
+    ]
+  },
+  "runtime_identity_policy": {
+    "compiled_cell_request_rule": "compile_time_cell_request_id_is_not_an_experiment_run_id",
+    "cost_branch_rule": "cost_profiles_share_one_cost_neutral_strategy_target_then_create_distinct_experiment_runs",
+    "decision_schedule_identity_fields": [
+      "calendar_revision_id",
+      "frequency",
+      "decision_session_range",
+      "execution_rule"
+    ],
+    "experiment_run_identity_resolution": "create_only_after_all_exact_upstream_and_execution_bindings_resolve",
+    "frequency_reuse_rule": "same_training_context_and_daily_score_different_decision_schedule_only",
+    "model_score_identity_fields": [
+      "training_context_id",
+      "model_state_ids",
+      "prediction_session_range"
+    ],
+    "semantic_hash_rule": "identity_hash_and_semantic_payload_use_identical_fields",
+    "strategy_target_forbidden_fields": [
+      "cell_request_id",
+      "experiment_run_id",
+      "cost_profile_key"
+    ],
+    "strategy_target_identity_fields": [
+      "contract_release_sha256",
+      "market_execution_environment_key",
+      "asset_pool_revision_id",
+      "source_score_dataset_id",
+      "strategy_definition_and_preset",
+      "decision_schedule_id",
+      "resolved_window",
+      "execution_market_data_binding_id",
+      "lifecycle_evidence_fingerprints"
+    ],
+    "training_batch_publication_rule": "experiment_local_columnar_not_lineage_artifact",
+    "training_context_forbidden_fields": [
+      "frequency",
+      "schedule_id",
+      "evaluation_cohort_version_id"
+    ],
+    "training_context_identity_fields": [
+      "model_member_id",
+      "feature_schema_id",
+      "target_definition_id",
+      "population_policy_id",
+      "asset_pool_revision_id",
+      "input_revision_ids",
+      "fold_policy_id",
+      "training_window",
+      "target_outcome_evidence_fingerprints"
+    ]
+  },
+  "schema_version": "v0.25.research_methods.v1",
+  "signal_policy": {
+    "allowed_transform_keys": [
+      "cs_rank",
+      "cs_zscore",
+      "signed_view",
+      "threshold_state",
+      "cross_event"
+    ],
+    "context_broadcast": "explicit_only",
+    "context_input_dataset_field_ref": {
+      "dataset_key": "factor_context_value_daily",
+      "field_name": "value"
+    },
+    "continuous_rank_range": "minus_one_to_one",
+    "continuous_rank_ties": "average_rank",
+    "direction_application": "after_continuous_normalization",
+    "identity_fields": [
+      "source_factor_definition_id",
+      "source_factor_expression_fingerprint",
+      "asset_pool_revision_id",
+      "source_factor_dataset_id",
+      "ordered_transform_document"
+    ],
+    "input_dataset_field_ref": {
+      "dataset_key": "factor_value_daily",
+      "field_name": "value"
+    },
+    "missing_policy": "preserve_reason_then_fail_at_exact_model_admission",
+    "operator_keys_by_transform": {
+      "cross_event": "CrossEvent",
+      "cs_rank": "CSRank",
+      "cs_zscore": "CSZScore",
+      "signed_view": "SignedView",
+      "threshold_state": "ThresholdState"
+    },
+    "output_dataset_field_ref": {
+      "dataset_key": "signal_value_daily",
+      "field_name": "value"
+    },
+    "policy_key": "factor_signal_transform_pipeline_v1",
+    "transform_order": "explicit_and_fingerprinted"
+  },
+  "strategies": [
+    {
+      "applicable_instrument_families": [
+        "etf"
+      ],
+      "decision_schedule_keys": [
+        "weekly",
+        "monthly"
+      ],
+      "execution_policy": {
+        "formal_population": {
+          "maximum_target_fraction_of_rankable": 0.75,
+          "minimum_eligible_count": 4,
+          "minimum_eligible_multiple_of_target_k": 1,
+          "minimum_rankable_fraction_of_eligible": 0.0
+        },
+        "long_only": true,
+        "missing_decision": "fail",
+        "weighting": "equal_selected_assets"
+      },
+      "family_key": "cross_section_rank_top_k",
+      "implementation_key": "style_rotation.strategy.runtime.StrategyRuntime",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "name": "Cross-section rank Top-K",
+      "output_dataset_field_ref": {
+        "dataset_key": "strategy_target",
+        "field_name": "target_weight"
+      },
+      "parameters": {
+        "allowed_k": [
+          1,
+          2,
+          3
+        ],
+        "sector_cap": [
+          "none"
+        ],
+        "selection_buffer": [
+          "none"
+        ]
+      },
+      "research_hypothesis": "A directionally stable cross-sectional score can select the strongest eligible securities at each decision.",
+      "selection_semantics": {
+        "ranking": "descending_higher_is_better",
+        "selection": "top_k",
+        "tie_break": "security_sid"
+      },
+      "variant_key": "cross_section_rank_top_k_etf",
+      "version_number": 1
+    },
+    {
+      "applicable_instrument_families": [
+        "stock"
+      ],
+      "decision_schedule_keys": [
+        "weekly",
+        "monthly"
+      ],
+      "execution_policy": {
+        "formal_population": {
+          "maximum_target_fraction_of_rankable": 1.0,
+          "minimum_eligible_count": 100,
+          "minimum_eligible_multiple_of_target_k": 1,
+          "minimum_rankable_fraction_of_eligible": 0.9
+        },
+        "long_only": true,
+        "missing_decision": "fail",
+        "selection_buffer": "half_k",
+        "weighting": "equal_selected_assets_with_boundary_tie_sharing"
+      },
+      "family_key": "cross_section_rank_top_k",
+      "implementation_key": "style_rotation.strategy.runtime.StrategyRuntime",
+      "input_dataset_field_ref": {
+        "dataset_key": "model_score_daily",
+        "field_name": "score"
+      },
+      "name": "Cross-section rank Top-K",
+      "output_dataset_field_ref": {
+        "dataset_key": "strategy_target",
+        "field_name": "target_weight"
+      },
+      "parameters": {
+        "allowed_k": [
+          10,
+          20
+        ],
+        "sector_cap": [
+          "none"
+        ],
+        "selection_buffer": [
+          "half_k"
+        ]
+      },
+      "research_hypothesis": "A directionally stable cross-sectional score can select the strongest eligible securities at each decision.",
+      "selection_semantics": {
+        "ranking": "descending_higher_is_better",
+        "selection": "top_k",
+        "tie_break": "security_sid"
+      },
+      "variant_key": "cross_section_rank_top_k_large_cap",
+      "version_number": 1
+    }
+  ],
+  "strategy_presets": [
+    {
+      "description": "Select the highest-ranked ETF.",
+      "name": "Top 1",
+      "parameters": {
+        "sector_cap": "none",
+        "selection_buffer": "none",
+        "target_k": 1
+      },
+      "preset_key": "k1",
+      "strategy_variant_key": "cross_section_rank_top_k_etf",
+      "version_number": 1
+    },
+    {
+      "description": "Select the two highest-ranked ETFs.",
+      "name": "Top 2",
+      "parameters": {
+        "sector_cap": "none",
+        "selection_buffer": "none",
+        "target_k": 2
+      },
+      "preset_key": "k2",
+      "strategy_variant_key": "cross_section_rank_top_k_etf",
+      "version_number": 1
+    },
+    {
+      "description": "Select the three highest-ranked ETFs.",
+      "name": "Top 3",
+      "parameters": {
+        "sector_cap": "none",
+        "selection_buffer": "none",
+        "target_k": 3
+      },
+      "preset_key": "k3",
+      "strategy_variant_key": "cross_section_rank_top_k_etf",
+      "version_number": 1
+    },
+    {
+      "description": "Select ten large-cap securities with the half-K holding buffer.",
+      "name": "Top 10 with half-K buffer",
+      "parameters": {
+        "sector_cap": "none",
+        "selection_buffer": "half_k",
+        "target_k": 10
+      },
+      "preset_key": "k10",
+      "strategy_variant_key": "cross_section_rank_top_k_large_cap",
+      "version_number": 1
+    },
+    {
+      "description": "Select twenty large-cap securities with the half-K holding buffer.",
+      "name": "Top 20 with half-K buffer",
+      "parameters": {
+        "sector_cap": "none",
+        "selection_buffer": "half_k",
+        "target_k": 20
+      },
+      "preset_key": "k20",
+      "strategy_variant_key": "cross_section_rank_top_k_large_cap",
+      "version_number": 1
+    }
+  ],
+  "targets": [
+    {
+      "description": "open_adj return over five complete sessions, transformed to a centered cross-sectional rank.",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "name": "Forward H5 rank",
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "price_field_ref": {
+        "dataset_key": "market_daily_bar",
+        "field_name": "open_adj"
+      },
+      "semantics": {
+        "entry_rule": "next_common_session_open_adj_after_decision_close",
+        "exit_rule": "open_adj_after_exact_complete_session_intervals",
+        "horizon_sessions": 5,
+        "label_transform": "average_rank_centered_minus_one_to_one",
+        "observation_grid": "market_environment_completed_session_daily"
+      },
+      "target_key": "forward_rank_h5",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "version_number": 1
+    },
+    {
+      "description": "open_adj return over ten complete sessions, transformed to a centered cross-sectional rank.",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "name": "Forward H10 rank",
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "price_field_ref": {
+        "dataset_key": "market_daily_bar",
+        "field_name": "open_adj"
+      },
+      "semantics": {
+        "entry_rule": "next_common_session_open_adj_after_decision_close",
+        "exit_rule": "open_adj_after_exact_complete_session_intervals",
+        "horizon_sessions": 10,
+        "label_transform": "average_rank_centered_minus_one_to_one",
+        "observation_grid": "market_environment_completed_session_daily"
+      },
+      "target_key": "forward_rank_h10",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "version_number": 1
+    },
+    {
+      "description": "open_adj return over twenty-one complete sessions, transformed to a centered cross-sectional rank.",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "name": "Forward H21 rank",
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "price_field_ref": {
+        "dataset_key": "market_daily_bar",
+        "field_name": "open_adj"
+      },
+      "semantics": {
+        "entry_rule": "next_common_session_open_adj_after_decision_close",
+        "exit_rule": "open_adj_after_exact_complete_session_intervals",
+        "horizon_sessions": 21,
+        "label_transform": "average_rank_centered_minus_one_to_one",
+        "observation_grid": "market_environment_completed_session_daily"
+      },
+      "target_key": "forward_rank_h21",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "version_number": 1
+    }
+  ],
+  "training_presets": [
+    {
+      "description": "Deterministic expanding walk-forward OLS with mature-label purge and strict out-of-fold prediction.",
+      "model_key": "ols_cross_sectional_regression",
+      "name": "Expanding daily OLS",
+      "preset_key": "expanding_daily_ols_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.OrdinaryLeastSquaresAdapter",
+        "adapter_version": "numpy_lstsq_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {},
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 0,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic expanding walk-forward OLS with a train-fold-only standard scaler.",
+      "model_key": "ols_cross_sectional_regression",
+      "name": "Expanding daily standardized OLS",
+      "preset_key": "expanding_daily_ols_standardized_v2",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.StandardizedOrdinaryLeastSquaresAdapter",
+        "adapter_version": "numpy_closed_form_standardized_v2",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {},
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "preprocessing_key": "standard_score_train_fold_v1",
+        "random_split": false,
+        "seed": 0,
+        "standardization_ddof": 0,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic expanding walk-forward Ridge with alpha 1 and strict out-of-fold prediction.",
+      "model_key": "ridge_cross_sectional_regression",
+      "name": "Expanding daily Ridge alpha 1",
+      "preset_key": "expanding_daily_ridge_alpha1_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
+        "adapter_version": "numpy_closed_form_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "alpha": "1"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 0,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic expanding walk-forward Ridge with alpha 1 and a train-fold-only standard scaler.",
+      "model_key": "ridge_cross_sectional_regression",
+      "name": "Expanding daily standardized Ridge alpha 1",
+      "preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.StandardizedRidgeRegressionAdapter",
+        "adapter_version": "numpy_closed_form_standardized_v2",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "alpha": "1"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "preprocessing_key": "standard_score_train_fold_v1",
+        "random_split": false,
+        "seed": 0,
+        "standardization_ddof": 0,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic expanding walk-forward Ridge with alpha 10 for the SP500 MOM12_7 candidate under the native v0.24 runtime.",
+      "model_key": "ridge_cross_sectional_regression",
+      "name": "Expanding daily Ridge alpha 10",
+      "preset_key": "expanding_daily_ridge_alpha10_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.linear_trainable_aggregation.RidgeRegressionAdapter",
+        "adapter_version": "numpy_closed_form_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "alpha": "10"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 0,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded Random Forest with bounded depth and strict out-of-fold prediction.",
+      "model_key": "random_forest_cross_sectional_regression",
+      "name": "Expanding daily Random Forest balanced",
+      "preset_key": "expanding_daily_rf_balanced_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
+        "adapter_version": "sklearn_random_forest_regressor_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "max_depth": 6,
+          "max_features": "all",
+          "max_samples": "0.5",
+          "min_samples_leaf": 50,
+          "n_estimators": 32
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded Random Forest with square-root feature subsampling.",
+      "model_key": "random_forest_cross_sectional_regression",
+      "name": "Expanding daily Random Forest feature subsample",
+      "preset_key": "expanding_daily_rf_feature_subsample_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.tree_trainable_aggregation.RandomForestRegressionAdapter",
+        "adapter_version": "sklearn_random_forest_regressor_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "max_depth": 8,
+          "max_features": "sqrt",
+          "max_samples": "0.5",
+          "min_samples_leaf": 25,
+          "n_estimators": 48
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded CPU LightGBM with bounded leaves.",
+      "model_key": "lightgbm_cross_sectional_regression",
+      "name": "Expanding daily LightGBM balanced",
+      "preset_key": "expanding_daily_lightgbm_balanced_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "1.0",
+          "learning_rate": "0.05",
+          "max_depth": 6,
+          "min_child_samples": 50,
+          "n_estimators": 32,
+          "num_leaves": 15,
+          "reg_alpha": "0",
+          "reg_lambda": "1",
+          "subsample": "0.8"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded CPU LightGBM with feature subsampling.",
+      "model_key": "lightgbm_cross_sectional_regression",
+      "name": "Expanding daily LightGBM feature subsample",
+      "preset_key": "expanding_daily_lightgbm_feature_subsample_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "0.7",
+          "learning_rate": "0.03",
+          "max_depth": 8,
+          "min_child_samples": 25,
+          "n_estimators": 48,
+          "num_leaves": 31,
+          "reg_alpha": "0.1",
+          "reg_lambda": "2",
+          "subsample": "0.8"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic shallow LightGBM with 50 trees for compact SP500 factor clusters under the native v0.24 runtime.",
+      "model_key": "lightgbm_cross_sectional_regression",
+      "name": "Expanding daily shallow LightGBM 50 trees",
+      "preset_key": "expanding_daily_lightgbm_shallow_50_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "1.0",
+          "learning_rate": "0.05",
+          "max_depth": 2,
+          "min_child_samples": 100,
+          "n_estimators": 50,
+          "num_leaves": 4,
+          "reg_alpha": "0",
+          "reg_lambda": "1",
+          "subsample": "1.0"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 20260827,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic shallow LightGBM with 100 trees for compact SP500 factor clusters under the native v0.24 runtime.",
+      "model_key": "lightgbm_cross_sectional_regression",
+      "name": "Expanding daily shallow LightGBM 100 trees",
+      "preset_key": "expanding_daily_lightgbm_shallow_100_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.lightgbm_trainable_aggregation.LightGbmRegressionAdapter",
+        "adapter_version": "lightgbm_regressor_cpu_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "1.0",
+          "learning_rate": "0.05",
+          "max_depth": 2,
+          "min_child_samples": 100,
+          "n_estimators": 100,
+          "num_leaves": 4,
+          "reg_alpha": "0",
+          "reg_lambda": "1",
+          "subsample": "1.0"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 20260827,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded CPU histogram XGBoost with bounded depth.",
+      "model_key": "xgboost_cross_sectional_regression",
+      "name": "Expanding daily XGBoost balanced",
+      "preset_key": "expanding_daily_xgb_balanced_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
+        "adapter_version": "xgboost_regressor_cpu_hist_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "1.0",
+          "gamma": "0",
+          "learning_rate": "0.05",
+          "max_depth": 5,
+          "min_child_weight": "20",
+          "n_estimators": 32,
+          "reg_alpha": "0",
+          "reg_lambda": "1",
+          "subsample": "0.8"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    },
+    {
+      "description": "Deterministic single-threaded CPU histogram XGBoost with feature subsampling.",
+      "model_key": "xgboost_cross_sectional_regression",
+      "name": "Expanding daily XGBoost feature subsample",
+      "preset_key": "expanding_daily_xgb_feature_subsample_v1",
+      "semantics": {
+        "adapter_key": "style_rotation.runtime.xgboost_trainable_aggregation.XgBoostRegressionAdapter",
+        "adapter_version": "xgboost_regressor_cpu_hist_v1",
+        "embargo_groups": 0,
+        "fold_mode": "expanding_walk_forward",
+        "fold_policy_key": "daily_expanding_126_21_21_v1",
+        "hyperparameters": {
+          "colsample_bytree": "0.7",
+          "gamma": "0.01",
+          "learning_rate": "0.03",
+          "max_depth": 6,
+          "min_child_weight": "10",
+          "n_estimators": 48,
+          "reg_alpha": "0.1",
+          "reg_lambda": "2",
+          "subsample": "0.8"
+        },
+        "minimum_train_groups": 126,
+        "observation_grid": "market_environment_completed_session_daily",
+        "prediction_groups": 21,
+        "random_split": false,
+        "seed": 1729,
+        "validation_groups": 21
+      },
+      "version_number": 1
+    }
+  ]
+}

@@ -8,6 +8,60 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from style_rotation.config.runtime_release import runtime_contract_release
+
+
+class RotationParentCandidateSeed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    pool_key: str = Field(min_length=1)
+    security_allowlist: tuple[str, ...] = Field(min_length=1)
+    asset_selection_mode: Literal["all_pool", "subset"] = "subset"
+    frequency: Literal["weekly", "monthly"]
+    model_family_key: str = Field(min_length=1)
+    factor_definition_ids: tuple[str, ...] = Field(min_length=1)
+    factor_transform: Literal["cs_rank_centered", "raw"]
+    training_preset_key: str | None
+    target_key: str | None
+    top_k: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def validate_parent(self) -> RotationParentCandidateSeed:
+        if len(set(self.security_allowlist)) != len(self.security_allowlist):
+            raise ValueError("Candidate allowlist contains duplicate Securities")
+        if len(set(self.factor_definition_ids)) != len(self.factor_definition_ids):
+            raise ValueError("Candidate factor list contains duplicates")
+        if self.top_k > len(self.security_allowlist):
+            raise ValueError("Candidate top K exceeds its fixed universe")
+        if (self.training_preset_key is None) != (self.target_key is None):
+            raise ValueError("Candidate training preset and target must be bound together")
+        return self
+
+
+class RotationTimingCandidateSeed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    method_key: str = Field(min_length=1)
+    factor_definition_id: str = Field(min_length=1)
+    anchor_security: str = Field(min_length=1)
+
+
+class RotationProductCandidateSeed(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    product_key: str = Field(pattern=r"^[A-Z][A-Z0-9_]+$")
+    source_strategy_key: str = Field(min_length=1)
+    research_cutoff: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    deployment_grade: Literal["P1_ACCEPTANCE_CANDIDATE", "P2_SHADOW", "RESEARCH_ONLY"]
+    parent: RotationParentCandidateSeed
+    timing: RotationTimingCandidateSeed | None
+    cost_bps_per_side: tuple[Literal[10, 20], ...]
+    adaptive_direction: Literal[False]
+    activation_policy: Literal["replay_then_explicit_product_promotion"]
+
+    @model_validator(mode="after")
+    def validate_costs(self) -> RotationProductCandidateSeed:
+        if self.cost_bps_per_side != (10, 20):
+            raise ValueError("Candidate must retain both frozen cost profiles")
+        return self
+
 
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -81,9 +135,7 @@ class ProductPromotionSeed(StrictModel):
     transaction: Literal["atomically_create_product_version_and_product_owned_research_evidence"]
     evidence_transfer: Literal["copy_and_verify_never_retain_a_required_experiment_fk"]
     experiment_after_success: Literal["may_expire_without_affecting_the_product"]
-    branch_cohort: Literal[
-        "exactly_one_decision_schedule_with_both_required_cost_profiles"
-    ]
+    branch_cohort: Literal["exactly_one_decision_schedule_with_both_required_cost_profiles"]
     membership_admission: Literal[
         "source_experiment_membership_evidence_and_warnings_are_preserved_without_product_requalification"
     ]
@@ -194,9 +246,7 @@ class ProductDeploymentSeed(StrictModel):
     activation: Literal[
         "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version"
     ]
-    activation_permission: Literal[
-        "user_controlled_and_never_blocked_by_quality_warnings"
-    ]
+    activation_permission: Literal["user_controlled_and_never_blocked_by_quality_warnings"]
     schedule_source: Literal["research_methods_decision_schedule"]
     production_binding: Literal[
         "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version"
@@ -343,10 +393,35 @@ class ProductFailurePolicySeed(StrictModel):
     ]
 
 
+class ProductTimingRuntimeSeed(StrictModel):
+    state_dataset: DatasetContractRef
+    observation_schedule: Literal["every_completed_legal_market_session"]
+    parent_policy: Literal["latest_legal_parent_target_until_next_parent_rebalance"]
+    publication: Literal["daily_checkpoint_target_and_head_in_one_transaction"]
+    unchanged_state: Literal["persist_observation_without_new_rebalance_intent"]
+    revision_policy: Literal["append_only_consumed_history_corrections_require_explicit_rebuild"]
+    catchup_policy: Literal["ordered_sessions_stop_at_first_failure"]
+    concurrency: Literal["immutable_version_and_compare_and_swap_head"]
+    history_origin: Literal["explicit_immutable_start_session_independent_of_rolling_window"]
+    production_inputs: Literal[
+        "passed_refreshed_head_separate_anchor_selection_exact_factor_revision"
+    ]
+    parent_evidence: Literal["product_owned_snapshot_and_frozen_rotation_parent_configuration"]
+    storage_tables: tuple[
+        Literal["product.timing_configuration", "product.timing_daily_state"], ...
+    ]
+
+    @model_validator(mode="after")
+    def validate_storage(self) -> ProductTimingRuntimeSeed:
+        if self.storage_tables != ("product.timing_configuration", "product.timing_daily_state"):
+            raise ValueError("Timing runtime requires configuration and immutable daily storage")
+        return self
+
+
 class ProductRegistry(StrictModel):
-    schema_version: Literal["v0.24.products.v3"]
+    schema_version: Literal["v0.24.products.v3", "v0.25.products.v1"]
     contract_kind: Literal["products"]
-    contract_version: Literal["0.24.0"]
+    contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     scope: ProductScopeSeed
     identity: ProductIdentitySeed
     runtime_identity_policy: ProductRuntimeIdentityPolicySeed
@@ -357,6 +432,19 @@ class ProductRegistry(StrictModel):
     recommendation: ProductRecommendationSeed
     retention: ProductRetentionSeed
     failure_policy: ProductFailurePolicySeed
+    deployment_candidates: tuple[RotationProductCandidateSeed, ...] = ()
+    timing_runtime: ProductTimingRuntimeSeed | None = None
+
+    @model_validator(mode="after")
+    def validate_candidates(self) -> ProductRegistry:
+        keys = [item.product_key for item in self.deployment_candidates]
+        if len(keys) != len(set(keys)):
+            raise ValueError("Product candidate keys are duplicated")
+        if keys and self.schema_version != "v0.25.products.v1":
+            raise ValueError("Deployment candidates require the new Product schema")
+        if self.timing_runtime is not None and self.schema_version != "v0.25.products.v1":
+            raise ValueError("Daily timing persistence requires the new Product schema")
+        return self
 
     def validate_dependencies(
         self,
@@ -366,11 +454,50 @@ class ProductRegistry(StrictModel):
         factors: Mapping[str, object],
         research_methods: Mapping[str, object],
     ) -> None:
+        factor_defs = {
+            str(item["definition_id"]): item for item in _mapping_items(factors, "definitions")
+        }
+        model_defs = {
+            str(item["family_key"]): item for item in _mapping_items(research_methods, "models")
+        }
+        timing_keys = (
+            {
+                str(item["method_key"])
+                for item in _mapping_items(research_methods, "market_timing_methods")
+            }
+            if "market_timing_methods" in research_methods
+            else set()
+        )
+        for candidate in self.deployment_candidates:
+            parent = candidate.parent
+            if not set(parent.factor_definition_ids) <= set(factor_defs):
+                raise ValueError("Product candidate references an unknown Factor")
+            model = model_defs.get(parent.model_family_key)
+            if model is None:
+                raise ValueError("Product candidate references an unknown Model")
+            if parent.training_preset_key is not None:
+                presets = model.get("training_preset_keys")
+                targets = model.get("target_keys")
+                if (
+                    not isinstance(presets, list)
+                    or not isinstance(targets, list)
+                    or parent.training_preset_key not in presets
+                    or parent.target_key not in targets
+                ):
+                    raise ValueError("Product candidate Model training or target is incompatible")
+            if candidate.timing is not None:
+                timing = candidate.timing
+                if timing.method_key not in timing_keys:
+                    raise ValueError("Product candidate references an unknown timing method")
+                definition = factor_defs.get(timing.factor_definition_id)
+                if definition is None or definition["entity_axis"] != "security_panel":
+                    raise ValueError("Product timing requires an asset-neutral Security factor")
         datasets = {str(item["key"]): item for item in _mapping_items(data_contracts, "datasets")}
         for ref in (
             self.research_evidence.dataset,
             self.model_refresh.persisted_state_dataset,
             self.recommendation.dataset,
+            *((self.timing_runtime.state_dataset,) if self.timing_runtime is not None else ()),
         ):
             dataset = datasets.get(ref.dataset_key)
             if dataset is None:
@@ -476,10 +603,12 @@ def load_product_registry(
         raise ValueError(f"Product Registry does not exist: {path}") from error
     release_root = path.resolve().parents[1]
     paths = (
-        data_contracts_path or release_root / "catalogs" / "data_contracts.v0.24.0.json",
-        assets_path or release_root / "registries" / "assets.v0.24.0.json",
-        factors_path or release_root / "registries" / "factors.v0.24.0.json",
-        research_methods_path or release_root / "registries" / "research_methods.v0.24.0.json",
+        data_contracts_path
+        or release_root / "catalogs" / f"data_contracts.v{registry.contract_version}.json",
+        assets_path or release_root / "registries" / f"assets.v{registry.contract_version}.json",
+        factors_path or release_root / "registries" / f"factors.v{registry.contract_version}.json",
+        research_methods_path
+        or release_root / "registries" / f"research_methods.v{registry.contract_version}.json",
     )
     try:
         data_contracts, assets, factors, research_methods = (
@@ -500,8 +629,7 @@ def load_product_registry(
 
 @lru_cache(maxsize=1)
 def current_product_registry() -> ProductRegistry:
-    project_root = Path(__file__).resolve().parents[3]
-    return load_product_registry(project_root / "v0.24" / "registries" / "products.v0.24.0.json")
+    return load_product_registry(runtime_contract_release().component_path("products"))
 
 
 def _mapping_items(document: Mapping[str, object], key: str) -> tuple[Mapping[str, object], ...]:

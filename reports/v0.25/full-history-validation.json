@@ -1,0 +1,15 @@
+{
+  "completed_at": "2026-09-11T14:30:03.026932+00:00",
+  "research_acceptance": "ACCEPTED_WITH_USER_AUTHORIZED_REFREEZE",
+  "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "products": 8,
+  "economic_paths": 16,
+  "backend_unit_tests_passed": 462,
+  "strict_mypy_source_files": 123,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "main_workspace_status": "preexisting untracked exports only",
+  "formal_release": "0.24.0",
+  "candidate_http_status": "stopped to prevent stale release composition",
+  "main_release_activated": false
+}

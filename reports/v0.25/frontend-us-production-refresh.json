@@ -1,0 +1,69 @@
+{
+  "activation_channel": "production_us_stock_sp500_current",
+  "asset_history_retention_sessions": 1262,
+  "asset_pool_revision_id": "3cdd12fe-ab93-5ac4-bfed-be86241ad993",
+  "calendar_revision_id": "d9191fec-b382-5ad8-afca-903975124034",
+  "eligibility": {
+    "current_member_count": 503,
+    "eligible_count": 502,
+    "exclusion_reason_counts": {
+      "incomplete_listing_history_in_asset_retention_window": 1
+    },
+    "explicitly_excluded_count": 1
+  },
+  "head_generation": 3,
+  "lane": "us_stock_sp500",
+  "market_revision_id": "78e2ea26-846f-56a3-86c0-8760fc5df6a4",
+  "membership_count": 503,
+  "quality_gate_id": "8d8829df-2bbd-517c-ad35-72034e7c93f5",
+  "refresh": {
+    "cleaning_warning_count": 28,
+    "cleaning_warning_reason_counts": {
+      "action_outside_frozen_bar_coverage": 10,
+      "coordinate_anchor_after_required_history_start": 11,
+      "leading_distribution_coordinate_candidate_excluded": 6,
+      "provider_observation_incomplete_excluded_no_fill": 1
+    },
+    "cleaning_warning_symbols": [
+      "ADM",
+      "AFL",
+      "APO",
+      "BG",
+      "CEG",
+      "CNP",
+      "CVX",
+      "ED",
+      "EQIX",
+      "FDXF",
+      "FISV",
+      "GEHC",
+      "GEV",
+      "HONA",
+      "KVUE",
+      "L",
+      "MPC",
+      "MSFT",
+      "PCAR",
+      "PSX",
+      "Q",
+      "RDDT",
+      "RMD",
+      "SNDK",
+      "SOLV",
+      "TGT",
+      "VLTO",
+      "VMC"
+    ],
+    "cold_start_request_count": 503,
+    "full_rebase_request_count": 503,
+    "incremental_request_count": 503,
+    "mode": "incremental_with_overlap",
+    "network_request_count": 489,
+    "overlap_sessions": 10,
+    "request_count": 1006,
+    "reused_raw_snapshot_count": 14
+  },
+  "status": "production_asset_pool_active",
+  "subject_count": 503,
+  "target_session": "2026-09-11"
+}

@@ -1,0 +1,38 @@
+{
+  "schema": "v0.25.timing_evidence_validation.v1",
+  "checked_at": "2026-09-11T11:48:18.703777+00:00",
+  "status": "research_evidence_only_not_product_promotion",
+  "tests": {
+    "name": "pytest",
+    "errors": "0",
+    "failures": "0",
+    "skipped": "0",
+    "tests": "426",
+    "time": "99.214",
+    "timestamp": "2026-09-11T19:46:14.224948+08:00",
+    "hostname": "ltq"
+  },
+  "new_tests": 11,
+  "strict_mypy_source_files": 119,
+  "ruff": "passed",
+  "git_diff_check": "passed",
+  "active_release": "0.24.0",
+  "main_branch": "MigratoryBird-v0.24",
+  "main_status": [
+    "?? exports/"
+  ],
+  "coverage": [
+    "exact timing cost cohort isolation",
+    "owned evidence restart without experiment manifest",
+    "state and target causal reconstruction",
+    "content corruption rejection",
+    "atomic concurrent file publication",
+    "failed publication cleanup"
+  ],
+  "not_completed": [
+    "formal candidate promotion and rotation_parent persistence",
+    "PostgreSQL promotion/configuration transaction and restart integration",
+    "real OHLCV-to-factor and eight-product economic replay",
+    "release activation and old artifact retirement"
+  ]
+}

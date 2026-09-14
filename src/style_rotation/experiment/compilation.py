@@ -9,7 +9,8 @@ currently activated, quality-passed Asset Pool and the frozen v0.24 registries.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, replace
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal, Protocol, cast
@@ -120,6 +121,14 @@ class DraftModelSelection:
 
 
 @dataclass(frozen=True, slots=True)
+class DraftTimingSelection:
+    method_key: str
+    factor_definition_id: str
+    anchor_activation_channel: str
+    anchor_security: str
+
+
+@dataclass(frozen=True, slots=True)
 class DraftStrategySelection:
     selection_key: str
     model_selection_key: str
@@ -128,6 +137,7 @@ class DraftStrategySelection:
     schedules: tuple[ScheduleKey, ...]
     research_mode: ResearchMode
     defense_variant_key: DefenseVariantKey = "none"
+    timing: DraftTimingSelection | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,10 +234,15 @@ class ExperimentCompiler:
         tasks: _PlanRegistrar,
         *,
         data_root: Path,
+        timing_resolver: Callable[
+            [ExperimentPlan, tuple[tuple[uuid.UUID, DraftTimingSelection], ...]], ExperimentPlan
+        ]
+        | None = None,
     ) -> None:
         self._asset_pools = asset_pools
         self._tasks = tasks
         self._data_root = data_root.resolve()
+        self._timing_resolver = timing_resolver
 
     @classmethod
     def from_engine(
@@ -281,6 +296,7 @@ class ExperimentCompiler:
         *,
         window_choice_id: str | None = None,
         target_only: bool = False,
+        required_start_session: date | None = None,
     ) -> tuple[ExperimentPlan, ExperimentWindowChoice]:
         """Build one immutable plan without registering a browser task.
 
@@ -295,6 +311,7 @@ class ExperimentCompiler:
         choice = self._select_window_choice(
             resolved,
             window_choice_id=window_choice_id,
+            required_start_session=required_start_session,
         )
         return self._build_plan(selection, resolved=resolved, choice=choice), choice
 
@@ -303,8 +320,34 @@ class ExperimentCompiler:
         resolved: _ResolvedDraft,
         *,
         window_choice_id: str | None,
+        required_start_session: date | None = None,
     ) -> ExperimentWindowChoice:
         choices = self._window_choices(resolved)
+        if required_start_session is not None:
+            choices = tuple(
+                item
+                for item in choices
+                if item.window.first_decision_session <= required_start_session
+            )
+            if not choices:
+                raise ExperimentCompilationError("product_history_window_is_unavailable")
+        if resolved.pool.profile == "production_current":
+            choices = tuple(
+                c for c in choices if c.window.result_end_session == c.configuration_coverage_end
+            )
+            if not choices:
+                raise ExperimentCompilationError("product_window_does_not_reach_current_coverage")
+        if (
+            resolved.pool.profile == "production_current"
+            and required_start_session is None
+            and window_choice_id is None
+            and all(
+                model.family_key == "flat_equal_weight_mean" for model in resolved.model_requests
+            )
+        ):
+            # A stateless equal-weight score has no fitted history. Choose the
+            # latest fully warmed window, avoiding unrelated historical outages.
+            return max(choices, key=lambda c: c.window.first_decision_session)
         choice = (
             next((item for item in choices if item.choice_id == window_choice_id), None)
             if window_choice_id is not None
@@ -322,7 +365,7 @@ class ExperimentCompiler:
         choice: ExperimentWindowChoice,
     ) -> ExperimentPlan:
         branches = self._branches(resolved, window=choice.window)
-        return ExperimentPlan(
+        plan = ExperimentPlan(
             task_id=uuid.uuid5(
                 uuid.NAMESPACE_URL,
                 f"migratorybird:v0.24:unsubmitted-plan:{resolved.selection_fingerprint}:{choice.choice_id}",
@@ -349,6 +392,25 @@ class ExperimentCompiler:
             model_requests=resolved.model_requests,
             branches=branches,
         )
+
+        bindings = tuple(
+            (branch.cell_request_id, item.timing)
+            for item, model_id, strategy_id in resolved.strategies
+            for branch in branches
+            if item.timing is not None
+            and branch.model_member_id == model_id
+            and branch.strategy_member_id == strategy_id
+        )
+        if bindings:
+            if self._timing_resolver is None:
+                raise ExperimentCompilationError("experiment_timing_runtime_unavailable")
+            if any(
+                item.timing is not None and item.defense_variant_key != "none"
+                for item, _, _ in resolved.strategies
+            ):
+                raise ExperimentCompilationError("experiment_timing_conflicts_with_defense")
+            plan = self._timing_resolver(plan, bindings)
+        return plan
 
     def _resolve_draft(
         self,
@@ -536,9 +598,7 @@ class ExperimentCompiler:
                 "schema": "migratory_bird.browser_experiment_draft.v0.24",
                 "profile": selection.profile,
                 "execution_scope": (
-                    "backtest_and_targets"
-                    if include_reserve_accrual
-                    else "product_targets_only"
+                    "backtest_and_targets" if include_reserve_accrual else "product_targets_only"
                 ),
                 "activation_channel": selection.activation_channel,
                 "asset_pool_revision_id": pool.asset_pool_revision_id,
@@ -559,6 +619,11 @@ class ExperimentCompiler:
                         "schedules": _canonical_schedule_keys(set(item.schedules)),
                         "research_mode": item.research_mode,
                         "defense_variant_key": item.defense_variant_key,
+                        **(
+                            {"market_timing": asdict(item.timing)}
+                            if item.timing is not None
+                            else {}
+                        ),
                     }
                     for item, model_id, strategy_id in canonical_strategies
                 ),
@@ -604,7 +669,7 @@ class ExperimentCompiler:
         factor_registry = load_factor_registry()
         definitions = {item.definition_id: item for item in factor_registry.definitions}
         maximum_factor_history = max(
-            definitions[key].history.required_history_sessions
+            definitions[key].history.input_history_sessions
             for key in resolved.factor_definition_ids
         )
         supervised_history = max(
@@ -1024,8 +1089,7 @@ def _required_dataset_roles(
             if (
                 binding.dataset_role == environment.benchmark_dataset_role
                 and binding.subject_security_key is not None
-                and binding.subject_security_key
-                != environment.benchmark_subject_security_key
+                and binding.subject_security_key != environment.benchmark_subject_security_key
             ):
                 raise ExperimentCompilationError(
                     "experiment_fixed_reference_is_not_bound_to_asset_pool:"

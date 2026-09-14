@@ -128,10 +128,21 @@ def test_product_refresh_boundary_invokes_the_canonical_lane(
         "network_request_count": 0,
     }
 
+    lanes = []
+
     def fake_run(command: tuple[str, ...], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert command[command.index("--lane") + 1] == "us_stock_sp500"
+        lane = command[command.index("--lane") + 1]
+        lanes.append(lane)
+        current = dict(
+            payload,
+            activation_channel=(
+                "production_us_etf_exact20"
+                if lane == "us_etf_exact20"
+                else "production_us_stock_sp500_current"
+            ),
+        )
         assert kwargs["check"] is False
-        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(payload), stderr="")
+        return subprocess.CompletedProcess(command, 0, stdout=json.dumps(current), stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     service = ProductionCurrentRefreshCommand(
@@ -142,6 +153,7 @@ def test_product_refresh_boundary_invokes_the_canonical_lane(
 
     result = service.ensure_current("production_us_stock_sp500_current")
 
+    assert lanes == ["us_etf_exact20", "us_stock_sp500"]
     assert result.target_session == "2026-09-04"
     assert result.head_generation == 2
     assert result.network_request_count == 0
@@ -167,3 +179,101 @@ def test_product_refresh_boundary_fails_closed_on_an_unusable_result(
 
     with pytest.raises(ProductionCurrentRefreshError, match="blocked_before_network"):
         service.ensure_current("production_us_stock_sp500_current")
+
+
+@pytest.mark.parametrize(
+    "schedule,end,expected",
+    [
+        ("monthly", date(2026, 9, 11), date(2026, 8, 31)),
+        ("weekly", date(2026, 9, 11), date(2026, 9, 11)),
+        ("weekly", date(2026, 9, 10), date(2026, 9, 4)),
+        ("monthly", date(2026, 8, 31), date(2026, 8, 31)),
+    ],
+)
+def test_due_date_uses_parent_frequency_not_shared_defense_window(
+    monkeypatch, schedule, end, expected
+):
+    from types import SimpleNamespace
+
+    from style_rotation.product import runtime
+
+    plan = SimpleNamespace(
+        run_context_request=SimpleNamespace(
+            window=SimpleNamespace(
+                first_decision_session=date(2026, 8, 1),
+                result_end_session=end,
+                last_valid_decision_session=date(2026, 9, 4),
+            )
+        )
+    )
+    monkeypatch.setattr(
+        runtime, "_one_semantic_branch", lambda _: SimpleNamespace(schedule_key=schedule)
+    )
+    assert (
+        runtime._product_due_decision_session(
+            plan, activation_channel="production_us_stock_sp500_current"
+        )
+        == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "failed_day,finished_hour,state,expected",
+    [
+        (date(2026, 9, 4), 10, "failed", False),
+        (date(2026, 9, 4), 12, "failed", True),
+        (date(2026, 8, 28), 12, "failed", False),
+        (date(2026, 8, 31), 12, "completed", False),
+    ],
+)
+def test_recommendation_status_ignores_failures_superseded_by_publication(
+    monkeypatch, failed_day, finished_hour, state, expected
+):
+    from datetime import datetime
+
+    from sqlalchemy import (
+        Column,
+        Date,
+        DateTime,
+        MetaData,
+        String,
+        Table,
+        Uuid,
+        create_engine,
+        insert,
+    )
+
+    from style_rotation.product import management
+
+    engine = create_engine("sqlite://")
+    table = Table(
+        "run",
+        MetaData(),
+        Column("product_run_id", Uuid, primary_key=True),
+        Column("product_version_id", Uuid),
+        Column("decision_session", Date),
+        Column("finished_at", DateTime),
+        Column("status", String),
+    )
+    table.create(engine)
+    version = uuid.uuid4()
+    monkeypatch.setattr(management, "_RUN", table)
+    with engine.begin() as connection:
+        connection.execute(
+            insert(table).values(
+                product_run_id=uuid.uuid4(),
+                product_version_id=version,
+                decision_session=failed_day,
+                finished_at=datetime(2026, 9, 14, finished_hour),
+                status=state,
+            )
+        )
+        assert (
+            management._has_newer_failure(
+                connection,
+                product_version_id=version,
+                decision_session=date(2026, 8, 31),
+                published_at=datetime(2026, 9, 14, 11),
+            )
+            is expected
+        )

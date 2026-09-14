@@ -1,0 +1,68 @@
+{
+  "components": [
+    {
+      "depends_on": [],
+      "kind": "data_contracts",
+      "path": "catalogs/data_contracts.v0.25.0.json",
+      "sha256": "409e8a12d94d9dd0279665c85e70b2e7ab22d323aecc61728a8ca926fec4483b"
+    },
+    {
+      "depends_on": [
+        "data_contracts"
+      ],
+      "kind": "assets",
+      "path": "registries/assets.v0.25.0.json",
+      "sha256": "94f7ad7691fcb9adeeec265ac5c7011ee2e6e99cc97914ba711f48eed3113893"
+    },
+    {
+      "depends_on": [
+        "data_contracts",
+        "assets"
+      ],
+      "kind": "factors",
+      "path": "registries/factors.v0.25.0.json",
+      "sha256": "d56ec2e2516398ec62aef9f58ae0f6d0415bea93b7ce88da99a93d232d702d5a"
+    },
+    {
+      "depends_on": [
+        "data_contracts",
+        "assets",
+        "factors"
+      ],
+      "kind": "research_methods",
+      "path": "registries/research_methods.v0.25.0.json",
+      "sha256": "97dfdf30bec768a328fb73e3f45db7318d222158604071e73c85ccb62a2efab3"
+    },
+    {
+      "depends_on": [
+        "data_contracts",
+        "assets",
+        "factors",
+        "research_methods"
+      ],
+      "kind": "products",
+      "path": "registries/products.v0.25.0.json",
+      "sha256": "1ea5894df463382b214d862ec25e94173bb6a6312b890131e0e39e3ff4c512d9"
+    }
+  ],
+  "contract_kind": "contract_release",
+  "contract_version": "0.25.0",
+  "governance": {
+    "change_control": "reopen_only_for_demonstrable_contract_error_then_revalidate_all_components",
+    "compatibility_aliases": "forbidden",
+    "component_count": 5,
+    "cross_module_audit": "candidate_dependency_audit",
+    "freeze_status": "candidate_not_active",
+    "implementation_conformance": "database_and_modules_must_conform_without_local_overlays",
+    "inheritance": "forbidden",
+    "legacy_identity_relabeling": "forbidden",
+    "obsolete_contract_retention": "direct_delete",
+    "overlays": "forbidden",
+    "product_contract": "canonical_v0.25_component",
+    "replacement_sequence": "build_validate_activate_delete",
+    "runtime_string_rewrite": "forbidden",
+    "unlisted_contract_json": "forbidden"
+  },
+  "release_key": "MigratoryBird-v0.25",
+  "schema_version": "migratory_bird.contract_release.v2"
+}
