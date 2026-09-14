@@ -1,0 +1,77 @@
+{
+  "status": "passed_wp3_programmatic_execution",
+  "base_commit": "1a66f60",
+  "tests_passed": 543,
+  "new_wp3_tests": 12,
+  "strict_type_checked_source_files": 6,
+  "ruff_passed": true,
+  "frontend_typecheck_passed": true,
+  "generated_types_changed": false,
+  "real_paths": 30,
+  "maximum_fee_reconciliation_error": 0,
+  "real_evidence": "wp3-real-framework.json",
+  "release_manifest_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "visible_products": {
+    "cn": 7,
+    "us": 3
+  },
+  "frontend_framework_connected": false,
+  "product_migration_executed": false,
+  "new_database_or_engine": false,
+  "data_writes": "existing_candidate_factor_signal_caches_only",
+  "deferred": [
+    "WP4 API draft/task lifecycle and frontend",
+    "WP5 product checkpoint/persistence migration and retired input removal",
+    "WP6 eight CN frozen research and three US products final parity"
+  ],
+  "files": [
+    {
+      "path": "frontend/src/api/openapi.generated.json",
+      "sha256": "e7312f01c07f6adb7778ae66091f2ce5f099c6b7df70cee95c5dc0475003d5f0"
+    },
+    {
+      "path": "scripts/accept_v025_framework_inputs.py",
+      "sha256": "49df15dd12ba4627db7ebd908cb1ee5db75c94e42bdbc0541f3347f79a151474"
+    },
+    {
+      "path": "src/style_rotation/experiment/backtest_runtime.py",
+      "sha256": "617b6979d4474d5cc88514eadfb3d0408ea3bc43579333adb348bf5f346f7992"
+    },
+    {
+      "path": "src/style_rotation/experiment/framework_runtime.py",
+      "sha256": "53103a05d99d22cbf5ae2cd3478532e9553c06c1bb338be6e0cd82f368b74908"
+    },
+    {
+      "path": "src/style_rotation/model/runtime.py",
+      "sha256": "9a39acf3cdf65b8cd73f849f5d828875dee1eff2b5e320d225b88446f889063c"
+    },
+    {
+      "path": "src/style_rotation/strategy/framework_runtime.py",
+      "sha256": "cb07905ece7f81dfb0e97d9102174019cade0fdc8afa9a190bfec2f9ae088dd3"
+    },
+    {
+      "path": "src/style_rotation/strategy/market_timing.py",
+      "sha256": "2c990f68ba7962a2958183f9f681ae9c55b603b77e1f450c790506a78d10329f"
+    },
+    {
+      "path": "src/style_rotation/strategy/target_plan.py",
+      "sha256": "83c5ca5120047e882cb6ab57bd67d014722e02c1fd1bf4875c2cec249a42faf0"
+    },
+    {
+      "path": "tests/unit/test_v025_framework_runtime.py",
+      "sha256": "1982a09cf2f53036b45b3bea93e20f188984cbd58d65de20857023f3c54859d8"
+    },
+    {
+      "path": "v0.25/FRAMEWORK_EXECUTION.md",
+      "sha256": "f9035ca14fc6ef78bfd0d72adfbd2da4c1160f194b9e54c093393e1284eeb4d5"
+    },
+    {
+      "path": "v0.25/DEVELOPMENT.md",
+      "sha256": "f18e715a29eeac5e3151c79ed3ffd15bf9e9a0c8bfaf0171954976816e983114"
+    },
+    {
+      "path": "v0.25/STRATEGY_FRAMEWORK_PLAN.md",
+      "sha256": "80efb8f3382d8a18bd1675c2ae4c411a27b9147ad108a317ff8bb4ad735b0007"
+    }
+  ]
+}

@@ -54,6 +54,11 @@ class TimingEvent(StrictModel):
     activation: Literal["next_session"] = "next_session"
 
 
+class PortfolioTimingBinding(StrictModel):
+    scope: Literal["PORTFOLIO"]
+    input_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class TimingCheckpoint(StrictModel):
     schema_version: Literal["daily_timing_checkpoint.v1"] = "daily_timing_checkpoint.v1"
     input_binding: MarketTimingInputBindingSeed
@@ -92,7 +97,7 @@ class ExpandingPercentileStateMachine:
 
     def __init__(
         self,
-        binding: MarketTimingInputBindingSeed,
+        binding: MarketTimingInputBindingSeed | PortfolioTimingBinding,
         rule: ExpandingPercentileTimingRuleSeed,
         *,
         checkpoint: TimingCheckpoint | None = None,
@@ -119,6 +124,8 @@ class ExpandingPercentileStateMachine:
         )
 
     def checkpoint(self) -> TimingCheckpoint:
+        if isinstance(self.binding, PortfolioTimingBinding):
+            raise ValueError("Portfolio checkpoints require the framework product migration")
         return TimingCheckpoint(
             input_binding=self.binding,
             rule=self.rule,
@@ -128,7 +135,7 @@ class ExpandingPercentileStateMachine:
             last_event=self._last_event,
         )
 
-    def observe(self, observation: TimingObservation) -> TimingEvent:
+    def observe(self, observation: TimingObservation, *, update_state: bool = True) -> TimingEvent:
         if self._last_event is not None:
             previous = self._last_event.observation
             if observation == previous:
@@ -147,12 +154,13 @@ class ExpandingPercentileStateMachine:
         if value is not None and count >= self.rule.minimum_reference_observations:
             percentile = bisect_right(self._history, value) / count
             risk_percentile = percentile if self.rule.risk_map == 1 else 1 - percentile
-            if self._ready or self.rule.first_ready_policy == "apply_thresholds":
+            if update_state and (self._ready or self.rule.first_ready_policy == "apply_thresholds"):
                 if risk_percentile >= float(self.rule.entry_percentile):
                     self._state = "defensive"
                 elif risk_percentile <= float(self.rule.exit_percentile):
                     self._state = "neutral"
-            self._ready = True
+            if update_state:
+                self._ready = True
         # Insert only after evaluating: the current value never enters its own ECDF.
         if value is not None:
             insort(self._history, value)

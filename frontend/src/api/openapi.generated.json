@@ -6419,7 +6419,6 @@
                 }
               ]
             },
-            "minItems": 1,
             "title": "Transforms",
             "type": "array"
           }

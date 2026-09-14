@@ -1,0 +1,237 @@
+"""Compose framework decisions before the single shared execution loop."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from math import isinf
+from typing import Literal
+
+import pandas as pd
+
+from style_rotation.catalog.research_contract_types import (
+    ExpandingPercentileTimingRuleSeed,
+    ScalarRiskOverlayRuleSeed,
+)
+from style_rotation.catalog.strategy_framework import (
+    CrossSectionalBranch,
+    FrameworkExperimentSelection,
+    Frequency,
+    TimingBranch,
+)
+from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.experiment.run_context import ResolvedRunInputs
+from style_rotation.experiment.schedule import schedule_period_is_complete
+from style_rotation.strategy.market_timing import (
+    ExpandingPercentileStateMachine,
+    PortfolioTimingBinding,
+    TimingObservation,
+    TimingTargetDecision,
+    compose_scalar_target,
+)
+from style_rotation.strategy.target_plan import InvestmentTargetPlan
+
+
+@dataclass(frozen=True)
+class FrameworkTargetResult:
+    cross_sectional_frequency: Frequency | None
+    timing_frequency: Frequency | None
+    plan: InvestmentTargetPlan
+    trace: pd.DataFrame
+
+
+def daily_decision_calendar(inputs: ResolvedRunInputs) -> pd.DataFrame:
+    frame = inputs.frame("calendar")
+    frame = frame.loc[frame.calendar_key.isin(inputs.context.calendar_keys)].copy()
+    frame["session_date"] = pd.to_datetime(frame.session_date).dt.date
+    if frame.duplicated(["calendar_key", "session_date"]).any():
+        raise ValueError("framework_calendar_duplicated")
+    frame["close_at_utc"] = pd.to_datetime(frame.close_at_utc, utc=True)
+    grouped = frame.groupby("session_date", sort=True)
+    rows = [
+        (day, g.close_at_utc.max())
+        for day, g in grouped
+        if g.calendar_key.nunique() == len(inputs.context.calendar_keys)
+    ]
+    return pd.DataFrame(rows, columns=["decision_id", "cutoff_at"])
+
+
+def _due(day: date, next_day: date, frequency: Frequency | None) -> bool:
+    return frequency is not None and (
+        frequency == "daily"
+        or schedule_period_is_complete(day, next_session=next_day, schedule_key=frequency)
+    )
+
+
+def eligible_subjects_on_session(inputs: ResolvedRunInputs, day: date) -> set[str]:
+    return {
+        str(s.security_sid)
+        for s in inputs.context.security_asset_states
+        if s.population_available
+        and (s.effective_from is None or s.effective_from <= day)
+        and (s.effective_to is None or day < s.effective_to)
+    }
+
+
+def _equal_weights(sids: list[str]) -> dict[str, Decimal]:
+    if not sids:
+        return {}
+    weight = Decimal(1) / len(sids)
+    result = {sid: weight for sid in sids}
+    result[sids[-1]] = Decimal(1) - weight * (len(sids) - 1)
+    return result
+
+
+def build_framework_targets(
+    selection: FrameworkExperimentSelection,
+    inputs: ResolvedRunInputs,
+    daily_scores: dict[str, pd.DataFrame],
+    *,
+    input_fingerprint: str,
+) -> tuple[FrameworkTargetResult, ...]:
+    """Scores: decision_id, security_sid, score, known_at; timing has one row per day."""
+    calendar = daily_decision_calendar(inputs)
+    days = tuple(calendar.decision_id)
+    cutoffs = dict(zip(calendar.decision_id, calendar.cutoff_at, strict=True))
+    cross = next((b for b in selection.branches if isinstance(b, CrossSectionalBranch)), None)
+    timing = next((b for b in selection.branches if isinstance(b, TimingBranch)), None)
+    indexed = {}
+    for key, frame in daily_scores.items():
+        if not {"decision_id", "security_sid", "score", "known_at"} <= set(frame):
+            raise ValueError("framework_score_columns_missing")
+        if frame.duplicated(["decision_id", "security_sid"]).any():
+            raise ValueError("framework_scores_duplicated")
+        for row in frame.itertuples():
+            if (
+                row.decision_id not in cutoffs
+                or pd.Timestamp(row.known_at).tzinfo is None
+                or pd.Timestamp(row.known_at) > cutoffs[row.decision_id]
+            ):
+                raise ValueError("framework_score_not_known_at_cutoff")
+        if any(isinf(float(v)) for v in frame.score):
+            raise ValueError("framework_score_infinite")
+        indexed[key] = {day: g for day, g in frame.groupby("decision_id")}
+    if set(indexed) != {b.framework for b in selection.branches}:
+        raise ValueError("framework_scores_missing_or_extra")
+    canonical_selection = selection.model_dump(mode="json")
+    canonical_selection["branches"].sort(key=lambda b: b["framework"])
+    for branch in canonical_selection["branches"]:
+        branch["frequencies"].sort()
+    results = []
+    for cross_frequency, timing_frequency in selection.frequency_pairs():
+        machine = None
+        if timing is not None:
+            rule = timing.rule.model_dump(exclude={"method", "reference_frequency"})
+            rule.update(
+                rule_type="expanding_percentile_hysteresis",
+                observation_frequency="daily",
+                activation="next_session",
+            )
+            for name in ("entry_percentile", "exit_percentile"):
+                rule[name] = format(rule[name], ".18f")
+            machine = ExpandingPercentileStateMachine(
+                PortfolioTimingBinding(
+                    scope="PORTFOLIO",
+                    input_fingerprint=sha256_hexdigest(
+                        {"inputs": input_fingerprint, "frequency": timing_frequency}
+                    ),
+                ),
+                ExpandingPercentileTimingRuleSeed.model_validate(rule),
+            )
+        allocation = ScalarRiskOverlayRuleSeed(
+            neutral_exposure="1.000000000000000000",
+            defensive_floor=format(
+                timing.triggered_target_exposure_percent / 100 if timing else Decimal(1), ".18f"
+            ),
+            cash_mode="CASH_ZERO",
+        )
+        base = {}
+        parent_day = None
+        state: Literal["neutral", "defensive"] = "neutral"
+        decisions = []
+        trace = []
+        for day, next_day in zip(days[:-1], days[1:], strict=True):
+            in_window = (
+                inputs.context.window.requested_start <= day
+                and next_day <= inputs.context.window.result_end_session
+            )
+            cross_due = _due(day, next_day, cross_frequency) and in_window
+            timing_due = _due(day, next_day, timing_frequency)
+            before = state
+            event = None
+            if machine is not None:
+                frame = indexed["timing"].get(day)
+                if frame is not None and len(frame) != 1:
+                    raise ValueError("timing_requires_one_portfolio_score")
+                value = (
+                    None
+                    if frame is None or pd.isna(frame.score.iloc[0])
+                    else float(frame.score.iloc[0])
+                )
+                event = machine.observe(
+                    TimingObservation(
+                        session_date=day,
+                        known_at=cutoffs[day].to_pydatetime(),
+                        decision_cutoff=cutoffs[day].to_pydatetime(),
+                        raw_value=value,
+                    ),
+                    update_state=timing_due,
+                )
+                state = event.state_after
+            base_changed = cross_due or (cross is None and timing_due and in_window)
+            if base_changed:
+                eligible = eligible_subjects_on_session(inputs, day)
+                if cross is not None:
+                    frame = indexed["cross_sectional"].get(day)
+                    if frame is None and eligible:
+                        raise ValueError("cross_sectional_scores_missing")
+                    available = (
+                        frame.loc[frame.security_sid.isin(eligible)].copy()
+                        if frame is not None
+                        else pd.DataFrame(columns=["security_sid", "score"])
+                    )
+                    if available.score.isna().any() or set(available.security_sid) != eligible:
+                        raise ValueError("cross_sectional_score_coverage_incomplete")
+                    selected = (
+                        available.sort_values(["score", "security_sid"], ascending=[False, True])
+                        .head(cross.top_k)
+                        .security_sid.tolist()
+                    )
+                else:
+                    selected = sorted(eligible)
+                base = _equal_weights(selected)
+                parent_day = day
+            changed = before != state
+            if in_window and parent_day is not None and (base_changed or changed):
+                target = compose_scalar_target(base, state, allocation)
+                decisions.append(
+                    TimingTargetDecision(day, next_day, parent_day, base_changed, changed, target)
+                )
+            trace.append(
+                {
+                    "session_date": day,
+                    "cross_sectional_due": cross_due,
+                    "timing_due": timing_due,
+                    "reference_count": None if event is None else event.reference_observations,
+                    "risk_percentile": None if event is None else event.risk_percentile,
+                    "state": state,
+                    "base_decision_session": parent_day,
+                }
+            )
+        fingerprint = sha256_hexdigest(
+            {
+                "selection": canonical_selection,
+                "frequencies": (cross_frequency, timing_frequency),
+                "inputs": input_fingerprint,
+            }
+        )
+        results.append(
+            FrameworkTargetResult(
+                cross_frequency,
+                timing_frequency,
+                InvestmentTargetPlan(inputs.context.run_context_id, fingerprint, tuple(decisions)),
+                pd.DataFrame(trace),
+            )
+        )
+    return tuple(results)

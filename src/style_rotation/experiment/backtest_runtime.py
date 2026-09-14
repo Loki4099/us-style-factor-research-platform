@@ -31,6 +31,7 @@ from style_rotation.experiment.run_context import (
 from style_rotation.strategy.defense import RelativeStrengthDefenseResult
 from style_rotation.strategy.market_timing import TimingTargetDecision
 from style_rotation.strategy.runtime import StrategyRuntimeResult, StrategyTargetDecision
+from style_rotation.strategy.target_plan import InvestmentTargetPlan
 from style_rotation.strategy.timing_runtime import (
     MarketTimingOverlayResult,
     build_market_timing_overlay,
@@ -386,7 +387,7 @@ def _result_sessions(
     calendar: pd.DataFrame,
     *,
     context: ResolvedRunContext,
-    strategy: StrategyRuntimeResult,
+    strategy: StrategyRuntimeResult | None,
 ) -> tuple[date, ...]:
     required = {"calendar_key", "session_date"}
     if not required.issubset(calendar.columns):
@@ -475,7 +476,7 @@ def _benchmark_panel(frame: pd.DataFrame) -> _SecurityPriceSeries:
 def _simulate(
     *,
     context: ResolvedRunContext,
-    strategy: StrategyRuntimeResult,
+    strategy: StrategyRuntimeResult | None,
     sessions: tuple[date, ...],
     market: _MarketPriceIndex,
     benchmark: _SecurityPriceSeries,
@@ -485,13 +486,31 @@ def _simulate(
     reserve_rates: tuple[AvailableRate, ...] | None,
     settlement_currency: str,
     timing: MarketTimingOverlayResult | None = None,
+    target_plan: InvestmentTargetPlan | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    if target_plan is not None and (
+        strategy is not None or timing is not None or defense is not None
+    ):
+        raise BacktestRuntimeError("composed_target_conflicts_with_other_strategies")
+    if target_plan is None and strategy is None:
+        raise BacktestRuntimeError("backtest_target_source_missing")
+    if target_plan is not None:
+        target_id = target_plan.target_id
+    else:
+        assert strategy is not None
+        target_id = strategy.target_dataset_id
     context_index = _index_context(context)
     decision_by_execution = (
-        {item.execution_session: item for item in strategy.decisions} if timing is None else {}
+        {item.execution_session: item for item in strategy.decisions}
+        if timing is None and strategy is not None
+        else {}
     )
     timing_by_execution = (
-        {} if timing is None else {item.execution_session: item for item in timing.decisions}
+        {item.execution_session: item for item in target_plan.decisions}
+        if target_plan is not None
+        else {}
+        if timing is None
+        else {item.execution_session: item for item in timing.decisions}
     )
     timing_by_close = (
         {} if timing is None else {e.observation.session_date: e for e in timing.stream.events}
@@ -732,7 +751,7 @@ def _simulate(
         path_rows.append(
             {
                 "experiment_run_id": str(experiment_run_id),
-                "strategy_target_id": str(strategy.target_dataset_id),
+                "strategy_target_id": str(target_id),
                 "session_date": session,
                 "gross_nav": gross_nav,
                 "net_nav": net_nav,
@@ -796,7 +815,7 @@ def _simulate(
     _validate_result(
         path,
         expected_id=experiment_run_id,
-        expected_strategy_target_id=strategy.target_dataset_id,
+        expected_strategy_target_id=target_id,
     )
     _validate_holdings(holdings, path=path, expected_id=experiment_run_id)
     return path, trades, holdings
@@ -1533,3 +1552,73 @@ __all__ = [
     "BacktestRuntimeError",
     "BacktestRuntimeResult",
 ]
+
+
+@dataclass(frozen=True)
+class InvestmentBacktestResult:
+    target_plan: InvestmentTargetPlan
+    request: BacktestRunRequest
+    daily_path: pd.DataFrame
+    trades: pd.DataFrame
+    holdings: pd.DataFrame
+
+
+def run_investment_target_plan(
+    inputs: ResolvedRunInputs,
+    plan: InvestmentTargetPlan,
+    request: BacktestRunRequest,
+) -> InvestmentBacktestResult:
+    """Use the same execution loop for independent timing and composed strategies."""
+    context = inputs.context
+    if plan.run_context_id != context.run_context_id:
+        raise BacktestRuntimeError("investment_target_context_mismatch")
+    calendar = common_execution_sessions(inputs)
+    next_sessions = dict(zip(calendar[:-1], calendar[1:], strict=True))
+    allowed = {str(sid) for sid in context.available_security_sids}
+    previous = None
+    for decision in plan.decisions:
+        if previous is not None and decision.decision_session <= previous:
+            raise BacktestRuntimeError("investment_target_dates_not_unique_sorted")
+        previous = decision.decision_session
+        if next_sessions.get(decision.decision_session) != decision.execution_session:
+            raise BacktestRuntimeError("investment_target_execution_not_next_session")
+        if (
+            not context.window.requested_start
+            < decision.execution_session
+            <= context.window.result_end_session
+        ):
+            raise BacktestRuntimeError("investment_target_outside_evaluation_window")
+        if decision.parent_decision_session > decision.decision_session:
+            raise BacktestRuntimeError("investment_target_parent_in_future")
+        scalar = decision.target.risk_scalar
+        if not scalar.is_finite() or not 0 <= scalar <= 1:
+            raise BacktestRuntimeError("investment_target_scalar_invalid")
+        weights = decision.target.asset_weights
+        if (
+            len({sid for sid, _ in weights}) != len(weights)
+            or not {sid for sid, _ in weights} <= allowed
+        ):
+            raise BacktestRuntimeError("investment_target_subjects_invalid")
+        if any(not w.is_finite() or w < 0 for _, w in weights):
+            raise BacktestRuntimeError("investment_target_weights_invalid")
+        total = sum((w for _, w in weights), Decimal(0))
+        cash = decision.target.cash_weight
+        if not cash.is_finite() or cash < 0 or abs(total + cash - 1) > Decimal("1e-12"):
+            raise BacktestRuntimeError("investment_target_budget_invalid")
+    environment = current_research_method_registry().market_environment(
+        context.market_execution_environment_key
+    )
+    path, trades, holdings = _simulate(
+        context=context,
+        strategy=None,
+        sessions=_result_sessions(inputs._frame_view("calendar"), context=context, strategy=None),
+        market=_market_panel(inputs._execution_market_view()),
+        benchmark=_benchmark_panel(inputs._frame_view(environment.benchmark_dataset_role)),
+        cost_bps=_cost_basis_points(request.cost_profile_key),
+        experiment_run_id=request.experiment_run_id,
+        defense=None,
+        reserve_rates=None,
+        settlement_currency=context.currencies[0],
+        target_plan=plan,
+    )
+    return InvestmentBacktestResult(plan, request, path, trades, holdings)

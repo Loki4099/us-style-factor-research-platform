@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -114,6 +115,9 @@ def main() -> None:
         engine, factor_root=ROOT / "data/v025-p1/deployment-factor-cache"
     )
     signals = SignalMaterializationService(cache_root=ROOT / "data/v025-p1/deployment-signal-cache")
+    if "--framework" in sys.argv:
+        accept_framework(selection, resolver, contexts, factors, signals)
+        return
     first = resolver.materialize(resolved, factors=factors, signals=signals)[0]
     second = resolver.materialize(resolved, factors=factors, signals=signals)[0]
     assert first.signals.dataset_id == second.signals.dataset_id
@@ -151,6 +155,107 @@ def main() -> None:
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(json.dumps(report, ensure_ascii=False))
+
+
+def accept_framework(selection, resolver, contexts, factors, signals):
+    from copy import deepcopy
+    from datetime import timedelta
+
+    from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection
+    from style_rotation.experiment.framework_runtime import run_framework_experiment
+    from style_rotation.experiment.run_context import ResolvedRunWindow
+
+    document = selection.model_dump(mode="json")
+    cross_signals = deepcopy(document["branches"][0]["signals"])
+    cross_signals["sources"][0].update(
+        activation_channel="research_cn_etf_industry6",
+        selection={"mode": "all_pool", "subject_keys": []},
+    )
+    cross_signals["output"] = {"method": "same_security_identity", "axis": "investment_security"}
+    document["branches"].append(
+        {
+            "framework": "cross_sectional",
+            "signals": cross_signals,
+            "frequencies": ["daily", "weekly", "monthly"],
+            "top_k": 2,
+            "allocation": "equal_weight_selected",
+        }
+    )
+    window = ResolvedRunWindow(
+        requested_start=date(2026, 1, 5),
+        requested_end=date(2026, 8, 27),
+        input_history_start=date(2024, 1, 2),
+        first_factor_ready_session=date(2024, 2, 1),
+        first_model_prediction_session=date(2024, 2, 1),
+        first_decision_session=date(2026, 1, 5),
+        first_execution_session=date(2026, 1, 6),
+        last_valid_decision_session=date(2026, 8, 26),
+        last_valid_execution_session=date(2026, 8, 27),
+        result_end_session=date(2026, 8, 27),
+    )
+    report = []
+    for mode in ("cross_sectional", "timing", "combined"):
+        config = deepcopy(document)
+        if mode != "combined":
+            config["branches"] = [b for b in config["branches"] if b["framework"] == mode]
+        result = run_framework_experiment(
+            FrameworkExperimentSelection.model_validate(config),
+            window=window,
+            resolver=resolver,
+            contexts=contexts,
+            factors=factors,
+            signals=signals,
+            maximum_signal_age=timedelta(days=10),
+        )
+        assert len(result.backtests) == (18 if mode == "combined" else 6)
+        for target in result.targets:
+            paths = [
+                p for p in result.backtests if p.target_plan.fingerprint == target.plan.fingerprint
+            ]
+            assert len(paths) == 2
+            for path in paths:
+                assert (path.daily_path.net_nav > 0).all()
+                assert (path.daily_path.reserve_weight >= -1e-12).all()
+                rate = (
+                    0.001 if path.request.cost_profile_key == "standard_10bps_per_side" else 0.002
+                )
+                fee_error = float(
+                    (
+                        path.daily_path.transaction_cost_fraction
+                        - path.daily_path.gross_traded_fraction * rate
+                    )
+                    .abs()
+                    .max()
+                )
+                assert fee_error < 1e-12
+                report.append(
+                    {
+                        "mode": mode,
+                        "cross_frequency": target.cross_sectional_frequency,
+                        "timing_frequency": target.timing_frequency,
+                        "cost": path.request.cost_profile_key,
+                        "target_fingerprint": target.plan.fingerprint,
+                        "decisions": len(target.plan.decisions),
+                        "sessions": len(path.daily_path),
+                        "net_nav": float(path.daily_path.net_nav.iloc[-1]),
+                        "trades": len(path.trades),
+                        "maximum_fee_reconciliation_error": fee_error,
+                    }
+                )
+        print(mode, len(result.backtests), "paths passed")
+    (ROOT / "reports/v0.25/wp3-real-framework.json").write_text(
+        json.dumps(
+            {
+                "status": "passed_programmatic_three_modes",
+                "paths": report,
+                "product_migration": False,
+                "frontend_connected": False,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

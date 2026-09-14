@@ -8,6 +8,7 @@ scores.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import uuid
 from collections.abc import Mapping
@@ -982,13 +983,8 @@ def _target_arrays(
                 np.searchsorted(row_security_sids[start:stop].astype(str), security_sid)
             )
             position = start + security_position
-            if (
-                position >= stop
-                or str(row_security_sids[position]) != security_sid
-            ):
-                raise ModelRuntimeError(
-                    "model_lifecycle_target_is_outside_observation_cohort"
-                )
+            if position >= stop or str(row_security_sids[position]) != security_sid:
+                raise ModelRuntimeError("model_lifecycle_target_is_outside_observation_cohort")
             maturity_ordinals[position] = maturity_ordinal
     reasons = np.full(len(row_ordinals), None, dtype=object)
     tail = exit_ordinals >= len(sessions)
@@ -1217,17 +1213,11 @@ def _build_folds(
     return tuple(folds)
 
 
-def _run_deterministic(
-    run_context: ResolvedRunContext,
-    context: ColumnarTrainingContext,
-    request: ModelRunRequest,
-    *,
-    signal_materialization_id: str,
-    assembly_seconds: float,
-    shared_batch_reused: bool,
-) -> ModelRuntimeResult:
-    started = perf_counter()
-    features = context.features
+def aggregate_deterministic_features(
+    features: npt.NDArray[np.float64], request: ModelRunRequest
+) -> npt.NDArray[np.float64]:
+    """One aggregation implementation shared by legacy and framework model assembly."""
+    validate_model_request(request)
     complete = np.isfinite(features).all(axis=1)
     scores = np.full(len(features), np.nan, dtype=np.float64)
     if request.family_key == "single_signal_identity":
@@ -1245,6 +1235,20 @@ def _run_deterministic(
         scores[complete] = dimension_scores[complete].mean(axis=1, dtype=np.float64)
     else:
         raise ModelRuntimeError("deterministic_model_family_is_not_implemented")
+    return scores
+
+
+def _run_deterministic(
+    run_context: ResolvedRunContext,
+    context: ColumnarTrainingContext,
+    request: ModelRunRequest,
+    *,
+    signal_materialization_id: str,
+    assembly_seconds: float,
+    shared_batch_reused: bool,
+) -> ModelRuntimeResult:
+    started = perf_counter()
+    scores = aggregate_deterministic_features(context.features, request)
     prediction_seconds = perf_counter() - started
     state_fingerprint = sha256_hexdigest(
         {
@@ -1557,11 +1561,7 @@ def _execute_supervised_fold(
             scored_values.append(_centered_rank(raw[raw_positions]))
         ranking_seconds = perf_counter() - ranking_started
 
-    combined_rows = (
-        np.concatenate(scored_rows)
-        if scored_rows
-        else np.empty(0, dtype=np.int64)
-    )
+    combined_rows = np.concatenate(scored_rows) if scored_rows else np.empty(0, dtype=np.int64)
     combined_values = (
         np.concatenate(scored_values)
         if scored_values
@@ -1739,3 +1739,133 @@ __all__ = [
     "PreparedModelRun",
     "assemble_training_context",
 ]
+
+
+def assemble_aligned_training_context(
+    inputs: ResolvedRunInputs,
+    request: ModelRunRequest,
+    feature_rows: pd.DataFrame,
+    *,
+    input_fingerprint: str,
+) -> ColumnarTrainingContext:
+    """Build investment labels for explicitly mapped, already causal source features.
+
+    The derived feature-pack UUID identifies this in-memory assembly, not a published
+    Signal Dataset. Its identity retains the upstream fingerprint and matrix bytes.
+    """
+    validate_model_request(request)
+    if request.target_key is None:
+        raise ModelRuntimeError("aligned_supervised_target_required")
+    context = inputs.context
+    calendar = inputs._frame_view("calendar")
+    sessions = _calendar_sessions(calendar, context=context)
+    closes = _calendar_close_times(calendar, sessions=sessions, context=context)
+    days, sids = _eligible_grid(context, sessions)
+    ordinals = np.searchsorted(np.asarray(sessions, dtype="datetime64[D]"), days).astype(np.int32)
+    requested = request.ordered_signal_definition_ids
+    required = {"decision_id", "security_sid", "known_at", *requested}
+    if (
+        not required <= set(feature_rows)
+        or feature_rows.duplicated(["decision_id", "security_sid"]).any()
+    ):
+        raise ModelRuntimeError("aligned_features_invalid_axes")
+    rows = feature_rows.copy()
+    rows["decision_id"] = pd.to_datetime(rows.decision_id).dt.date
+    rows["security_sid"] = rows.security_sid.astype(str)
+    if any(pd.Timestamp(v).tzinfo is None for v in rows.known_at):
+        raise ModelRuntimeError("aligned_features_timezone_required")
+    index = pd.MultiIndex.from_arrays(
+        [pd.to_datetime(days).date, sids], names=["decision_id", "security_sid"]
+    )
+    rows = rows.set_index(["decision_id", "security_sid"]).reindex(index)
+    features = np.ascontiguousarray(rows[list(requested)].to_numpy(dtype=np.float64))
+    known = (
+        pd.to_datetime(rows.known_at, utc=True)
+        .dt.tz_localize(None)
+        .to_numpy(dtype="datetime64[ns]", copy=True)
+    )
+    complete = np.isfinite(features).all(axis=1)
+    if np.any(complete & pd.isna(known)) or np.any(known > closes[ordinals]):
+        raise ModelRuntimeError("aligned_features_not_known_at_cutoff")
+    known[pd.isna(known)] = closes[ordinals][pd.isna(known)]
+    missing = np.full(len(complete), None, dtype=object)
+    missing[~complete] = "missing_input"
+    targets, exits, target_missing, maturity = _target_arrays(
+        inputs._execution_market_view(),
+        sessions=sessions,
+        row_session_ordinals=ordinals,
+        row_security_sids=sids,
+        horizon=_target_horizon(request.target_key),
+        lifecycle_events=context.lifecycle_events,
+        session_close_times=closes,
+    )
+    pack_fingerprint = sha256_hexdigest(
+        {
+            "schema": "framework_aligned_feature_pack.v1",
+            "upstream": input_fingerprint,
+            "investment": context.run_context_id,
+            "features": requested,
+            "matrix": hashlib.sha256(features.tobytes()).hexdigest(),
+            "known_at": hashlib.sha256(known.tobytes()).hexdigest(),
+        }
+    )
+    schema_id = sha256_hexdigest(
+        {"features": requested, "missing_policy": "complete_case_fail_closed"}
+    )
+    population_id = sha256_hexdigest({"investment": context.run_context_id, "sessions": sessions})
+    fingerprint = sha256_hexdigest({"feature_pack": pack_fingerprint, "request": request})
+    for array in (
+        days,
+        sids,
+        ordinals,
+        features,
+        known,
+        missing,
+        targets,
+        exits,
+        target_missing,
+        maturity,
+    ):
+        array.setflags(write=False)
+    return ColumnarTrainingContext(
+        training_context_id=uuid.uuid5(uuid.NAMESPACE_URL, fingerprint),
+        training_context_fingerprint=fingerprint,
+        model_member_id=request.model_member_id,
+        family_key=request.family_key,
+        feature_schema_id=schema_id,
+        population_policy_id=population_id,
+        source_signal_dataset_id=uuid.uuid5(uuid.NAMESPACE_URL, pack_fingerprint),
+        ordered_signal_definition_ids=requested,
+        sessions=sessions,
+        row_sessions=days,
+        row_session_ordinals=ordinals,
+        row_security_sids=sids,
+        features=features,
+        feature_known_at=known,
+        feature_missing_reasons=missing,
+        target_values=targets,
+        target_exit_ordinals=exits,
+        target_missing_reasons=target_missing,
+        target_maturity_ordinals=maturity,
+    )
+
+
+def run_aligned_supervised_model(
+    inputs: ResolvedRunInputs,
+    request: ModelRunRequest,
+    feature_rows: pd.DataFrame,
+    *,
+    input_fingerprint: str,
+) -> ModelRuntimeResult:
+    started = perf_counter()
+    prepared = assemble_aligned_training_context(
+        inputs, request, feature_rows, input_fingerprint=input_fingerprint
+    )
+    return _run_supervised(
+        inputs.context,
+        prepared,
+        request,
+        signal_materialization_id=input_fingerprint,
+        assembly_seconds=perf_counter() - started,
+        shared_batch_reused=False,
+    )
