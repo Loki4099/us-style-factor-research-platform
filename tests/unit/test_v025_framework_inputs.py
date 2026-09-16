@@ -2,6 +2,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import timedelta
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -285,3 +286,90 @@ def test_model_training_axes_checked_before_any_materialization(tmp_path):
     doc["branches"][0]["signals"]["model"]["target_key"] = "forward_rank_h5"
     with pytest.raises(ModelRuntimeError, match="training_axes"):
         service.resolve(FrameworkExperimentSelection.model_validate(doc), window=_window())
+
+
+@pytest.mark.parametrize("framework", ["timing", "cross_sectional"])
+def test_hierarchical_model_restores_catalog_dimensions_in_signal_order(tmp_path, framework):
+    from style_rotation.model.runtime import aggregate_deterministic_features
+
+    _, service = resolver(tmp_path)
+    doc = draft()
+    branch = doc["branches"][0]
+    if framework == "cross_sectional":
+        branch = {
+            "framework": framework,
+            "signals": branch["signals"],
+            "frequencies": ["weekly"],
+            "top_k": 1,
+            "allocation": "equal_weight_selected",
+        }
+        branch["signals"]["output"] = {
+            "method": "explicit_security_mapping",
+            "axis": "investment_security",
+            "mappings": [{
+                "source_subject_key": "fixture-0",
+                "investment_security_key": "fixture-1",
+            }],
+        }
+        doc["branches"] = [branch]
+    chain = branch["signals"]
+    source = chain["sources"][0]["source_key"]
+    chain["factors"] = [
+        {"signal_key": key, "source_key": source, "definition_id": definition, "transforms": []}
+        for key, definition in (
+            ("fast", "core.total_return.w5"),
+            ("medium", "core.total_return.w20"),
+            ("slow", "core.total_return.w60"),
+            ("risk", "core.realized_volatility.w60"),
+        )
+    ]
+    chain["model"].update(
+        family_key="hierarchical_weighted_mean",
+        ordered_signal_keys=["risk", "slow", "fast", "medium"],
+    )
+    resolved = service.resolve(
+        FrameworkExperimentSelection.model_validate(doc), window=_window()
+    )
+    request = resolved.branches[0].model_request
+    assert request.dimension_keys == ("risk", "trend_momentum", "trend_momentum", "trend_momentum")
+    # Risk=9 and momentum mean=(5+1+3)/3=3: each dimension has half the weight.
+    matrix = np.array([[9.0, 5.0, 1.0, 3.0], [9.0, np.nan, 1.0, 3.0]])
+    scores = aggregate_deterministic_features(matrix, request)
+    assert scores[0] == pytest.approx(6.0)
+    assert np.isnan(scores[1])  # Preserve missing-input semantics; never silently drop a factor.
+    chain["model"]["family_key"] = "flat_equal_weight_mean"
+    flat = service.resolve(
+        FrameworkExperimentSelection.model_validate(doc), window=_window()
+    ).branches[0]
+    assert flat.model_request.dimension_keys == ()
+    assert aggregate_deterministic_features(matrix, flat.model_request)[0] == pytest.approx(4.5)
+    assert flat.fingerprint != resolved.branches[0].fingerprint
+
+
+def test_hierarchical_taxonomy_changes_invalidate_model_and_branch_identity(tmp_path, monkeypatch):
+    from style_rotation.experiment import framework_inputs
+
+    _, service = resolver(tmp_path)
+    doc = draft()
+    chain = doc["branches"][0]["signals"]
+    chain["model"]["family_key"] = "hierarchical_weighted_mean"
+    second_factor = dict(
+        chain["factors"][0], signal_key="another", definition_id="core.total_return.w20"
+    )
+    chain["factors"].append(second_factor)
+    chain["model"]["ordered_signal_keys"].append("another")
+    first = service.resolve(FrameworkExperimentSelection.model_validate(doc), window=_window())
+    taxonomy = framework_inputs.research_taxonomy
+    monkeypatch.setattr(
+        framework_inputs,
+        "research_taxonomy",
+        lambda definition: taxonomy(definition).model_copy(
+            update={"primary_dimension_key": "risk"}
+        ),
+    )
+    second = service.resolve(FrameworkExperimentSelection.model_validate(doc), window=_window())
+    assert (
+        first.branches[0].model_request.model_member_id
+        != second.branches[0].model_request.model_member_id
+    )
+    assert first.branches[0].fingerprint != second.branches[0].fingerprint

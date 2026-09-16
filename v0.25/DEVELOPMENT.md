@@ -1,6 +1,6 @@
 # MigratoryBird v0.25 开发边界
 
-当前主任务（2026-09-14）：独立投资资产与信号来源、策略分支配置及日/周/月组合实验。唯一活动开发计划见 [STRATEGY_FRAMEWORK_PLAN.md](STRATEGY_FRAMEWORK_PLAN.md)。此前候选产品修复验收保留，但不代表新框架验收；主版本尚未统一切换。下文为历史阶段记录，旧后续任务以当前计划为准。
+当前主任务（2026-09-16）：保留双策略上游结构，结合 v0.24 补齐聚合、执行、评价、任务和产品下游；本轮不动因子库。唯一活动计划见 [STRATEGY_FRAMEWORK_PLAN.md](STRATEGY_FRAMEWORK_PLAN.md)，验收与产品限制见 [DOWNSTREAM_ACCEPTANCE.md](DOWNSTREAM_ACCEPTANCE.md)。最新发布路线为归档核验后前端退役不支持产品，再由前端重建 8 CN+3 US；择时因子不支持时允许显式替代并记录血缘。下文及旧报告均为历史阶段记录，不代表本轮已完成；正式版本未统一切换。
 
 ## 基线与工作区
 

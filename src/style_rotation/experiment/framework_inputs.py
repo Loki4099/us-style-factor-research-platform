@@ -26,6 +26,7 @@ from style_rotation.experiment.run_context import (
     RunContextRequest,
     RunContextService,
 )
+from style_rotation.factor.documentation import research_taxonomy
 from style_rotation.factor.feature_packs import AssetType
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import (
@@ -326,18 +327,30 @@ def _model_request(branch: StrategyBranch, signal_ids: dict[str, str]) -> ModelR
         and definition.execution_mode == "supervised"
     ):
         raise FrameworkInputError("supervised_portfolio_target_requires_declared_label_adapter")
+    # Use the same taxonomy as the v0.24 draft builder. Bind dimensions in model
+    # input order, not source/factor presentation order, and include them in identity.
+    dimensions: tuple[str, ...] = ()
+    if choice.family_key == "hierarchical_weighted_mean":
+        definitions = {item.definition_id: item for item in load_factor_registry().definitions}
+        selected = {item.signal_key: item.definition_id for item in branch.signals.factors}
+        dimensions = tuple(
+            research_taxonomy(definitions[selected[key]]).primary_dimension_key
+            for key in choice.ordered_signal_keys
+        )
     request = ModelRunRequest(
         model_member_id="model."
         + sha256_hexdigest(
             {
                 "selection": choice.model_dump(mode="json"),
                 "signals": signal_ids,
+                **({"dimension_keys": dimensions} if dimensions else {}),
             }
         )[:24],
         family_key=choice.family_key,
         ordered_signal_definition_ids=tuple(signal_ids[k] for k in choice.ordered_signal_keys),
         target_key=choice.target_key,
         training_preset_key=choice.training_preset_key,
+        dimension_keys=dimensions,
     )
     validate_model_request(request)
     return request

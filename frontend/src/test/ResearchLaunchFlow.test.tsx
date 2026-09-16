@@ -34,7 +34,7 @@ function installApi(expired = false) {
     if (url.includes("asset-pools?")) return Response.json({items: channels.map(c => ({activation_channel: c, display_name: c, instrument_families: ["stock"]}))});
     if (url.includes("/information")) return Response.json({name: "Apple Inc.", summary_zh: "只用于资产资料展示", summary_en: "Asset information", research_notes_zh: "资料不改变投资资格", available_from: "2006-01-03", available_to: null});
     if (url.includes("/assets?")) return Response.json({items: [{security_key: "us:xnas:AAPL", security_sid: ID, name: "Apple", symbol: "AAPL", instrument_family: "stock"}]});
-    if (url.includes("research-methods")) return Response.json({methods: {models: [{family_key: "single_signal_identity", name: "Single signal identity", execution_mode: "deterministic", minimum_inputs: 1, maximum_inputs: 1, target_keys: [], training_preset_keys: []}]}});
+    if (url.includes("research-methods")) return Response.json({methods: {models: [{family_key: "single_signal_identity", name: "Single signal identity", execution_mode: "deterministic", minimum_inputs: 1, maximum_inputs: 1, target_keys: [], training_preset_keys: []}, {family_key: "hierarchical_weighted_mean", name: "Hierarchical mean", execution_mode: "deterministic", minimum_inputs: 2, maximum_inputs: 64, target_keys: [], training_preset_keys: []}]}});
     if (url.endsWith("/framework/window")) return Response.json({start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28"});
     if (url.endsWith("/framework/compilations")) return Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: body.selection}, {status: 201});
     if (url.endsWith("/framework/tasks")) return Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202});
@@ -284,7 +284,7 @@ test("sidebar and former launch URL open the same configuration workspace", asyn
   installApi(); render(<App />);
   await screen.findByRole("heading", {name: "上游配置总览"});
   expect(window.location.pathname).toBe("/experiments");
-  expect(screen.getByRole("link", {name: /6 · 实验/})).toHaveAttribute("href", "/experiments");
+  expect(screen.getByRole("link", {name: /6 · 实验/})).toHaveAttribute("href", "/experiments?configure=1");
   fireEvent.click(screen.getByRole("link", {name: /5 · 聚合模型/}));
   fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
   expect(await screen.findByRole("heading", {name: "上游配置总览"})).toBeInTheDocument();
@@ -318,3 +318,56 @@ test("submitted experiment switches configuration to progress then results and s
   fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
   await screen.findByRole("heading", {name: "上游配置总览"});
 });
+
+
+test("hierarchical aggregation is selectable and persists separately for each branch", async () => {
+  const state = seed();
+  for (const key of ["cross_sectional", "timing"] as const) {
+    state.branches[key].signals.factors.push({
+      signal_key: key + "_risk", source_key: key,
+      definition_id: "core.realized_volatility.w60", transforms: [],
+    });
+  }
+  state.branches.timing.enabled = true;
+  state.branches.timing.signals.model.family_key = "flat_equal_weight_mean";
+  writeFramework(state);
+  const calls = installApi();
+  window.history.replaceState({}, "", "/aggregation?lang=zh-CN");
+  render(<App />);
+  const choice = await screen.findByRole("option", {name: "Hierarchical mean"});
+  expect(choice).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("模型"), {target: {value: "hierarchical_weighted_mean"}});
+  await screen.findByRole("note");
+  await waitFor(() => expect(readFramework().branches.cross_sectional.signals.model.family_key).toBe("hierarchical_weighted_mean"));
+  expect(readFramework().branches.timing.signals.model.family_key).toBe("flat_equal_weight_mean");
+  await waitFor(() => expect(calls.some(c => c.url.endsWith("/configuration-check") &&
+    JSON.stringify(c.body).includes("hierarchical_weighted_mean"))).toBe(true));
+});
+
+test("model options reject insufficient factor counts before launch", async () => {
+  installApi();
+  window.history.replaceState({}, "", "/aggregation?lang=zh-CN");
+  render(<App />);
+  expect(await screen.findByRole("option", {name: "Hierarchical mean"})).toBeDisabled();
+  expect(screen.getByText(/当前选择 1 个因子/)).toBeInTheDocument();
+});
+
+
+test.each(["下一步 →", "6 · 实验"])(
+  "configuration navigation %s opens the new draft even when an earlier task exists",
+  async (linkName) => {
+    const state = seed();
+    state.taskIds = [ID];
+    writeFramework(state);
+    installApi(true);
+    window.history.replaceState({}, "", "/aggregation?lang=zh-CN");
+    render(<App />);
+    await screen.findByRole("option", {name: "Single signal identity"});
+    const link = screen.getByRole("link", {name: linkName});
+    await waitFor(() => expect(link).not.toHaveAttribute("aria-disabled", "true"));
+    fireEvent.click(link);
+    await screen.findByRole("heading", {name: "实验检查与启动"});
+    expect(window.location.search).toContain("configure=1");
+    expect(screen.queryByRole("heading", {name: "实验会话已失效"})).not.toBeInTheDocument();
+  },
+);
