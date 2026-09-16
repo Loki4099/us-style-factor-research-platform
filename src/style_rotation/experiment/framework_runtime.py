@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 import numpy as np
@@ -34,6 +34,7 @@ from style_rotation.experiment.run_context import (
     ResolvedRunWindow,
     RunContextService,
 )
+from style_rotation.experiment.runtime import ExperimentCancelled, StageKey
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import (
@@ -51,6 +52,17 @@ from style_rotation.strategy.framework_runtime import (
 
 
 @dataclass(frozen=True)
+class FrameworkBranchFailure:
+    cross_frequency: str | None
+    timing_frequency: str | None
+    cost_profile: str
+    stage: StageKey
+    error_type: str
+    summary: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
 class FrameworkExperimentResult:
     input_fingerprint: str
     daily_scores: dict[str, pd.DataFrame]
@@ -58,6 +70,12 @@ class FrameworkExperimentResult:
     backtests: tuple[InvestmentBacktestResult, ...]
     trained_models: dict[str, ModelRuntimeResult]
     evaluations: tuple[EvaluationRuntimeResult, ...]
+    run_context_id: str
+    branch_failures: tuple[FrameworkBranchFailure, ...] = ()
+
+    @property
+    def promotion_allowed(self) -> bool:
+        return bool(self.backtests) and not self.branch_failures
 
 
 @dataclass(frozen=True)
@@ -156,12 +174,16 @@ def prepare_framework_execution(
             days = list(calendar.decision_id)
             source_ready = []
             for source in branch.sources:
-                history = max(registry[f.definition_id].history.input_history_sessions
-                              for f in definition.signals.factors
-                              if f.source_key == source.source_key)
-                source_ready.append(factor_ready_subjects(
-                    contexts.load_required_inputs(source.context), days, history
-                ))
+                history = max(
+                    registry[f.definition_id].history.input_history_sessions
+                    for f in definition.signals.factors
+                    if f.source_key == source.source_key
+                )
+                source_ready.append(
+                    factor_ready_subjects(
+                        contexts.load_required_inputs(source.context), days, history
+                    )
+                )
             ready = {day: set.intersection(*(r[day] for r in source_ready)) for day in days}
             frame["factor_history_ready"] = [
                 sid in ready[day]
@@ -248,8 +270,10 @@ def run_framework_experiment(
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
     on_progress: Callable[[str, int, int], None] | None = None,
+    check_cancelled: Callable[[], None] | None = None,
+    prepared_execution: PreparedFrameworkExecution | None = None,
 ) -> FrameworkExperimentResult:
-    prepared = prepare_framework_execution(
+    prepared = prepared_execution or prepare_framework_execution(
         selection,
         window=window,
         resolver=resolver,
@@ -271,26 +295,108 @@ def run_framework_experiment(
         if on_progress is not None:
             on_progress(stage, done, total)
 
-    targets = build_framework_targets(selection, investment, scores, input_fingerprint=identity)
-    backtest_items: list[InvestmentBacktestResult] = []
-    total = len(targets) * 2
-    for target in targets:
-        for cost in ("standard_10bps_per_side", "stress_20bps_per_side"):
-            progress("simulate_backtest", len(backtest_items), total)
-            backtest_items.append(
-                run_investment_target_plan(
+    check = check_cancelled or (lambda: None)
+    targets: list[FrameworkTargetResult] = []
+    failures: list[FrameworkBranchFailure] = []
+    costs = ("standard_10bps_per_side", "stress_20bps_per_side")
+    pairs = selection.frequency_pairs()
+    for ordinal, pair in enumerate(pairs):
+        check()
+        progress("build_strategy_targets", ordinal, len(pairs))
+        try:
+            targets.extend(
+                build_framework_targets(
+                    selection,
                     investment,
-                    target.plan,
-                    BacktestRunRequest(uuid5(NAMESPACE_URL, target.plan.fingerprint + cost), cost),
+                    scores,
+                    input_fingerprint=identity,
+                    only_pair=pair,
+                    check_cancelled=check,
                 )
             )
-    backtests = tuple(backtest_items)
+        except ExperimentCancelled:
+            raise
+        except Exception as error:
+            failures.extend(
+                FrameworkBranchFailure(
+                    pair[0],
+                    pair[1],
+                    cost,
+                    "build_strategy_targets",
+                    type(error).__name__,
+                    str(error),
+                    datetime.now(UTC),
+                )
+                for cost in costs
+            )
+    progress("build_strategy_targets", len(pairs), len(pairs))
+    backtest_items: list[InvestmentBacktestResult] = []
+    total = len(pairs) * 2
+    completed = 0
+    for target in targets:
+        for cost in costs:
+            check()
+            progress("simulate_backtest", completed, total)
+            try:
+                backtest_items.append(
+                    run_investment_target_plan(
+                        investment,
+                        target.plan,
+                        BacktestRunRequest(
+                            uuid5(NAMESPACE_URL, target.plan.fingerprint + cost), cost
+                        ),
+                        check_cancelled=check,
+                    )
+                )
+            except ExperimentCancelled:
+                raise
+            except Exception as error:
+                failures.append(
+                    FrameworkBranchFailure(
+                        target.cross_sectional_frequency,
+                        target.timing_frequency,
+                        cost,
+                        "simulate_backtest",
+                        type(error).__name__,
+                        str(error),
+                        datetime.now(UTC),
+                    )
+                )
+            completed += 1
+    progress("simulate_backtest", total, total)
     evaluator = EvaluationRuntime()
     evaluations = []
-    for index, backtest in enumerate(backtests):
+    backtests = []
+    by_target = {t.plan.fingerprint: t for t in targets}
+    for index, backtest in enumerate(backtest_items):
+        check()
         progress("evaluate_results", index, total)
-        evaluations.append(evaluator.evaluate(investment, backtest))
-    progress("completed", total, total)
+        try:
+            evaluated = evaluator.evaluate(investment, backtest)
+        except Exception as error:
+            target = by_target[backtest.target_plan.fingerprint]
+            failures.append(
+                FrameworkBranchFailure(
+                    target.cross_sectional_frequency,
+                    target.timing_frequency,
+                    backtest.request.cost_profile_key,
+                    "evaluate_results",
+                    type(error).__name__,
+                    str(error),
+                    datetime.now(UTC),
+                )
+            )
+        else:
+            evaluations.append(evaluated)
+            backtests.append(backtest)
+    progress("evaluate_results", total, total)
     return FrameworkExperimentResult(
-        identity, scores, targets, backtests, trained_models, tuple(evaluations)
+        identity,
+        scores,
+        tuple(targets),
+        tuple(backtests),
+        trained_models,
+        tuple(evaluations),
+        investment.context.run_context_id,
+        tuple(failures),
     )

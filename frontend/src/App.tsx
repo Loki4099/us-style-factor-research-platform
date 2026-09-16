@@ -1,3 +1,4 @@
+import { reconcileFrameworkEpoch } from "./research/frameworkPreparation";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
@@ -48,6 +49,7 @@ export function AppRoutes() {
 function EpochBoundRoutes({ epoch }: { epoch: string }) {
   const [acceptedEpoch] = useState(() => {
     reconcileCurrentBrowserSessionEpoch(epoch);
+    reconcileFrameworkEpoch(epoch);
     return epoch;
   });
   return <AppRoutes key={acceptedEpoch} />;

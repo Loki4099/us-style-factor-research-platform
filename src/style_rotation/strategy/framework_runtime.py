@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -125,6 +126,8 @@ def build_framework_targets(
     daily_scores: dict[str, pd.DataFrame],
     *,
     input_fingerprint: str,
+    only_pair: tuple[str | None, str | None] | None = None,
+    check_cancelled: Callable[[], None] | None = None,
 ) -> tuple[FrameworkTargetResult, ...]:
     """Scores: decision_id, security_sid, score, known_at; timing has one row per day."""
     calendar = daily_decision_calendar(inputs)
@@ -156,6 +159,8 @@ def build_framework_targets(
         branch["frequencies"].sort()
     results = []
     for cross_frequency, timing_frequency in selection.frequency_pairs():
+        if only_pair is not None and (cross_frequency, timing_frequency) != only_pair:
+            continue
         machine = None
         if timing is not None:
             rule = timing.rule.model_dump(exclude={"method", "reference_frequency"})
@@ -188,6 +193,8 @@ def build_framework_targets(
         decisions = []
         trace = []
         for day, next_day in zip(days[:-1], days[1:], strict=True):
+            if check_cancelled is not None:
+                check_cancelled()
             in_window = (
                 inputs.context.window.requested_start <= day
                 and next_day <= inputs.context.window.result_end_session

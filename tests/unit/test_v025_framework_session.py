@@ -325,3 +325,181 @@ def test_detail_http_bounds_and_metrics(service):
         assert len(detail.json()["performance"]["windows"]) == 4
         assert client.get(url + "?max_points=1").status_code == 422
         assert client.get(url + "?max_points=2001").status_code == 422
+
+
+def test_task_snapshot_is_immutable_when_later_draft_changes(service):
+    original = request()
+    compiled = service.compile(original, actor="one")
+    first = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    service.lane.submit(lambda: None).result(timeout=20)
+    second_request = request().model_copy(update={"maximum_signal_age_days": 7})
+    service.compile(second_request, actor="one")
+    detail = service.task_detail(first.task_id, actor="one")
+    assert detail.configuration.maximum_signal_age_days == 10
+    assert detail.compiled.fingerprint == compiled.fingerprint
+    assert detail.task.attempt_count == 1
+    assert detail.task.revision > 1
+    assert detail.attempts[0].status == "completed"
+    assert detail.stages
+
+
+def test_incomplete_preserves_successful_cost_path_and_blocks_promotion(service, monkeypatch):
+    import style_rotation.experiment.framework_runtime as module
+
+    original = module.run_investment_target_plan
+
+    def fail_stress(inputs, plan, request, **kwargs):
+        if request.cost_profile_key == "stress_20bps_per_side":
+            raise ValueError("fixture_invalid_stress_path")
+        return original(inputs, plan, request, **kwargs)
+
+    monkeypatch.setattr(module, "run_investment_target_plan", fail_stress)
+    compiled = service.compile(request(), actor="one")
+    task = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    service.lane.submit(lambda: None).result(timeout=20)
+    state = service.get(task.task_id, actor="one")
+    assert state.status == "incomplete" and state.result_available
+    assert state.successful_branch_count == state.failed_branch_count == 1
+    assert not state.product_promotion_allowed and not state.retry_available
+    result = service.result(task.task_id, actor="one")
+    assert len(result.paths) == 1
+    assert service.evidence(task.task_id, result.paths[0].result_id, actor="one").daily_path
+    assert service.task_detail(task.task_id, actor="one").branch_failures
+    with pytest.raises(ValueError, match="retry_is_not_available"):
+        service.retry(task.task_id, actor="one")
+
+
+def test_transient_failure_retries_same_plan_once_and_preserves_attempts(service, monkeypatch):
+    import style_rotation.experiment.framework_session as module
+
+    original = module.run_framework_experiment
+    calls = []
+
+    def transient(selection, **kwargs):
+        calls.append(selection)
+        if len(calls) == 1:
+            raise ConnectionError("fixture_connection_unavailable")
+        return original(selection, **kwargs)
+
+    monkeypatch.setattr(module, "run_framework_experiment", transient)
+    compiled = service.compile(request(), actor="one")
+    task = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    service.lane.submit(lambda: None).result(timeout=20)
+    failed = service.get(task.task_id, actor="one")
+    assert failed.status == "failed" and failed.retry_available
+    assert failed.failure.kind == "infrastructure"
+    service.retry(task.task_id, actor="one")
+    service.lane.submit(lambda: None).result(timeout=20)
+    finished = service.task_detail(task.task_id, actor="one")
+    assert finished.task.status == "completed"
+    assert finished.task.attempt_count == 2
+    assert [a.status for a in finished.attempts] == ["failed", "completed"]
+    assert calls[0] == calls[1] == request().selection
+    with pytest.raises(ValueError, match="retry_is_not_available"):
+        service.retry(task.task_id, actor="one")
+
+
+def test_queued_cancel_is_immediate_and_shared_plan_survives_release(service):
+    compiled = service.compile(request(), actor="one")
+    gate = Event()
+    blocked = service.lane.submit(lambda: gate.wait(10))
+    a = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    b = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    assert service.cancel(a.task_id, actor="one").status == "cancelled"
+    service.release(a.task_id, actor="one")
+    assert compiled.compiled_id in service.plans
+    with pytest.raises(ValueError, match="references"):
+        service.release_compilation(compiled.compiled_id, actor="one")
+    gate.set()
+    blocked.result(timeout=10)
+    service.lane.submit(lambda: None).result(timeout=20)
+    assert service.get(b.task_id, actor="one").status == "completed"
+    service.release(b.task_id, actor="one")
+    assert compiled.compiled_id not in service.plans
+
+
+def test_etag_and_task_snapshot_http(service):
+    with TestClient(create_app(_Reader(), framework_sessions=service)) as client:
+        compiled = client.post(
+            "/api/v2/current/framework/compilations", json=request().model_dump(mode="json")
+        ).json()
+        task = client.post(
+            "/api/v2/current/framework/tasks",
+            json={"compiled_id": compiled["compiled_id"], "submission_key": str(uuid4())},
+        ).json()
+        service.lane.submit(lambda: None).result(timeout=20)
+        url = f"/api/v2/current/framework/tasks/{task['task_id']}"
+        response = client.get(url)
+        assert response.headers["etag"]
+        assert (
+            client.get(url, headers={"If-None-Match": response.headers["etag"]}).status_code == 304
+        )
+        detail = client.get(url + "/detail").json()
+        assert detail["configuration"] == request().model_dump(mode="json")
+        assert detail["attempts"][0]["status"] == "completed"
+        assert len(client.get("/api/v2/current/framework/tasks").json()) == 1
+        assert client.post(url + "/retry").status_code == 409
+
+
+def test_identical_compile_returns_cached_plan_without_preflight_repetition(service, monkeypatch):
+    compiled = service.compile(request(), actor="one")
+    # Resolver still pins current revision before lookup; equal identity reuses the plan.
+    count = len(service.plans)
+    assert service.compile(request(), actor="one").compiled_id == compiled.compiled_id
+    assert len(service.plans) == count
+    service.release_compilation(compiled.compiled_id, actor="one")
+    with pytest.raises(LookupError):
+        service.submit(
+            FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+        )
+
+
+def test_running_cancel_is_not_swallowed_as_branch_failure(service, monkeypatch):
+    import style_rotation.experiment.framework_runtime as module
+
+    original = module.run_investment_target_plan
+    entered, resume = Event(), Event()
+
+    def boundary(*args, **kwargs):
+        entered.set()
+        assert resume.wait(10)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, "run_investment_target_plan", boundary)
+    compiled = service.compile(request(), actor="one")
+    task = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    try:
+        assert entered.wait(10)
+        assert service.cancel(task.task_id, actor="one").cancellation_requested
+    finally:
+        resume.set()
+    service.lane.submit(lambda: None).result(timeout=20)
+    detail = service.task_detail(task.task_id, actor="one")
+    assert detail.task.status == "cancelled" and detail.task.retry_available
+    assert not detail.task.result_available
+    assert detail.events[-1].status == "cancelled"
+    assert detail.attempts[0].stages[-1].status == "cancelled"
+
+
+def test_shared_input_cache_evicts_only_after_last_compilation_reference(service, monkeypatch):
+    evicted = []
+    monkeypatch.setattr(service.contexts, "evict_required_inputs", evicted.append)
+    a = service.compile(request(), actor="one")
+    b = service.compile(request().model_copy(update={"maximum_signal_age_days": 7}), actor="one")
+    assert a.compiled_id != b.compiled_id
+    service.release_compilation(a.compiled_id, actor="one")
+    assert not evicted
+    service.release_compilation(b.compiled_id, actor="one")
+    assert evicted and len(evicted) == len(set(evicted))

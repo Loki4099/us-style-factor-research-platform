@@ -24,6 +24,7 @@ dependencies = [
   "pydantic-settings>=2.10,<3",
   "scikit-learn>=1.9,<2",
   "sqlalchemy>=2.0.41,<3",
+  "typing-extensions>=4.12,<5",
   "uvicorn>=0.35,<1",
   "xgboost>=3.4,<4",
   "yfinance>=1.5.1,<2",

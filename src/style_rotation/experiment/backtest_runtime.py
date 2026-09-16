@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -489,6 +490,7 @@ def _simulate(
     settlement_currency: str,
     timing: MarketTimingOverlayResult | None = None,
     target_plan: InvestmentTargetPlan | None = None,
+    check_cancelled: Callable[[], None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     if target_plan is not None and (
         strategy is not None or timing is not None or defense is not None
@@ -542,6 +544,8 @@ def _simulate(
         if prior_defense:
             target_risk_weight = float(prior_defense[-1].target_risk_budget)
     for session in sessions:
+        if check_cancelled is not None:
+            check_cancelled()
         prior_gross = gross_nav
         prior_net = net_nav
         constraint_reasons: list[str] = []
@@ -1582,6 +1586,8 @@ def run_investment_target_plan(
     inputs: ResolvedRunInputs,
     plan: InvestmentTargetPlan,
     request: BacktestRunRequest,
+    *,
+    check_cancelled: Callable[[], None] | None = None,
 ) -> InvestmentBacktestResult:
     """Use the same execution loop for independent timing and composed strategies."""
     context = inputs.context
@@ -1646,5 +1652,6 @@ def run_investment_target_plan(
         reserve_rates=None,
         settlement_currency=context.currencies[0],
         target_plan=plan,
+        check_cancelled=check_cancelled,
     )
     return InvestmentBacktestResult(plan, request, path, trades, holdings)

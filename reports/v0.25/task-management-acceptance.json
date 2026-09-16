@@ -1,0 +1,166 @@
+{
+  "scope": "D4 task and configuration management; not product deployment or unified release",
+  "date": "2026-09-16",
+  "base_commit": "55e06cb",
+  "candidate_url": "http://127.0.0.1:18525",
+  "implementation": "Original ExperimentTaskScheduler generalized in place; framework adapter uses the same lifecycle and shared execution lane",
+  "real_frontend_tasks": [
+    {
+      "task_id": "11fefaa6-88af-43e0-97d3-ee614774048f",
+      "configuration": "Original D3 Top10 + SPY volatility60; full history; weekly/monthly x weekly/monthly x two costs",
+      "attempts": [
+        "cancelled",
+        "completed"
+      ],
+      "completed_paths": 8,
+      "prepared_inputs_reused": true,
+      "refresh_recovered": true
+    },
+    {
+      "task_id": "1674dc61-66d0-4bc8-98bf-3418a7b7ca2a",
+      "configuration": "Top11; 2025-01-02 to 2026-06-30; other inputs unchanged",
+      "completed_paths": 8,
+      "original_task_retained_Top10": true,
+      "sidebar_leave_return_recovered": true
+    }
+  ],
+  "restart_check": {
+    "expired_notice_seen": true,
+    "stale_result_hidden": true,
+    "draft_retained": true,
+    "test_B_expired_reference_removed": true,
+    "ordinary_tasks_persisted": false
+  },
+  "downloads": [
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-2526cf13-b5f2-56a1-9364-ff2a53c43974.json",
+      "sha256": "ca323f6e0255c7f92bf676680a4fe4cfa5dab906f1d39286453c95e1c1f6ec14",
+      "task_id": "1674dc61-66d0-4bc8-98bf-3418a7b7ca2a",
+      "result_id": "2526cf13-b5f2-56a1-9364-ff2a53c43974",
+      "sessions": 373
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-369dd632-5844-579e-b255-5a6e5a14ea20.json",
+      "sha256": "f3503f607229fb4172e70a5fa74dee1055ee19ca70dc6463f371fa605136cfaa",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "369dd632-5844-579e-b255-5a6e5a14ea20",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-37554bad-f70d-56a6-8dfc-f2dcd588602e.json",
+      "sha256": "96ba6633e4bed0ffeb0ecbe88635f993413cb5c4c89ba542c00b8518c2c59a9b",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "37554bad-f70d-56a6-8dfc-f2dcd588602e",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-3d0eac07-1d10-5fd8-b079-db98ea1919a9.json",
+      "sha256": "d033565c39bd18f03ac6295f28d56485c7f51b7d4c58e6549ab6cf9c5c95129e",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "3d0eac07-1d10-5fd8-b079-db98ea1919a9",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-591463d3-f059-5ab2-99c0-92844b5da58e (1).json",
+      "sha256": "fbf5b8a7dd1b5b72f3a7b5bd7499ebe24c149488ed0d2068a5edaf7e7d1eb65f",
+      "task_id": "11fefaa6-88af-43e0-97d3-ee614774048f",
+      "result_id": "591463d3-f059-5ab2-99c0-92844b5da58e",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-591463d3-f059-5ab2-99c0-92844b5da58e.json",
+      "sha256": "dc6d49c31f3bdabfa9864f3d576adb25226fc173257f8db4cc30cc96aa8e566a",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "591463d3-f059-5ab2-99c0-92844b5da58e",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-ce07c73c-78a4-5224-8e93-894e195bf84f.json",
+      "sha256": "471f1f6837d235c233dcb51b037b3b52b2afb42fa2be8ec78a31fb3b743e4af8",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "ce07c73c-78a4-5224-8e93-894e195bf84f",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-e573f474-05aa-56b9-990c-62814fb0adbe.json",
+      "sha256": "fda0c92cca958bd6723b29045c9ff201982e24bfa691d2de28cb31ef7556132c",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "e573f474-05aa-56b9-990c-62814fb0adbe",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-f02a2e38-77d0-5d02-ac3e-f841c74ddc15.json",
+      "sha256": "d6a55da38f03f3b4e3fc7eb354aa04cf0c341a601446b113ed59b4957b5972bd",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "f02a2e38-77d0-5d02-ac3e-f841c74ddc15",
+      "sessions": 4937
+    },
+    {
+      "file": "C:\\Users\\17866\\Downloads\\framework-fa7f6b14-889a-5700-bde1-dfb8d626276e.json",
+      "sha256": "03ae1e249eab93e9f657228ac561866d227cc720139ed4afed74ec4dba7913be",
+      "task_id": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+      "result_id": "fa7f6b14-889a-5700-bde1-dfb8d626276e",
+      "sessions": 4937
+    }
+  ],
+  "previous_result_comparison": {
+    "result_id": "591463d3-f059-5ab2-99c0-92844b5da58e",
+    "exactly_equal": [
+      "result_id",
+      "evaluation_id",
+      "daily_path",
+      "metrics",
+      "trades",
+      "holdings",
+      "targets",
+      "timing_trace",
+      "configuration"
+    ]
+  },
+  "automated_coverage": [
+    "partial cost-path failure retains successful results and blocks promotion/retry",
+    "infrastructure retry keeps immutable plan and two attempts",
+    "queued and running cancellation; cancelled stage event",
+    "same-plan reference safe release",
+    "different-plan shared input cache safe release",
+    "ETag 304 and owner isolation",
+    "epoch invalidates preflight but preserves draft",
+    "404 hides cached result and stops polling",
+    "upstream validation and preview invalidation"
+  ],
+  "limits": [
+    "Partial failure, infrastructure failure, and cache release injected in automated tests, not induced in real data frontend",
+    "Ordinary experiment tasks remain process-local and expire after restart; downloads are preserved",
+    "No product mutation, formal port8000 mutation, new factor, database migration, or D5/D6 completion claimed"
+  ],
+  "final_runtime_check": {
+    "task_id": "087fc4e2-d23e-4fca-abbb-bdc07dd3ae84",
+    "status": "completed",
+    "completed_paths": 8,
+    "attempts": [
+      "cancelled",
+      "completed"
+    ],
+    "cancelled_stage_event_visible": true,
+    "cancelled_attempt_end": "2026-09-16T08:09:24.482452Z",
+    "completed_attempt_start": "2026-09-16T08:09:47.161899Z",
+    "completed_attempt_end": "2026-09-16T08:10:50.233893Z",
+    "refresh_recovered": true,
+    "prepared_inputs_reused": true,
+    "real_http_304_observed": true,
+    "original_draft_restored": true,
+    "desktop_visual_checked": true,
+    "viewport_override_reset": true,
+    "candidate_listener_pid": 16572
+  },
+  "validation": {
+    "backend_tests": 107,
+    "frontend_tests": 45,
+    "mypy_modules": 7,
+    "ruff": "passed",
+    "frontend_lint": "passed",
+    "frontend_build": "passed",
+    "git_diff_check": "passed"
+  },
+  "dependency_note": "typing-extensions explicitly declared for defaulted generic types on Python3.12; requirements.lock already pins typing_extensions4.16.0, no package versions changed"
+}

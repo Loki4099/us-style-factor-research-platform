@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { api, type FrameworkDraft, type FrameworkCompiled } from "../api/client";
+import { api, ApiClientError, type FrameworkDraft, type FrameworkCompiled } from "../api/client";
 import { readFramework, writeFramework } from "./frameworkState";
 
 export const EXPERIMENT_VIEW_KEY = "MigratoryBird:experiment-view";
@@ -39,9 +39,14 @@ export function usePreparation() {
 }
 export async function prepareFramework(request: FrameworkDraft, explain: (e: unknown) => string) {
   if (inFlight) return;
+  const previous = read();
   const record: Preparation = {request, signature: JSON.stringify(request), key: crypto.randomUUID(), status: "checking", startedAt: new Date().toISOString()};
   inFlight = true; save(record);
   try {
+    if (previous?.compiled && !previous.taskId && previous.signature !== JSON.stringify(request)) {
+      try { await api.releaseFrameworkCompilation(previous.compiled.compiled_id); }
+      catch (e) { if (!(e instanceof ApiClientError && [404,409].includes(e.status))) throw e; }
+    }
     const compiled = await api.compileFramework(request);
     inFlight = false; save({...record, compiled, status: "ready"});
   } catch (e) {
@@ -61,7 +66,9 @@ export async function submitPrepared(explain: (e: unknown) => string) {
     inFlight = false; save({...record, status: "submitted", taskId: task.task_id});
     return task.task_id;
   } catch (e) {
-    inFlight = false; save({...record, status: "failed", error: explain(e)});
+    inFlight = false;
+    save({...record, status: "failed", compiled: e instanceof ApiClientError && e.status === 404 ? undefined : record.compiled,
+      error: e instanceof ApiClientError && e.status === 404 ? "服务重启或预检已释放，请重新配置实验；当前草稿已保留。" : explain(e)});
     return null;
   }
 }
@@ -71,4 +78,16 @@ export function forgetPreparedTask(taskId: string) {
   if (read()?.taskId !== taskId || inFlight) return;
   sessionStorage.removeItem(PREPARATION_KEY);
   listeners.forEach(fn => fn());
+}
+
+
+export const FRAMEWORK_EPOCH_KEY = "MigratoryBird:framework-epoch";
+export function reconcileFrameworkEpoch(epoch: string) {
+  const previous = sessionStorage.getItem(FRAMEWORK_EPOCH_KEY);
+  sessionStorage.setItem(FRAMEWORK_EPOCH_KEY, epoch);
+  if (!previous || previous === epoch) return;
+  // Preserve the user's upstream draft; incompatible server plan IDs are never reused.
+  const record = read();
+  if (record) save({...record, compiled: undefined, status: "interrupted",
+    error: "系统契约已更新，请重新校验配置；原草稿已保留。"});
 }

@@ -99,6 +99,7 @@ async function pollExperimentTask(
 export type FrameworkDraft = components["schemas"]["FrameworkDraft-Input"];
 export type FrameworkSelection = components["schemas"]["FrameworkExperimentSelection-Input"];
 export type FrameworkCompiled = components["schemas"]["FrameworkCompiled"];
+export type FrameworkTaskDetail = components["schemas"]["FrameworkTaskDetail"];
 export type FrameworkTask = components["schemas"]["FrameworkTask"];
 export type FrameworkResult = components["schemas"]["FrameworkResultSummary"];
 export type FrameworkPathDetail = components["schemas"]["FrameworkPathDetail"];
@@ -110,7 +111,18 @@ export const api = {
   frameworkWindow: (draft: FrameworkDraft) => requestJson<components["schemas"]["FrameworkWindow"]>("/api/v2/current/framework/window", {method: "POST", body: JSON.stringify(draft)}),
   compileFramework: (draft: FrameworkDraft) => requestJson<FrameworkCompiled>("/api/v2/current/framework/compilations", {method: "POST", body: JSON.stringify(draft)}),
   submitFramework: (compiledId: string, submissionKey: string) => requestJson<FrameworkTask>("/api/v2/current/framework/tasks", {method: "POST", body: JSON.stringify({compiled_id: compiledId, submission_key: submissionKey})}),
-  frameworkTask: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`),
+  frameworkTask: async (id: string, previous?: FrameworkTask): Promise<FrameworkTask> => {
+    const response = await fetch(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`, {headers: {
+      Accept: "application/json", ...(previous ? {"If-None-Match": `"framework-${id}-${previous.revision}"`} : {}),
+    }});
+    if (response.status === 304 && previous) return previous;
+    if (!response.ok) throw await apiError(response);
+    return await response.json() as FrameworkTask;
+  },
+  frameworkTasks: () => requestJson<FrameworkTask[]>("/api/v2/current/framework/tasks"),
+  frameworkTaskDetail: (id: string) => requestJson<FrameworkTaskDetail>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/detail`),
+  retryFramework: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/retry`, {method: "POST"}),
+  releaseFrameworkCompilation: (id: string) => requestJson<void>(`/api/v2/current/framework/compilations/${encodeURIComponent(id)}`, {method: "DELETE"}),
   releaseFramework: (id: string) => requestJson<void>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`, {method: "DELETE"}),
   cancelFramework: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/cancel`, {method: "POST"}),
   frameworkResult: (id: string) => requestJson<FrameworkResult>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result`),

@@ -6809,6 +6809,10 @@
       "FrameworkTask": {
         "additionalProperties": false,
         "properties": {
+          "attempt_count": {
+            "title": "Attempt Count",
+            "type": "integer"
+          },
           "cancellation_requested": {
             "default": false,
             "title": "Cancellation Requested",
@@ -6834,6 +6838,40 @@
             ],
             "title": "Error"
           },
+          "failed_branch_count": {
+            "title": "Failed Branch Count",
+            "type": "integer"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentExperimentTaskFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maximum_attempts": {
+            "title": "Maximum Attempts",
+            "type": "integer"
+          },
+          "product_promotion_allowed": {
+            "title": "Product Promotion Allowed",
+            "type": "boolean"
+          },
+          "result_available": {
+            "title": "Result Available",
+            "type": "boolean"
+          },
+          "retry_available": {
+            "title": "Retry Available",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "stage": {
             "title": "Stage",
             "type": "string"
@@ -6843,11 +6881,21 @@
               "queued",
               "running",
               "completed",
+              "incomplete",
               "failed",
               "cancelled"
             ],
             "title": "Status",
             "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "successful_branch_count": {
+            "title": "Successful Branch Count",
+            "type": "integer"
           },
           "task_id": {
             "format": "uuid",
@@ -6871,9 +6919,78 @@
           "stage",
           "completed_units",
           "total_units",
-          "updated_at"
+          "updated_at",
+          "revision",
+          "submitted_at",
+          "attempt_count",
+          "maximum_attempts",
+          "retry_available",
+          "result_available",
+          "successful_branch_count",
+          "failed_branch_count",
+          "product_promotion_allowed",
+          "failure"
         ],
         "title": "FrameworkTask",
+        "type": "object"
+      },
+      "FrameworkTaskDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentTaskAttempt"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "branch_failures": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Branch Failures",
+            "type": "array"
+          },
+          "compiled": {
+            "$ref": "#/components/schemas/FrameworkCompiled"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/FrameworkDraft-Output"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentProgressEvent"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "prepared_inputs_reused": {
+            "title": "Prepared Inputs Reused",
+            "type": "boolean"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentStageDiagnostic"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/FrameworkTask"
+          }
+        },
+        "required": [
+          "task",
+          "configuration",
+          "compiled",
+          "stages",
+          "attempts",
+          "branch_failures",
+          "events",
+          "prepared_inputs_reused"
+        ],
+        "title": "FrameworkTaskDetail",
         "type": "object"
       },
       "FrameworkWindow": {
@@ -11292,6 +11409,112 @@
         ]
       }
     },
+    "/api/v2/current/framework/compilations/{compiled_id}": {
+      "delete": {
+        "operationId": "release_compilation_api_v2_current_framework_compilations__compiled_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "compiled_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Compiled Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Release Compilation",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
     "/api/v2/current/framework/configuration-check": {
       "post": {
         "operationId": "configuration_check_api_v2_current_framework_configuration_check_post",
@@ -11524,6 +11747,109 @@
       }
     },
     "/api/v2/current/framework/tasks": {
+      "get": {
+        "operationId": "tasks_api_v2_current_framework_tasks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FrameworkTask"
+                  },
+                  "title": "Response Tasks Api V2 Current Framework Tasks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Tasks",
+        "tags": [
+          "experiment-current"
+        ]
+      },
       "post": {
         "operationId": "submit_api_v2_current_framework_tasks_post",
         "requestBody": {
@@ -11964,6 +12290,119 @@
         ]
       }
     },
+    "/api/v2/current/framework/tasks/{task_id}/detail": {
+      "get": {
+        "operationId": "task_detail_api_v2_current_framework_tasks__task_id__detail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkTaskDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Task Detail",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
     "/api/v2/current/framework/tasks/{task_id}/result": {
       "get": {
         "operationId": "result_api_v2_current_framework_tasks__task_id__result_get",
@@ -12330,6 +12769,119 @@
           }
         },
         "summary": "Detail",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/framework/tasks/{task_id}/retry": {
+      "post": {
+        "operationId": "retry_api_v2_current_framework_tasks__task_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Retry",
         "tags": [
           "experiment-current"
         ]

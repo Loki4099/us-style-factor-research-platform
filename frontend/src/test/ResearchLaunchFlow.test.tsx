@@ -37,6 +37,7 @@ function installApi(expired = false) {
     if (url.includes("research-methods")) return Response.json({methods: {models: [{family_key: "single_signal_identity", name: "Single signal identity", execution_mode: "deterministic", minimum_inputs: 1, maximum_inputs: 1, target_keys: [], training_preset_keys: []}, {family_key: "hierarchical_weighted_mean", name: "Hierarchical mean", execution_mode: "deterministic", minimum_inputs: 2, maximum_inputs: 64, target_keys: [], training_preset_keys: []}]}});
     if (url.endsWith("/framework/window")) return Response.json({start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28"});
     if (url.endsWith("/framework/compilations")) return Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: body.selection}, {status: 201});
+    if (url.endsWith("/framework/tasks") && !init?.method) return Response.json([]);
     if (url.endsWith("/framework/tasks")) return Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202});
     if (url.endsWith(`/framework/tasks/${ID}`) && !expired) return Response.json({task_id: ID, compiled_id: COMPILED, status: "completed", stage: "completed", completed_units: 6, total_units: 6, updated_at: "2026-09-14T00:00:01Z"});
     if (url.endsWith(`/framework/tasks/${ID}/result`)) return Response.json({task_id: ID, input_fingerprint: "b".repeat(64), paths: []});
@@ -58,7 +59,7 @@ test("earliest window resolves automatically but launch remains explicit", async
   expect(calls.some(c => c.url.endsWith("/framework/tasks"))).toBe(false);
   fireEvent.click(run);
   await screen.findByRole("heading", {name: "完整频率比较"});
-  expect(calls.filter(c => c.url.endsWith("/framework/tasks"))).toHaveLength(1);
+  expect(calls.filter(c => c.url.endsWith("/framework/tasks") && c.method === "POST")).toHaveLength(1);
   expect(readFramework().taskIds).toEqual([ID]);
 });
 
@@ -310,7 +311,7 @@ test("submitted experiment switches configuration to progress then results and s
   await screen.findByRole("heading", {name: "实验进度"});
   completed=true;
   await screen.findByRole("heading", {name: "实验结果"}, {timeout: 3500});
-  expect(calls.filter(c => c.url.endsWith("/framework/tasks"))).toHaveLength(1);
+  expect(calls.filter(c => c.url.endsWith("/framework/tasks") && c.method === "POST")).toHaveLength(1);
   fireEvent.click(screen.getByRole("link", {name: "返回配置 / 新实验"}));
   await screen.findByRole("heading", {name: "上游配置总览"});
   expect(screen.queryByRole("button", {name: "开始实验"})).not.toBeInTheDocument();

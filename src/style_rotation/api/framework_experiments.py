@@ -16,6 +16,7 @@ from style_rotation.experiment.framework_session import (
     FrameworkSessionService,
     FrameworkSubmit,
     FrameworkTask,
+    FrameworkTaskDetail,
     FrameworkWindow,
 )
 
@@ -49,7 +50,9 @@ def framework_router(
             return {"status": "ready", "channel": channel}
         except (ValueError, LookupError, OSError) as error:
             return error_response(  # type: ignore[return-value]
-                http_request, status_code=503, code="framework_data_unavailable",
+                http_request,
+                status_code=503,
+                code="framework_data_unavailable",
                 details={"channel": channel, "reason": public_diagnostic_summary(str(error))},
             )
 
@@ -63,7 +66,9 @@ def framework_router(
             return {"status": "valid"}
         except (ValueError, LookupError) as error:
             return error_response(  # type: ignore[return-value]
-                http_request, status_code=422, code="framework_configuration_invalid",
+                http_request,
+                status_code=422,
+                code="framework_configuration_invalid",
                 details={"reason": public_diagnostic_summary(str(error))},
             )
 
@@ -75,7 +80,9 @@ def framework_router(
         except (ValueError, LookupError) as error:
             reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
             return error_response(  # type: ignore[return-value]
-                http_request, status_code=422, code="framework_configuration_invalid",
+                http_request,
+                status_code=422,
+                code="framework_configuration_invalid",
                 details={"reason": reason},
             )
 
@@ -88,7 +95,9 @@ def framework_router(
             reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
             if reason.startswith("Dataset ") or reason == "dataset_manifest_missing":
                 return error_response(  # type: ignore[return-value]
-                    http_request, status_code=503, code="framework_data_unavailable",
+                    http_request,
+                    status_code=503,
+                    code="framework_data_unavailable",
                     details={"reason": reason},
                 )
             parts = reason.split(":")
@@ -107,9 +116,40 @@ def framework_router(
         mutation()
         return runtime().submit(request, actor=actor())
 
+    @router.get("/tasks", response_model=list[FrameworkTask])
+    def tasks() -> list[FrameworkTask]:
+        owner, svc = actor(), runtime()
+        with svc.lock:
+            return [
+                svc.get(tid, actor=owner)
+                for tid, pid in svc.task_plans.items()
+                if svc.plans[pid].owner == owner
+            ]
+
     @router.get("/tasks/{task_id}", response_model=FrameworkTask)
-    def status(task_id: UUID) -> FrameworkTask:
-        return runtime().get(task_id, actor=actor())
+    def status(task_id: UUID, request: Request, response: Response) -> FrameworkTask:
+        task = runtime().get(task_id, actor=actor())
+        etag = f'"framework-{task_id}-{task.revision}"'
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)  # type: ignore[return-value]
+        response.headers.update(headers)
+        return task
+
+    @router.get("/tasks/{task_id}/detail", response_model=FrameworkTaskDetail)
+    def task_detail(task_id: UUID) -> FrameworkTaskDetail:
+        return runtime().task_detail(task_id, actor=actor())
+
+    @router.post("/tasks/{task_id}/retry", response_model=FrameworkTask)
+    def retry(task_id: UUID) -> FrameworkTask:
+        mutation()
+        return runtime().retry(task_id, actor=actor())
+
+    @router.delete("/compilations/{compiled_id}", status_code=204)
+    def release_compilation(compiled_id: UUID) -> Response:
+        mutation()
+        runtime().release_compilation(compiled_id, actor=actor())
+        return Response(status_code=204)
 
     @router.post("/tasks/{task_id}/cancel", response_model=FrameworkTask)
     def cancel(task_id: UUID) -> FrameworkTask:
@@ -126,7 +166,9 @@ def framework_router(
 
     @router.get("/tasks/{task_id}/result/{result_id}/detail", response_model=FrameworkPathDetail)
     def detail(
-        task_id: UUID, result_id: UUID, max_points: int = Query(default=600, ge=10, le=2000),
+        task_id: UUID,
+        result_id: UUID,
+        max_points: int = Query(default=600, ge=10, le=2000),
     ) -> FrameworkPathDetail:
         return runtime().detail(task_id, result_id, actor=actor(), max_points=max_points)
 

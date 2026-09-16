@@ -281,6 +281,7 @@ def _production_runtime(
             signals,
             data_root=data_root,
             execution_lane=tasks.execution_lane,
+            maximum_attempts=settings.experiment_maximum_attempts,
         ),
     )
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -16,7 +15,19 @@ import pandas as pd
 from pydantic import Field, model_validator
 
 from style_rotation.api.errors import public_diagnostic_summary
-from style_rotation.api.schemas import CurrentExperimentExecutionStats, CurrentExperimentPerformance
+from style_rotation.api.experiment_tasks import (
+    _attempt_response,
+    _failure_response,
+    _stage_response,
+)
+from style_rotation.api.schemas import (
+    CurrentExperimentExecutionStats,
+    CurrentExperimentPerformance,
+    CurrentExperimentProgressEvent,
+    CurrentExperimentStageDiagnostic,
+    CurrentExperimentTaskAttempt,
+    CurrentExperimentTaskFailure,
+)
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import (
     FrameworkExperimentSelection,
@@ -39,11 +50,22 @@ from style_rotation.experiment.framework_inputs import (
 )
 from style_rotation.experiment.framework_runtime import (
     FrameworkExperimentResult,
+    PreparedFrameworkExecution,
     prepare_framework_execution,
     run_framework_experiment,
 )
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
-from style_rotation.experiment.runtime import ExperimentRuntimeError
+from style_rotation.experiment.runtime import (
+    CancellationCheck,
+    ExperimentCancelled,
+    ExperimentProgressEvent,
+    ExperimentRuntimeError,
+    ExperimentStageError,
+    ExperimentTaskScheduler,
+    ProgressCallback,
+    StageKey,
+    task_stage_diagnostics,
+)
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import ModelRunRequest
@@ -93,13 +115,34 @@ class FrameworkSubmit(StrictModel):
 class FrameworkTask(StrictModel):
     task_id: UUID
     compiled_id: UUID
-    status: Literal["queued", "running", "completed", "failed", "cancelled"]
+    status: Literal["queued", "running", "completed", "incomplete", "failed", "cancelled"]
     stage: str
     completed_units: int
     total_units: int
     updated_at: datetime
     error: str | None = None
     cancellation_requested: bool = False
+    revision: int
+    submitted_at: datetime
+    attempt_count: int
+    maximum_attempts: int
+    retry_available: bool
+    result_available: bool
+    successful_branch_count: int
+    failed_branch_count: int
+    product_promotion_allowed: bool
+    failure: CurrentExperimentTaskFailure | None
+
+
+class FrameworkTaskDetail(StrictModel):
+    task: FrameworkTask
+    configuration: FrameworkDraft
+    compiled: FrameworkCompiled
+    stages: list[CurrentExperimentStageDiagnostic]
+    attempts: list[CurrentExperimentTaskAttempt]
+    branch_failures: list[dict[str, object]]
+    events: list[CurrentExperimentProgressEvent]
+    prepared_inputs_reused: bool
 
 
 class FrameworkPathSummary(StrictModel):
@@ -164,6 +207,126 @@ class _Plan:
     compiled: FrameworkCompiled
     window: ResolvedRunWindow
     resolved: ResolvedFrameworkInputs
+    request_fingerprint: str
+    prepared: PreparedFrameworkExecution | None = None
+
+
+@dataclass(frozen=True)
+class _ExecutionPlan:
+    task_id: UUID
+    source: _Plan
+
+    @property
+    def fingerprint(self) -> str:
+        return self.source.compiled.fingerprint
+
+
+class _FrameworkExecution:
+    def __init__(self, service: FrameworkSessionService) -> None:
+        self.service = service
+
+    def evict_inputs(self, run_context_id: str) -> bool:
+        # Plan references are released by the owner after the scheduler has stopped.
+        return False
+
+    def run(
+        self,
+        plan: _ExecutionPlan,
+        *,
+        on_progress: ProgressCallback | None = None,
+        cancellation_requested: CancellationCheck | None = None,
+    ) -> FrameworkExperimentResult:
+        source, svc = plan.source, self.service
+        callback = on_progress or (lambda _: None)
+        cancelled = cancellation_requested or (lambda: False)
+        stage: StageKey = "resolve_inputs"
+        last_completed: StageKey | None = None
+        previous: tuple[StageKey, int, int] | None = None
+
+        def check() -> None:
+            if cancelled():
+                raise ExperimentCancelled("framework_cancelled_at_safe_boundary")
+
+        def progress(name: str, done: int, total: int) -> None:
+            nonlocal stage, last_completed, previous
+            check()
+            mapped = cast(StageKey, {"model_scores": "train_and_score_daily_model"}.get(name, name))
+            if previous is not None and previous[0] != mapped:
+                callback(
+                    ExperimentProgressEvent(
+                        None, previous[0], previous[2], previous[2], "completed", datetime.now(UTC)
+                    )
+                )
+                last_completed = previous[0]
+            stage = mapped
+            callback(
+                ExperimentProgressEvent(None, stage, done, total, "running", datetime.now(UTC))
+            )
+            previous = (stage, done, total)
+
+        try:
+            check()
+            result = run_framework_experiment(
+                source.draft.selection,
+                window=source.window,
+                resolver=svc.resolver,
+                contexts=svc.contexts,
+                factors=svc.factors,
+                signals=svc.signals,
+                maximum_signal_age=timedelta(days=source.draft.maximum_signal_age_days),
+                resolved_inputs=source.resolved,
+                on_progress=progress,
+                check_cancelled=check,
+                prepared_execution=source.prepared,
+            )
+            check()
+            if previous:
+                callback(
+                    ExperimentProgressEvent(
+                        None, previous[0], previous[2], previous[2], "completed", datetime.now(UTC)
+                    )
+                )
+            for failure in result.branch_failures:
+                callback(
+                    ExperimentProgressEvent(
+                        None,
+                        failure.stage,
+                        0,
+                        source.compiled.branch_count,
+                        "failed",
+                        datetime.now(UTC),
+                    )
+                )
+            return result
+        except ExperimentCancelled:
+            callback(
+                ExperimentProgressEvent(
+                    None,
+                    stage,
+                    previous[1] if previous else 0,
+                    previous[2] if previous else 1,
+                    "cancelled",
+                    datetime.now(UTC),
+                )
+            )
+            raise
+        except Exception as error:
+            callback(
+                ExperimentProgressEvent(
+                    None,
+                    stage,
+                    previous[1] if previous else 0,
+                    previous[2] if previous else 1,
+                    "failed",
+                    datetime.now(UTC),
+                )
+            )
+            raise ExperimentStageError(
+                stage_key=stage,
+                last_completed_stage=last_completed,
+                run_context_id=source.resolved.investment.run_context_id,
+                cause=error,
+            ) from error
 
 
 class FrameworkSessionService:
@@ -176,14 +339,19 @@ class FrameworkSessionService:
         *,
         data_root: Path,
         execution_lane: ThreadPoolExecutor,
+        maximum_attempts: int = 2,
     ) -> None:
         self.pools, self.contexts, self.factors, self.signals = pools, contexts, factors, signals
         self.data_root, self.lane = data_root, execution_lane
         self.resolver = FrameworkInputResolver(pools, contexts)
         self.lock = threading.RLock()
         self.plans: dict[UUID, _Plan] = {}
-        self.tasks: dict[UUID, FrameworkTask] = {}
-        self.results: dict[UUID, FrameworkExperimentResult] = {}
+        self.scheduler = ExperimentTaskScheduler[_ExecutionPlan, FrameworkExperimentResult](
+            _FrameworkExecution(self),
+            execution_lane=execution_lane,
+            maximum_attempts=maximum_attempts,
+        )
+        self.task_plans: dict[UUID, UUID] = {}
         self.submissions: dict[tuple[str, UUID], UUID] = {}
 
     def _resolve_window(
@@ -376,6 +544,25 @@ class FrameworkSessionService:
         investment = pools[selection.investment.activation_channel]
         start, end = window.input_history_start, window.result_end_session
         resolved = self.resolver.resolve(selection, window=window)
+        request_fingerprint = sha256_hexdigest(
+            {
+                "draft": draft.model_dump(mode="json"),
+                "inputs": resolved.fingerprint,
+                "window": window,
+            }
+        )
+        with self.lock:
+            existing = next(
+                (
+                    p
+                    for p in self.plans.values()
+                    if p.owner == actor and p.request_fingerprint == request_fingerprint
+                ),
+                None,
+            )
+            if existing is not None:
+                return existing.compiled
+        prepared_inputs = None
         window_notes: list[str] = []
         # Use the same materialization, alignment and model output as execution.
         # No NAV is computed during preview; never hide incomplete eligible scores.
@@ -448,7 +635,19 @@ class FrameworkSessionService:
                     return existing.compiled
             if len(self.plans) >= 64:
                 raise ValueError("framework_session_capacity_release_finished_tasks")
-            self.plans[compiled.compiled_id] = _Plan(actor, draft, compiled, window, resolved)
+            self.plans[compiled.compiled_id] = _Plan(
+                actor,
+                draft.model_copy(deep=True),
+                compiled,
+                window,
+                resolved,
+                request_fingerprint,
+                prepared_inputs
+                if prepared_inputs is not None
+                and prepared_inputs.investment.context.run_context_id
+                == resolved.investment.run_context_id
+                else None,
+            )
         return compiled
 
     def _plan(self, plan_id: UUID, actor: str) -> _Plan:
@@ -457,113 +656,145 @@ class FrameworkSessionService:
             raise LookupError("framework_session_expired")
         return plan
 
+    @property
+    def results(self) -> dict[UUID, FrameworkExperimentResult]:
+        with self.lock:
+            return {
+                tid: value
+                for tid in self.task_plans
+                if (value := self.scheduler.get(tid).result) is not None
+            }
+
     def submit(self, request: FrameworkSubmit, *, actor: str) -> FrameworkTask:
         with self.lock:
             plan = self._plan(request.compiled_id, actor)
             key = (actor, request.submission_key)
             if key in self.submissions:
-                task = self.tasks[self.submissions[key]]
-                if task.compiled_id != request.compiled_id:
+                tid = self.submissions[key]
+                if self.task_plans[tid] != request.compiled_id:
                     raise ExperimentRuntimeError("framework_submission_key_conflict")
-                return task
-            if len(self.tasks) >= 32:
+                return self.get(tid, actor=actor)
+            if len(self.task_plans) >= 32:
                 raise ExperimentRuntimeError("framework_task_capacity_release_finished_tasks")
-            task = FrameworkTask(
-                task_id=uuid4(),
-                compiled_id=request.compiled_id,
-                status="queued",
-                stage="queued",
-                completed_units=0,
-                total_units=plan.compiled.branch_count,
-                updated_at=datetime.now(UTC),
-            )
-            self.tasks[task.task_id] = task
-            self.submissions[key] = task.task_id
-            self.lane.submit(self._run, task.task_id, plan)
-            return task
+            tid = uuid4()
+            self.task_plans[tid] = request.compiled_id
+            self.submissions[key] = tid
+            self.scheduler.submit(_ExecutionPlan(tid, plan))
+            return self.get(tid, actor=actor)
 
     def get(self, task_id: UUID, *, actor: str) -> FrameworkTask:
         with self.lock:
-            task = self.tasks.get(task_id)
-            if task is None:
+            compiled_id = self.task_plans.get(task_id)
+            if compiled_id is None:
                 raise LookupError("framework_session_expired")
-            self._plan(task.compiled_id, actor)
-            return task
+            plan = self._plan(compiled_id, actor)
+            snapshot = self.scheduler.get(task_id)
+            event = snapshot.events[-1] if snapshot.events else None
+            result = snapshot.result
+            return FrameworkTask(
+                task_id=task_id,
+                compiled_id=compiled_id,
+                status=snapshot.status,
+                stage=event.stage_key if event else snapshot.status,
+                completed_units=(
+                    plan.compiled.branch_count
+                    if snapshot.status == "completed"
+                    else event.completed_units
+                    if event
+                    else 0
+                ),
+                total_units=event.total_units if event else plan.compiled.branch_count,
+                updated_at=snapshot.updated_at,
+                submitted_at=snapshot.submitted_at,
+                revision=snapshot.revision,
+                attempt_count=snapshot.attempt_count,
+                maximum_attempts=snapshot.maximum_attempts,
+                retry_available=snapshot.retry_available,
+                cancellation_requested=snapshot.cancellation_requested,
+                result_available=bool(result and result.backtests),
+                successful_branch_count=len(result.backtests) if result else 0,
+                failed_branch_count=len(result.branch_failures) if result else 0,
+                product_promotion_allowed=snapshot.promotion_allowed,
+                failure=_failure_response(snapshot.failure),
+                error=public_diagnostic_summary(snapshot.error),
+            )
+
+    def task_detail(self, task_id: UUID, *, actor: str) -> FrameworkTaskDetail:
+        task = self.get(task_id, actor=actor)
+        plan = self._plan(task.compiled_id, actor)
+        snapshot = self.scheduler.get(task_id)
+        stages = task_stage_diagnostics(snapshot)
+        return FrameworkTaskDetail(
+            task=task,
+            prepared_inputs_reused=plan.prepared is not None,
+            events=[
+                CurrentExperimentProgressEvent(
+                    experiment_run_id=e.experiment_run_id,
+                    stage_key=e.stage_key,
+                    completed_units=e.completed_units,
+                    total_units=e.total_units,
+                    status=e.status,
+                    updated_at=e.updated_at,
+                )
+                for e in snapshot.events
+            ],
+            configuration=plan.draft,
+            compiled=plan.compiled,
+            stages=[_stage_response(s) for s in stages],
+            attempts=[
+                _attempt_response(a, live_stages=stages if a.status == "running" else None)
+                for a in snapshot.attempts
+            ],
+            branch_failures=[
+                {
+                    "cross_frequency": f.cross_frequency,
+                    "timing_frequency": f.timing_frequency,
+                    "cost_profile": f.cost_profile,
+                    "stage": f.stage,
+                    "error_type": f.error_type,
+                    "summary": public_diagnostic_summary(f.summary),
+                    "occurred_at": f.occurred_at,
+                }
+                for f in snapshot.result.branch_failures
+            ]
+            if snapshot.result
+            else [],
+        )
 
     def cancel(self, task_id: UUID, *, actor: str) -> FrameworkTask:
         with self.lock:
-            task = self.get(task_id, actor=actor)
-            if task.status in ("queued", "running"):
-                task = task.model_copy(
-                    update={"cancellation_requested": True, "updated_at": datetime.now(UTC)}
-                )
-                self.tasks[task_id] = task
-            return task
+            self.get(task_id, actor=actor)
+            self.scheduler.cancel(task_id)
+            return self.get(task_id, actor=actor)
+
+    def retry(self, task_id: UUID, *, actor: str) -> FrameworkTask:
+        with self.lock:
+            self.get(task_id, actor=actor)
+            self.scheduler.retry(task_id)
+            return self.get(task_id, actor=actor)
+
+    def release_compilation(self, compiled_id: UUID, *, actor: str) -> None:
+        with self.lock:
+            plan = self._plan(compiled_id, actor)
+            if compiled_id in self.task_plans.values():
+                raise ExperimentRuntimeError("framework_compilation_has_task_references")
+            self.plans.pop(compiled_id)
+            remaining = {cid for p in self.plans.values() for cid in _context_ids(p)}
+            for cid in _context_ids(plan) - remaining:
+                self.contexts.evict_required_inputs(cid)
 
     def release(self, task_id: UUID, *, actor: str) -> None:
         with self.lock:
             task = self.get(task_id, actor=actor)
-            if task.status in ("queued", "running"):
-                raise ExperimentRuntimeError("running_framework_task_cannot_be_released")
-            self.tasks.pop(task_id)
-            self.results.pop(task_id, None)
+            self.scheduler.release(task_id)
+            self.task_plans.pop(task_id)
             self.submissions = {k: v for k, v in self.submissions.items() if v != task_id}
-            if not any(t.compiled_id == task.compiled_id for t in self.tasks.values()):
-                self.plans.pop(task.compiled_id, None)
-
-    def _run(self, task_id: UUID, plan: _Plan) -> None:
-        def progress(stage: str, done: int, total: int) -> None:
-            with self.lock:
-                task = self.tasks[task_id]
-                if task.cancellation_requested:
-                    raise InterruptedError("framework_cancelled")
-                self.tasks[task_id] = task.model_copy(
-                    update={
-                        "status": "running",
-                        "stage": stage,
-                        "completed_units": done,
-                        "total_units": total,
-                        "updated_at": datetime.now(UTC),
-                    }
-                )
-
-        try:
-            result = run_framework_experiment(
-                plan.draft.selection,
-                window=plan.window,
-                resolver=self.resolver,
-                contexts=self.contexts,
-                factors=self.factors,
-                signals=self.signals,
-                maximum_signal_age=timedelta(days=plan.draft.maximum_signal_age_days),
-                resolved_inputs=plan.resolved,
-                on_progress=progress,
-            )
-            with self.lock:
-                if self.tasks[task_id].cancellation_requested:
-                    raise InterruptedError("framework_cancelled")
-                self.results[task_id] = result
-                self.tasks[task_id] = self.tasks[task_id].model_copy(
-                    update={
-                        "status": "completed",
-                        "stage": "completed",
-                        "updated_at": datetime.now(UTC),
-                    }
-                )
-        except Exception as error:
-            logging.getLogger(__name__).exception("Framework experiment %s ended", task_id)
-            with self.lock:
-                self.tasks[task_id] = self.tasks[task_id].model_copy(
-                    update={
-                        "status": "cancelled" if isinstance(error, InterruptedError) else "failed",
-                        "error": public_diagnostic_summary(str(error)) or type(error).__name__,
-                        "updated_at": datetime.now(UTC),
-                    }
-                )
+            if task.compiled_id not in self.task_plans.values():
+                self.release_compilation(task.compiled_id, actor=actor)
 
     def result(self, task_id: UUID, *, actor: str) -> FrameworkResultSummary:
         task = self.get(task_id, actor=actor)
-        if task.status != "completed":
+        if task.status not in {"completed", "incomplete"}:
             raise ExperimentRuntimeError("framework_result_not_available")
         result = self.results[task_id]
         frequencies = {t.plan.fingerprint: t for t in result.targets}
@@ -605,7 +836,7 @@ class FrameworkSessionService:
         actor: str,
     ) -> tuple[InvestmentBacktestResult, EvaluationRuntimeResult, FrameworkTargetResult, _Plan]:
         task = self.get(task_id, actor=actor)
-        if task.status != "completed":
+        if task.status not in {"completed", "incomplete"}:
             raise ExperimentRuntimeError("framework_result_not_available")
         result = self.results[task_id]
         for path, evaluation in zip(result.backtests, result.evaluations, strict=True):
@@ -744,3 +975,14 @@ def _provenance(plan: _Plan) -> dict[str, object]:
             )
         ),
     )
+
+
+def _context_ids(plan: _Plan) -> set[str]:
+    return {
+        plan.resolved.investment.run_context_id,
+        *(
+            source.context.run_context_id
+            for branch in plan.resolved.branches
+            for source in branch.sources
+        ),
+    }

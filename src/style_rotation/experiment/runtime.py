@@ -9,7 +9,9 @@ from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from typing import Literal, cast
+from typing import Generic, Literal, Protocol, cast
+
+from typing_extensions import TypeVar
 
 from style_rotation.catalog.research_contract_types import MarketTimingMethodSeed
 from style_rotation.catalog.research_methods import current_research_method_registry
@@ -307,6 +309,10 @@ class ExperimentPipelineResult:
     schedules: tuple[DecisionSchedule, ...]
     cells: tuple[ExperimentCellResult, ...]
     branch_failures: tuple[ExperimentBranchFailure, ...] = ()
+
+    @property
+    def run_context_id(self) -> str:
+        return self.context.run_context_id
 
     @property
     def promotion_allowed(self) -> bool:
@@ -811,15 +817,45 @@ class ExperimentRuntime:
             ) from error
 
 
+class TaskPlan(Protocol):
+    @property
+    def task_id(self) -> uuid.UUID: ...
+    @property
+    def fingerprint(self) -> str: ...
+
+
+class TaskResult(Protocol):
+    @property
+    def branch_failures(self) -> tuple[object, ...]: ...
+    @property
+    def promotion_allowed(self) -> bool: ...
+    @property
+    def run_context_id(self) -> str: ...
+
+
+PlanT = TypeVar("PlanT", bound=TaskPlan, default=ExperimentPlan)
+ResultT = TypeVar("ResultT", bound=TaskResult, default=ExperimentPipelineResult)
+RuntimePlanT = TypeVar("RuntimePlanT", bound=TaskPlan, contravariant=True)
+RuntimeResultT = TypeVar("RuntimeResultT", bound=TaskResult, covariant=True)
+
+
+class TaskRuntime(Protocol[RuntimePlanT, RuntimeResultT]):
+    def run(
+        self, plan: RuntimePlanT, *, on_progress: ProgressCallback | None = None,
+        cancellation_requested: CancellationCheck | None = None,
+    ) -> RuntimeResultT: ...
+    def evict_inputs(self, run_context_id: str) -> bool: ...
+
+
 @dataclass(frozen=True, slots=True)
-class ExperimentTaskSnapshot:
+class ExperimentTaskSnapshot(Generic[ResultT]):
     task_id: uuid.UUID
     plan_fingerprint: str
     status: TaskStatus
     submitted_at: datetime
     updated_at: datetime
     events: tuple[ExperimentProgressEvent, ...]
-    result: ExperimentPipelineResult | None = None
+    result: ResultT | None = None
     error: str | None = None
     revision: int = 0
     attempt_count: int = 0
@@ -843,15 +879,16 @@ class ExperimentTaskSnapshot:
         )
 
 
-class ExperimentTaskScheduler:
+class ExperimentTaskScheduler(Generic[PlanT, ResultT]):
     """Keep runs alive across page navigation without permanently storing research content."""
 
     def __init__(
         self,
-        runtime: ExperimentRuntime,
+        runtime: TaskRuntime[PlanT, ResultT],
         *,
         maximum_concurrent_tasks: int = 1,
         maximum_attempts: int = 2,
+        execution_lane: ThreadPoolExecutor | None = None,
     ) -> None:
         if maximum_concurrent_tasks != 1:
             raise ValueError("v0.24 experiment scheduler requires one serial execution lane")
@@ -859,22 +896,23 @@ class ExperimentTaskScheduler:
             raise ValueError("v0.24 experiment retry limit must be between one and three")
         self._runtime = runtime
         self._maximum_attempts = maximum_attempts
-        self._executor = ThreadPoolExecutor(
+        self._owns_executor = execution_lane is None
+        self._executor = execution_lane or ThreadPoolExecutor(
             max_workers=maximum_concurrent_tasks,
             thread_name_prefix="migratorybird-v024-experiment",
         )
         self._lock = threading.RLock()
-        self._snapshots: dict[uuid.UUID, ExperimentTaskSnapshot] = {}
+        self._snapshots: dict[uuid.UUID, ExperimentTaskSnapshot[ResultT]] = {}
         self._cancel: dict[uuid.UUID, threading.Event] = {}
         self._futures: dict[uuid.UUID, Future[None]] = {}
-        self._plans: dict[uuid.UUID, ExperimentPlan] = {}
+        self._plans: dict[uuid.UUID, PlanT] = {}
 
     @property
     def execution_lane(self) -> ThreadPoolExecutor:
         """Shared serial lane for all session experiment structures."""
         return self._executor
 
-    def submit(self, plan: ExperimentPlan) -> ExperimentTaskSnapshot:
+    def submit(self, plan: PlanT) -> ExperimentTaskSnapshot[ResultT]:
         now = datetime.now(UTC)
         with self._lock:
             existing = self._snapshots.get(plan.task_id)
@@ -882,7 +920,7 @@ class ExperimentTaskScheduler:
                 if existing.plan_fingerprint != plan.fingerprint:
                     raise ExperimentRuntimeError("experiment_task_id_was_reused_for_another_plan")
                 return existing
-            snapshot = ExperimentTaskSnapshot(
+            snapshot: ExperimentTaskSnapshot[ResultT] = ExperimentTaskSnapshot(
                 task_id=plan.task_id,
                 plan_fingerprint=plan.fingerprint,
                 status="queued",
@@ -902,14 +940,14 @@ class ExperimentTaskScheduler:
             )
             return snapshot
 
-    def get(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot:
+    def get(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot[ResultT]:
         with self._lock:
             try:
                 return self._snapshots[task_id]
             except KeyError as error:
                 raise LookupError(f"Experiment task not found: {task_id}") from error
 
-    def cancel(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot:
+    def cancel(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot[ResultT]:
         with self._lock:
             snapshot = self.get(task_id)
             if snapshot.status in {"completed", "incomplete", "failed", "cancelled"}:
@@ -926,7 +964,7 @@ class ExperimentTaskScheduler:
                 self._set_status(task_id, "cancelled")
             return self._snapshots[task_id]
 
-    def retry(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot:
+    def retry(self, task_id: uuid.UUID) -> ExperimentTaskSnapshot[ResultT]:
         """Retry the same immutable plan, never a client-modified replacement."""
 
         with self._lock:
@@ -955,7 +993,9 @@ class ExperimentTaskScheduler:
             )
             return self._snapshots[task_id]
 
-    def wait(self, task_id: uuid.UUID, *, timeout: float | None = None) -> ExperimentTaskSnapshot:
+    def wait(
+        self, task_id: uuid.UUID, *, timeout: float | None = None,
+    ) -> ExperimentTaskSnapshot[ResultT]:
         """Wait for a submitted task without consuming or releasing its session state."""
 
         with self._lock:
@@ -976,14 +1016,15 @@ class ExperimentTaskScheduler:
             self._futures.pop(task_id, None)
             self._plans.pop(task_id, None)
             if snapshot.result is not None:
-                self._runtime.evict_inputs(snapshot.result.input_load_diagnostic.run_context_id)
+                self._runtime.evict_inputs(snapshot.result.run_context_id)
             elif snapshot.failure is not None and snapshot.failure.run_context_id is not None:
                 self._runtime.evict_inputs(snapshot.failure.run_context_id)
 
     def close(self) -> None:
-        self._executor.shutdown(wait=True, cancel_futures=False)
+        if self._owns_executor:
+            self._executor.shutdown(wait=True, cancel_futures=False)
 
-    def _execute(self, plan: ExperimentPlan, cancellation: threading.Event) -> None:
+    def _execute(self, plan: PlanT, cancellation: threading.Event) -> None:
         self._begin_attempt(plan.task_id)
         try:
             result = self._runtime.run(
@@ -1040,7 +1081,7 @@ class ExperimentTaskScheduler:
         task_id: uuid.UUID,
         status: TaskStatus,
         *,
-        result: ExperimentPipelineResult | None = None,
+        result: ResultT | None = None,
         error: str | None = None,
         failure: ExperimentTaskFailure | None = None,
     ) -> None:
@@ -1227,7 +1268,7 @@ def _stage_diagnostics(
 
 
 def task_stage_diagnostics(
-    snapshot: ExperimentTaskSnapshot,
+    snapshot: ExperimentTaskSnapshot[ResultT],
 ) -> tuple[ExperimentStageDiagnostic, ...]:
     """Expose the latest attempt without leaking runtime objects to the API."""
 
