@@ -180,5 +180,148 @@
     "backend_related_tests": 22,
     "frontend_tests": 53,
     "full_signal_validation": "explicit compilation"
+  },
+  "upstream_repair_validation": {
+    "compiled": {
+      "compiled_id": "f501583b-024d-4c32-8f10-5f0d91e20087",
+      "fingerprint": "d2717f56d08db173b53fab10daccc6ad376d7edc72e7d3796572b156fbeb2496",
+      "start": "2006-11-10",
+      "end": "2026-06-30",
+      "history_start": "2004-12-31",
+      "branch_count": 8,
+      "selection": {
+        "schema_version": "v0.25.framework_experiment.v1",
+        "investment": {
+          "activation_channel": "research_us_stock_sp500_historical",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        },
+        "branches": [
+          {
+            "signals": {
+              "sources": [
+                {
+                  "source_key": "index_data",
+                  "source_kind": "ohlcv",
+                  "activation_channel": "research_us_etf_exact20",
+                  "dataset_role": "valuation_market",
+                  "selection": {
+                    "mode": "subset",
+                    "subject_keys": [
+                      "v024:spy"
+                    ]
+                  }
+                }
+              ],
+              "factors": [
+                {
+                  "signal_key": "risk_signal",
+                  "source_key": "index_data",
+                  "definition_id": "core.realized_volatility.w60",
+                  "transforms": []
+                }
+              ],
+              "model": {
+                "family_key": "single_signal_identity",
+                "ordered_signal_keys": [
+                  "risk_signal"
+                ],
+                "parameter_preset_key": null,
+                "training_preset_key": null,
+                "target_key": null
+              },
+              "output": {
+                "method": "single_subject",
+                "axis": "portfolio_scalar"
+              }
+            },
+            "frequencies": [
+              "weekly",
+              "monthly"
+            ],
+            "framework": "timing",
+            "rule": {
+              "method": "expanding_percentile_hysteresis",
+              "minimum_reference_observations": 252,
+              "entry_percentile": "0.8",
+              "exit_percentile": "0.6",
+              "risk_map": 1,
+              "first_ready_policy": "apply_thresholds",
+              "reference_frequency": "daily",
+              "reference_policy": "finite_observations_strictly_before_current",
+              "percentile_tie_policy": "historical_less_than_or_equal",
+              "pre_ready_state": "neutral",
+              "post_ready_missing_state": "carry_last_valid"
+            },
+            "triggered_target_exposure_percent": "30",
+            "neutral_target_exposure_percent": 100
+          },
+          {
+            "signals": {
+              "sources": [
+                {
+                  "source_key": "index_data",
+                  "source_kind": "ohlcv",
+                  "activation_channel": "research_us_stock_sp500_historical",
+                  "dataset_role": "valuation_market",
+                  "selection": {
+                    "mode": "all_pool",
+                    "subject_keys": []
+                  }
+                }
+              ],
+              "factors": [
+                {
+                  "signal_key": "risk_signal",
+                  "source_key": "index_data",
+                  "definition_id": "xs.XS003_MOM_12_7",
+                  "transforms": []
+                }
+              ],
+              "model": {
+                "family_key": "single_signal_identity",
+                "ordered_signal_keys": [
+                  "risk_signal"
+                ],
+                "parameter_preset_key": null,
+                "training_preset_key": null,
+                "target_key": null
+              },
+              "output": {
+                "method": "same_security_identity",
+                "axis": "investment_security"
+              }
+            },
+            "frequencies": [
+              "weekly",
+              "monthly"
+            ],
+            "framework": "cross_sectional",
+            "top_k": 10,
+            "allocation": "equal_weight_selected"
+          }
+        ],
+        "execution": {
+          "composition": "latest_base_target_times_exposure",
+          "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+          "simultaneous_update": "apply_both_then_net_once",
+          "execution": "next_legal_investment_session_open",
+          "cash": "zero_return_no_leverage"
+        }
+      },
+      "window_notes": []
+    },
+    "seconds": 136.31300000000192,
+    "backend_tests": 555,
+    "frontend_tests": 55,
+    "source_readiness_channels": 4,
+    "configuration_check": "valid",
+    "restored_calendar_manifest": "831c00eeb9d6392c5c63f5c8175b2501f9e9316b764b0bfeabe8142e45059a06",
+    "restored_calendar_manifest_sha256": "65770ef1264116df2932420084abcb7d54b78a73114da97631d48e6e34e00382",
+    "restored_calendar_partitions": 34,
+    "wp5": "paused",
+    "nav_paths_rerun": false
   }
 }

@@ -99,6 +99,15 @@ class DatasetRevisionReader:
         self._manifest_cache: dict[tuple[uuid.UUID, str, str], DatasetRevisionManifest] = {}
         self._lock = RLock()
 
+    def verify_location(
+        self, *, dataset_revision_id: uuid.UUID, revision_fingerprint: str, data_root: Path
+    ) -> None:
+        """Check registered manifest identity and availability before configuration use."""
+        self._resolve_location(
+            dataset_revision_id=dataset_revision_id,
+            revision_fingerprint=revision_fingerprint, data_root=data_root,
+        )
+
     def read(
         self,
         *,
@@ -479,7 +488,9 @@ def _confined_path(root: Path, relative_value: str) -> Path:
 
 
 def _verify_file(path: Path, *, expected_hash: str) -> None:
-    if not path.is_file() or _file_sha256(path) != expected_hash:
+    if not path.is_file():
+        raise ValueError("dataset_manifest_missing")
+    if _file_sha256(path) != expected_hash:
         raise ValueError("Dataset manifest failed content verification")
 
 

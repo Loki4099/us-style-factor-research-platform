@@ -254,3 +254,13 @@ def test_window_does_not_wait_for_execution_lane_or_materialize(service, monkeyp
         assert not service.plans
     finally:
         gate.set()
+
+
+def test_source_readiness_reports_system_data_failure(service, monkeypatch):
+    def missing(*args, **kwargs):
+        raise ValueError("dataset_manifest_missing")
+    monkeypatch.setattr(service.pools, "verify_dependencies", missing, raising=False)
+    with TestClient(create_app(_Reader(), framework_sessions=service)) as client:
+        response = client.get("/api/v2/current/framework/source-readiness/research_fixture")
+    assert response.status_code == 503
+    assert response.json()["code"] == "framework_data_unavailable"

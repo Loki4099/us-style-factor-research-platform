@@ -29,6 +29,8 @@ function installApi(expired = false) {
     const url = String(input), body = init?.body ? JSON.parse(String(init.body)) : null;
     calls.push({url, method: init?.method ?? "GET", body});
     if (url === "/api/v2/runtime-status") return Response.json({workspace_compatibility_epoch: EPOCH, maintenance_read_only: false});
+    if (url.endsWith("/configuration-check")) return Response.json({status: "valid"});
+    if (url.includes("/source-readiness/")) return Response.json({status: "ready"});
     if (url.includes("asset-pools?")) return Response.json({items: channels.map(c => ({activation_channel: c, display_name: c, instrument_families: ["stock"]}))});
     if (url.includes("/information")) return Response.json({name: "Apple Inc.", summary_zh: "只用于资产资料展示", summary_en: "Asset information", research_notes_zh: "资料不改变投资资格", available_from: "2006-01-03", available_to: null});
     if (url.includes("/assets?")) return Response.json({items: [{security_key: "us:xnas:AAPL", security_sid: ID, name: "Apple", symbol: "AAPL", instrument_family: "stock"}]});
@@ -182,4 +184,25 @@ test("stale end date cannot block discovering the automatic window", async () =>
   expect(screen.getByText(/所选日期超出当前配置的可用范围/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", {name: "使用全部可用历史"}));
   await waitFor(() => expect(screen.getByLabelText("结束日期")).toHaveValue("2026-08-27"));
+});
+
+
+test("missing source dependency is reported before leaving investments", async () => {
+  installApi(); const original = globalThis.fetch;
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => String(input).includes("/source-readiness/")
+    ? Response.json({code: "framework_data_unavailable", message: "unavailable", details: {reason: "dataset_manifest_missing"}}, {status: 503})
+    : original(input, init)));
+  window.history.replaceState({}, "", "/research-context"); render(<App />);
+  await screen.findByText(/系统数据依赖不可用/);
+  fireEvent.click(screen.getByRole("link", {name: "下一步 →"}));
+  expect(screen.getByRole("heading", {name: "投资资产池"})).toBeInTheDocument();
+});
+
+test("invalid timing percentiles block strategy step immediately", async () => {
+  installApi(); const s=readFramework(); s.branches.timing.enabled=true;
+  s.branches.timing.rule.entry_percentile="0.2"; s.branches.timing.rule.exit_percentile="0.8"; writeFramework(s);
+  window.history.replaceState({}, "", "/strategy-configuration"); render(<App />);
+  await screen.findByText(/风险分位必须满足/);
+  fireEvent.click(screen.getByRole("link", {name: "下一步 →"}));
+  expect(screen.getByRole("heading", {name: "策略参数与频率"})).toBeInTheDocument();
 });

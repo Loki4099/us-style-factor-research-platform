@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
 import numpy as np
@@ -33,6 +33,7 @@ from style_rotation.experiment.run_context import (
     ResolvedRunWindow,
     RunContextService,
 )
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import (
     ModelRuntimeResult,
@@ -63,6 +64,19 @@ class PreparedFrameworkExecution:
     scores: dict[str, pd.DataFrame]
     identity: str
     trained_models: dict[str, ModelRuntimeResult]
+
+
+def factor_ready_subjects(
+    inputs: ResolvedRunInputs, days: list[date], history: int
+) -> dict[date, set[str]]:
+    """Use consecutive source eligibility, not observed score values, for warm-up."""
+    counts: dict[str, int] = {}
+    result = {}
+    for day in days:
+        active = eligible_subjects_on_session(inputs, day)
+        counts = {sid: counts.get(sid, 0) + 1 for sid in active}
+        result[day] = {sid for sid, count in counts.items() if count > history}
+    return result
 
 
 def prepare_framework_execution(
@@ -134,6 +148,23 @@ def prepare_framework_execution(
                 for day, sid in zip(frame.decision_id, frame.security_sid, strict=True)
             ]
         ].copy()
+        readiness = None
+        if branch.framework == "cross_sectional":
+            registry = {f.definition_id: f for f in load_factor_registry().definitions}
+            days = list(calendar.decision_id)
+            source_ready = []
+            for source in branch.sources:
+                history = max(registry[f.definition_id].history.input_history_sessions
+                              for f in definition.signals.factors
+                              if f.source_key == source.source_key)
+                source_ready.append(factor_ready_subjects(
+                    contexts.load_required_inputs(source.context), days, history
+                ))
+            ready = {day: set.intersection(*(r[day] for r in source_ready)) for day in days}
+            frame["factor_history_ready"] = [
+                sid in ready[day]
+                for day, sid in zip(frame.decision_id, frame.security_sid, strict=True)
+            ]
         output = definition.signals.output
         if isinstance(output, ScalarOutput):
             rows = []
@@ -165,6 +196,7 @@ def prepare_framework_execution(
                 pieces.append(piece)
             frame = pd.concat(pieces, ignore_index=True)
         if model.execution_mode == "supervised":
+            readiness = frame[["decision_id", "security_sid", "factor_history_ready"]]
             result = run_aligned_supervised_model(
                 investment,
                 request,
@@ -186,6 +218,10 @@ def prepare_framework_execution(
             frame["decision_id"] = pd.to_datetime(frame.decision_id).dt.date
             frame["known_at"] = pd.to_datetime(frame.known_at, utc=True)
             frame = frame[["decision_id", "security_sid", "score", "known_at"]]
+        if readiness is not None:
+            frame = frame.merge(
+                readiness, on=["decision_id", "security_sid"], validate="one_to_one"
+            )
         scores[branch.framework] = frame
     identity = sha256_hexdigest(
         {

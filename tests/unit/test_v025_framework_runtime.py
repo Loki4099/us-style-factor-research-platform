@@ -309,3 +309,19 @@ def test_full_runner_explicit_external_source_single_investment(tmp_path, mode):
         )
         assert repeated.input_fingerprint == result.input_fingerprint
         assert repeated.targets[0].plan.fingerprint == result.targets[0].plan.fingerprint
+
+
+def test_pending_factor_history_is_not_a_missing_qualified_score():
+    from style_rotation.experiment.framework_runtime import factor_ready_subjects
+    from style_rotation.strategy.framework_runtime import cross_sectional_eligible
+    doc, inputs, scores = fixture()
+    days = list(daily_decision_calendar(inputs).decision_id)
+    ready = factor_ready_subjects(inputs, days, 2)
+    assert not ready[days[0]]
+    assert ready[days[2]]
+    frame = scores["cross_sectional"].loc[scores["cross_sectional"].decision_id == days[0]].copy()
+    frame["factor_history_ready"] = False
+    frame["score"] = float("nan")
+    assert not cross_sectional_eligible(inputs, days[0], frame)
+    frame["factor_history_ready"] = True
+    assert cross_sectional_eligible(inputs, days[0], frame)

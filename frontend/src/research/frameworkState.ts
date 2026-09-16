@@ -96,6 +96,9 @@ export function frameworkBlockers(state: FrameworkWorkspace): string[] {
     if (!b.enabled) continue;
     const label = key === "timing" ? "择时 Timing" : "横截面 Cross-section";
     if (!b.signals.sources.length || b.signals.sources.some(s => !s.activation_channel || (s.selection.mode === "subset" && !s.selection.subject_keys.length))) errors.push(`${label}：明确选择信号来源 / Choose signal sources`);
+    if (b.signals.model.family_key === "single_signal_identity" && b.signals.factors.length > 1) errors.push(`${label}：单因子模型只能接收一个因子 / Single-signal model requires one factor`);
+    if (key === "timing" && !(Number(b.rule.exit_percentile) >= 0 && Number(b.rule.entry_percentile) <= 1 && Number(b.rule.exit_percentile) < Number(b.rule.entry_percentile))) errors.push(`${label}：风险分位必须满足 0 ≤ 退出 < 进入 ≤ 1`);
+    if (key === "timing" && (!Number.isInteger(b.rule.minimum_reference_observations) || b.rule.minimum_reference_observations < 1)) errors.push(`${label}：历史参考观察数必须为正整数`);
     if (!b.signals.factors.length) errors.push(`${label}：选择因子 / Choose factors`);
     if (!b.frequencies.length) errors.push(`${label}：选择频率 / Choose frequency`);
     if (key === "cross_sectional" && (!Number.isInteger(b.topK) || b.topK <= 0)) errors.push(`${label}：K 必须为正整数 / K must be a positive integer`);

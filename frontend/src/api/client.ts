@@ -104,6 +104,8 @@ export type FrameworkResult = components["schemas"]["FrameworkResultSummary"];
 export type FrameworkEvidence = components["schemas"]["FrameworkEvidence"];
 
 export const api = {
+  checkFramework: (draft: FrameworkDraft) => requestJson<Record<string,string>>("/api/v2/current/framework/configuration-check", {method: "POST", body: JSON.stringify(draft)}),
+  sourceReadiness: (channel: string) => requestJson<Record<string,string>>(`/api/v2/current/framework/source-readiness/${encodeURIComponent(channel)}`),
   frameworkWindow: (draft: FrameworkDraft) => requestJson<components["schemas"]["FrameworkWindow"]>("/api/v2/current/framework/window", {method: "POST", body: JSON.stringify(draft)}),
   compileFramework: (draft: FrameworkDraft) => requestJson<FrameworkCompiled>("/api/v2/current/framework/compilations", {method: "POST", body: JSON.stringify(draft)}),
   submitFramework: (compiledId: string, submissionKey: string) => requestJson<FrameworkTask>("/api/v2/current/framework/tasks", {method: "POST", body: JSON.stringify({compiled_id: compiledId, submission_key: submissionKey})}),

@@ -38,6 +38,34 @@ def framework_router(
         svc = runtime()
         return read_asset_market(svc.pools, svc.data_root, channel, security_sid)
 
+    @router.get("/source-readiness/{channel}")
+    def source_readiness(channel: str, http_request: Request) -> dict[str, str]:
+        actor()
+        svc = runtime()
+        try:
+            pool = svc.pools.resolve(profile="research_backtest", activation_channel=channel)
+            svc.pools.verify_dependencies(pool, data_root=svc.data_root)
+            return {"status": "ready", "channel": channel}
+        except (ValueError, LookupError, OSError) as error:
+            return error_response(  # type: ignore[return-value]
+                http_request, status_code=503, code="framework_data_unavailable",
+                details={"channel": channel, "reason": public_diagnostic_summary(str(error))},
+            )
+
+    @router.post("/configuration-check")
+    def configuration_check(request: FrameworkDraft, http_request: Request) -> dict[str, str]:
+        actor()
+        svc = runtime()
+        try:
+            window, _, _ = svc._resolve_window(request)
+            svc.resolver.resolve(request.selection, window=window)
+            return {"status": "valid"}
+        except (ValueError, LookupError) as error:
+            return error_response(  # type: ignore[return-value]
+                http_request, status_code=422, code="framework_configuration_invalid",
+                details={"reason": public_diagnostic_summary(str(error))},
+            )
+
     @router.post("/window", response_model=FrameworkWindow)
     def window(request: FrameworkDraft, http_request: Request) -> FrameworkWindow:
         actor()
@@ -57,6 +85,11 @@ def framework_router(
             return runtime().compile(request, actor=actor())
         except (ValueError, LookupError) as error:
             reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
+            if reason.startswith("Dataset ") or reason == "dataset_manifest_missing":
+                return error_response(  # type: ignore[return-value]
+                    http_request, status_code=503, code="framework_data_unavailable",
+                    details={"reason": reason},
+                )
             parts = reason.split(":")
             details: dict[str, object] = {"reason": reason}
             if parts[0] == "framework_window_outside_ready_coverage" and len(parts) == 3:

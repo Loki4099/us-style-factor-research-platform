@@ -632,6 +632,13 @@ class AssetPoolService:
             display_name=display_name,
         )
 
+    def verify_dependencies(self, pool: ResolvedAssetPool, *, data_root: Path) -> None:
+        for binding in pool.bindings:
+            self._dataset_reader.verify_location(
+                dataset_revision_id=binding.dataset_revision_id,
+                revision_fingerprint=binding.revision_fingerprint, data_root=data_root,
+            )
+
     def load_dataset(
         self,
         pool: ResolvedAssetPool,

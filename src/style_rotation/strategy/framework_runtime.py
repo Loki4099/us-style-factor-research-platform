@@ -74,6 +74,16 @@ def eligible_subjects_on_session(inputs: ResolvedRunInputs, day: date) -> set[st
     }
 
 
+def cross_sectional_eligible(
+    inputs: ResolvedRunInputs, day: date, frame: pd.DataFrame | None
+) -> set[str]:
+    eligible = eligible_subjects_on_session(inputs, day)
+    if frame is not None and "factor_history_ready" in frame:
+        pending = set(frame.loc[~frame.factor_history_ready, "security_sid"])
+        eligible -= pending
+    return eligible
+
+
 def _equal_weights(sids: list[str]) -> dict[str, Decimal]:
     if not sids:
         return {}
@@ -99,8 +109,8 @@ def cross_sectional_coverage_gaps(
             _due(day, next_day, f) for f in cross.frequencies
         ):
             continue
-        eligible = eligible_subjects_on_session(inputs, day)
         frame = indexed.get(day)
+        eligible = cross_sectional_eligible(inputs, day, frame)
         available = set() if frame is None else set(frame.loc[frame.score.notna(), "security_sid"])
         if eligible - available:
             gaps.append(day)
@@ -208,6 +218,7 @@ def build_framework_targets(
                 eligible = eligible_subjects_on_session(inputs, day)
                 if cross is not None:
                     frame = indexed["cross_sectional"].get(day)
+                    eligible = cross_sectional_eligible(inputs, day, frame)
                     if frame is None and eligible:
                         raise ValueError("cross_sectional_scores_missing")
                     available = (
