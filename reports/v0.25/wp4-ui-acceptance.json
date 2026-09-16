@@ -334,5 +334,58 @@
     "pending_hard_refresh": "explicit interrupted state, not fictitious progress",
     "old_lost_response_recovered": false,
     "wp5": "paused"
+  },
+  "unified_experiment_workspace": {
+    "date": "2026-09-16",
+    "canonical_route": "/experiments",
+    "former_launch_route": "redirect_preserving_query",
+    "phases": [
+      "configuration_and_validation",
+      "running_progress",
+      "completed_results"
+    ],
+    "frontend_tests": 61,
+    "lint": "passed",
+    "typescript_vite_build": "passed",
+    "backend_restarted": false,
+    "wp5": "paused",
+    "real_browser": {
+      "method": "visible UI configuration and submission; no API submission or browser storage injection",
+      "task_id": "3497cd27-a201-47ec-a034-a41a3c417dc5",
+      "investment": "research_us_stock_sp500_historical",
+      "cross_factor": "xs.XS003_MOM_12_7",
+      "top_k": 10,
+      "timing_source": "SPY in research_us_etf_exact20",
+      "timing_factor": "core.realized_volatility.w60",
+      "model": "single_signal_identity for both",
+      "triggered_exposure_percent": 30,
+      "entry_percentile": 0.8,
+      "exit_percentile": 0.6,
+      "minimum_reference_observations": 252,
+      "frequency_each": [
+        "weekly",
+        "monthly"
+      ],
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "automatic_window": [
+        "2006-11-10",
+        "2026-06-30"
+      ],
+      "completed_paths": 8,
+      "sessions_per_path": 4937,
+      "evidence_panels_opened": 8,
+      "compile_navigation_restored": true,
+      "ready_refresh_restored": true,
+      "running_navigation_and_refresh_restored": true,
+      "completed_refresh_restored": true,
+      "new_draft_navigation_restored": true,
+      "new_draft_does_not_resubmit_old_task": true,
+      "screenshots_inspected": "default narrow browser viewport",
+      "wide_viewport_screenshot_checked": false
+    },
+    "prior_user_request_recovered": false
   }
 }

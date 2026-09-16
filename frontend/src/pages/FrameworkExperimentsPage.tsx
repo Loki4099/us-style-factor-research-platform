@@ -1,3 +1,4 @@
+import { ExperimentConfigurationSummary } from "../research/ExperimentConfigurationSummary";
 import { usePreparation, forgetPreparedTask } from "../research/frameworkPreparation";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -11,12 +12,12 @@ const names: Record<string, string> = {queued: "排队", resolve_inputs: "解析
 const ratio = (n: number) => `${(n * 100).toFixed(2)}%`;
 const frequency = (f: string | null) => f ? ({daily: "日", weekly: "周", monthly: "月"}[f] ?? f) : "—";
 
-export function FrameworkExperimentsPage() {
+export function FrameworkExperimentsPage({selectedTaskId}: {selectedTaskId?: string}) {
   const zh = useTranslation().i18n.resolvedLanguage === "zh-CN";
   const [params, setParams] = useSearchParams();
   const preparation = usePreparation();
   const [ids, setIds] = useState(() => readFramework().taskIds);
-  const taskId = params.get("framework_task") ?? preparation?.taskId ?? ids.at(-1) ?? null;
+  const taskId = selectedTaskId ?? params.get("framework_task") ?? preparation?.taskId ?? ids.at(-1) ?? null;
   const [selectedResult, setSelectedResult] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const task = useQuery({queryKey: ["framework-task", taskId], queryFn: () => api.frameworkTask(taskId!), enabled: !!taskId, retry: false,
@@ -35,12 +36,12 @@ export function FrameworkExperimentsPage() {
     writeFramework({...state, taskIds: next}); setIds(next); setSelectedResult(null);
     setParams(next.length ? {framework_task: next.at(-1)!} : {});
   };
-  return <div className="page framework-workspace"><h1>{zh ? "策略实验" : "Strategy experiments"}</h1><p>{zh ? "每行是一组策略频率与成本配置。" : "Each row represents a frequency pair and cost profile."}</p><Link to="/experiment-launch">{zh ? "返回配置 / 新实验" : "Configure an experiment"}</Link>{ids.length > 0 && <label>{zh ? "本会话实验" : "Session experiments"}<select value={taskId ?? ""} onChange={e => {setSelectedResult(null); setParams({framework_task: e.target.value});}}>{ids.map(id => <option key={id} value={id}>{id}</option>)}</select></label>}
-    {!taskId && preparation && <section className="framework-notice" role="status"><strong>{preparation.status === "checking" ? "配置校验仍在进行，尚未启动回测" : preparation.status === "ready" ? "配置校验已完成，等待启动回测" : "配置校验需要处理"}</strong><p>{preparation.error}</p><Link to="/experiment-launch">恢复实验配置与校验状态</Link></section>}
-    {!taskId && !preparation && <p>{zh ? "尚未启动新框架实验。" : "No framework experiments yet."}</p>}
+  return <div className="page framework-workspace"><h1>{task.data?.status === "completed" ? (zh ? "实验结果" : "Experiment results") : (zh ? "实验进度" : "Experiment progress")}</h1><p>{task.data?.status === "completed" ? (zh ? "每行是一组策略频率与成本配置。" : "Each row represents a frequency pair and cost profile.") : (zh ? "实验在后台运行，可离开页面；返回后继续查看进度，完成后自动展示结果。" : "The experiment runs in the background. You can leave and return; results appear when complete.")}</p><Link to="/experiments?configure=1">{zh ? "返回配置 / 新实验" : "Configure an experiment"}</Link>{ids.length > 0 && <label>{zh ? "本会话实验" : "Session experiments"}<select value={taskId ?? ""} onChange={e => {setSelectedResult(null); setParams({framework_task: e.target.value});}}>{ids.map(id => <option key={id} value={id}>{id}</option>)}</select></label>}
+    {preparation?.taskId === taskId && <details><summary>{zh ? "查看本次实验配置" : "View submitted configuration"}</summary><p>{preparation.compiled?.start} → {preparation.compiled?.end}</p><ExperimentConfigurationSummary request={preparation.request} zh={zh}/></details>}
+    {task.isPending && taskId && <p role="status">{zh ? "正在恢复实验进度…" : "Restoring experiment progress…"}</p>}
     {expired && <section className="framework-notice" role="alert"><h2>{zh ? "实验会话已失效" : "Experiment session expired"}</h2><p>{zh ? "服务重启或会话释放后，临时任务不再存在，已停止轮询。你的配置仍保留，可以返回配置页重新运行。" : "The server no longer has this temporary task. Polling stopped; your draft is retained."}</p><button onClick={remove}>{zh ? "移除失效任务记录" : "Remove expired task reference"}</button></section>}
     {task.isError && !expired && <p role="alert">{String(task.error)} <button onClick={() => task.refetch()}>{zh ? "重试查询" : "Retry status"}</button></p>}
-    {task.data && <section className="framework-notice"><strong>{zh ? names[task.data.status] : task.data.status}</strong><p>{zh ? names[task.data.stage] ?? task.data.stage : task.data.stage} · {task.data.completed_units}/{task.data.total_units}</p>{["queued", "running"].includes(task.data.status) && <button disabled={task.data.cancellation_requested} onClick={cancel}>{task.data.cancellation_requested ? (zh ? "正在取消…" : "Cancelling…") : (zh ? "取消实验" : "Cancel")}</button>}{task.data.error && <p role="alert" className="framework-error">{task.data.error}</p>}{["completed", "failed", "cancelled"].includes(task.data.status) && <button onClick={remove}>{zh ? "释放任务及临时证据" : "Release task and temporary evidence"}</button>}{task.data.status === "failed" && <Link to="/experiment-launch">{zh ? "检查配置后重新运行" : "Review configuration and rerun"}</Link>}</section>}
+    {task.data && <section className="framework-notice"><strong>{zh ? names[task.data.status] : task.data.status}</strong><progress aria-label={zh ? "当前阶段进度" : "Stage progress"} value={task.data.completed_units} max={Math.max(1, task.data.total_units)} /><p>{zh ? names[task.data.stage] ?? task.data.stage : task.data.stage} · {task.data.completed_units}/{task.data.total_units}</p>{["queued", "running"].includes(task.data.status) && <button disabled={task.data.cancellation_requested} onClick={cancel}>{task.data.cancellation_requested ? (zh ? "正在取消…" : "Cancelling…") : (zh ? "取消实验" : "Cancel")}</button>}{task.data.error && <p role="alert" className="framework-error">{task.data.error}</p>}{["completed", "failed", "cancelled"].includes(task.data.status) && <button onClick={remove}>{zh ? "释放任务及临时证据" : "Release task and temporary evidence"}</button>}{task.data.status === "failed" && <Link to="/experiments?configure=1">{zh ? "检查配置后重新运行" : "Review configuration and rerun"}</Link>}</section>}
     {actionError && <p role="alert">{actionError}</p>}{results.isError && <p role="alert">{String(results.error)}</p>}
     {results.data && <section className="framework-results"><h2>{zh ? "完整频率比较" : "Frequency comparison"}</h2><table><thead><tr><th>{zh ? "横截面频率" : "Cross-section"}</th><th>{zh ? "择时频率" : "Timing"}</th><th>{zh ? "单边成本" : "Cost per side"}</th><th>{zh ? "累计收益" : "Total return"}</th><th>{zh ? "最大回撤" : "Max drawdown"}</th><th>{zh ? "交易日" : "Sessions"}</th><th>{zh ? "证据" : "Evidence"}</th></tr></thead><tbody>{results.data.paths.map(p => <tr key={p.result_id}><td>{zh ? frequency(p.cross_frequency) : p.cross_frequency ?? "—"}</td><td>{zh ? frequency(p.timing_frequency) : p.timing_frequency ?? "—"}</td><td>{p.cost_profile === "standard_10bps_per_side" ? "10 bps" : "20 bps"}</td><td>{ratio(p.total_return)}</td><td>{ratio(p.maximum_drawdown)}</td><td>{p.sessions}</td><td><button onClick={() => setSelectedResult(p.result_id)}>{zh ? "查看净值与目标" : "Inspect NAV and targets"}</button></td></tr>)}</tbody></table></section>}
     {evidence.isFetching && <p role="status">{zh ? "载入路径证据…" : "Loading evidence…"}</p>}{evidence.isError && <p role="alert">{String(evidence.error)}</p>}{evidence.data && selected && <EvidencePanel evidence={evidence.data} zh={zh}/>}

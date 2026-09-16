@@ -1,8 +1,9 @@
-import { usePreparation } from "../research/frameworkPreparation";
-import { readFramework } from "../research/frameworkState";
+import { usePreparation, EXPERIMENT_VIEW_KEY } from "../research/frameworkPreparation";
+import { FRAMEWORK_SESSION_KEY, readFramework } from "../research/frameworkState";
+import { ResearchWorkspacePage } from "./ResearchWorkspacePage";
 import { FrameworkExperimentsPage } from "./FrameworkExperimentsPage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -42,7 +43,16 @@ const decimal = (value: number | null | undefined) => value == null ? "—" :
 export function ExperimentsPage() {
   const preparation = usePreparation();
   const [params] = useSearchParams();
-  return !params.has("framework_task") && !readFramework().taskIds.length && (params.has("experiment_task") || (!preparation && readCurrentExperimentTaskId())) ? <PreviousExperimentResults /> : <FrameworkExperimentsPage />;
+  useEffect(() => {
+    if (params.has("configure")) sessionStorage.setItem(EXPERIMENT_VIEW_KEY, "configure");
+    else if (params.has("framework_task")) sessionStorage.setItem(EXPERIMENT_VIEW_KEY, params.get("framework_task")!);
+  }, [params]);
+  if (!params.has("framework_task") && (params.has("experiment_task") || (!sessionStorage.getItem(FRAMEWORK_SESSION_KEY) && readCurrentExperimentTaskId()))) return <PreviousExperimentResults />;
+  const preparing = preparation && preparation.status !== "submitted";
+  const rememberedView = sessionStorage.getItem(EXPERIMENT_VIEW_KEY);
+  const configure = params.has("configure") || (!params.has("framework_task") && rememberedView === "configure");
+  const taskId = params.get("framework_task") ?? (!preparing && rememberedView !== "configure" ? rememberedView : null) ?? preparation?.taskId ?? (!preparing ? readFramework().taskIds.at(-1) : null);
+  return taskId && !configure ? <FrameworkExperimentsPage selectedTaskId={taskId} /> : <ResearchWorkspacePage view="launch" />;
 }
 
 function PreviousExperimentResults() {

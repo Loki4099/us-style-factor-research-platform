@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { api, type FrameworkDraft, type FrameworkCompiled } from "../api/client";
 import { readFramework, writeFramework } from "./frameworkState";
 
+export const EXPERIMENT_VIEW_KEY = "MigratoryBird:experiment-view";
 export const PREPARATION_KEY = "MigratoryBird:framework-preparation";
 type Status = "checking" | "ready" | "submitting" | "submitted" | "failed" | "interrupted";
 export interface Preparation {
@@ -56,6 +57,7 @@ export async function submitPrepared(explain: (e: unknown) => string) {
     const task = await api.submitFramework(record.compiled.compiled_id, record.key);
     const fresh = readFramework();
     writeFramework({...fresh, taskIds: [...new Set([...fresh.taskIds, task.task_id])]});
+    sessionStorage.setItem(EXPERIMENT_VIEW_KEY, task.task_id);
     inFlight = false; save({...record, status: "submitted", taskId: task.task_id});
     return task.task_id;
   } catch (e) {
@@ -65,6 +67,7 @@ export async function submitPrepared(explain: (e: unknown) => string) {
 }
 
 export function forgetPreparedTask(taskId: string) {
+  if (sessionStorage.getItem(EXPERIMENT_VIEW_KEY) === taskId) sessionStorage.removeItem(EXPERIMENT_VIEW_KEY);
   if (read()?.taskId !== taskId || inFlight) return;
   sessionStorage.removeItem(PREPARATION_KEY);
   listeners.forEach(fn => fn());

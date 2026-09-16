@@ -52,8 +52,8 @@ test("earliest window resolves automatically but launch remains explicit", async
   await screen.findByText(/当前选择展开为 6/);
   await waitFor(() => expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02"));
   expect(calls.some(c => c.url.endsWith("/compilations"))).toBe(false);
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
-  const run = await screen.findByRole("button", {name: "启动完整实验"});
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
+  const run = await screen.findByRole("button", {name: "开始实验"});
   expect(screen.getByText(/2012-05-28/)).toBeInTheDocument();
   expect(calls.some(c => c.url.endsWith("/framework/tasks"))).toBe(false);
   fireEvent.click(run);
@@ -87,11 +87,11 @@ test("framework enable and edit controls preserve manual parameters across route
 
 test("editing dates invalidates a prepared launch and preserves the typed date", async () => {
   installApi(); render(<App />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
-  await screen.findByRole("button", {name: "启动完整实验"});
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
+  await screen.findByRole("button", {name: "开始实验"});
   fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2026-01-05"}});
-  await waitFor(() => expect(screen.queryByRole("button", {name: "启动完整实验"})).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.queryByRole("button", {name: "开始实验"})).not.toBeInTheDocument());
   expect(readFramework().start).toBe("2026-01-05");
 });
 
@@ -143,7 +143,7 @@ test("invalid custom dates show the allowed range and all-history restores autom
   expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02");
   fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2007-01-02"}});
   expect(await screen.findByText(/所选日期超出当前配置的可用范围/)).toBeInTheDocument();
-  expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeDisabled();
+  expect(screen.getByRole("button", {name: "配置实验"})).toBeDisabled();
   fireEvent.click(screen.getByRole("button", {name: "使用全部可用历史"}));
   expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02");
   expect(readFramework().start).toBe("");
@@ -220,25 +220,25 @@ test("pending compilation survives visiting experiment results and returning", a
     return original(input, init);
   }));
   render(<App />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
   await screen.findByText("配置校验进行中（尚未启动回测）");
+  fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
   fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
-  await screen.findByText("配置校验仍在进行，尚未启动回测");
+  await screen.findByText("配置校验进行中（尚未启动回测）");
   finish(Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: requestBody.selection}));
-  await screen.findByText("配置校验已完成，等待启动回测");
-  fireEvent.click(screen.getByRole("link", {name: "恢复实验配置与校验状态"}));
-  await screen.findByRole("button", {name: "启动完整实验"});
+  await screen.findByText("配置校验完成（尚未启动回测）");
+  await screen.findByRole("button", {name: "开始实验"});
   expect(readFramework().investment.activation_channel).toBe(channels[0]);
 });
 
 test("completed compilation survives remount without compiling again", async () => {
   const calls=installApi(); const mounted=render(<App />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
-  await screen.findByRole("button", {name: "启动完整实验"});
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
+  await screen.findByRole("button", {name: "开始实验"});
   mounted.unmount(); queryClient.clear(); render(<App />);
-  await screen.findByRole("button", {name: "启动完整实验"});
+  await screen.findByRole("button", {name: "开始实验"});
   expect(calls.filter(c => c.url.endsWith("/compilations"))).toHaveLength(1);
 });
 
@@ -248,8 +248,8 @@ test("late compilation result never replaces edits made in another layer", async
   vi.stubGlobal("fetch", vi.fn(async (input, init) => String(input).endsWith("/framework/compilations")
     ? new Promise<Response>(resolve => {finish=resolve;}) : original(input, init)));
   render(<App />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
   await screen.findByText("配置校验进行中（尚未启动回测）");
   fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
   fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "7"}});
@@ -257,7 +257,7 @@ test("late compilation result never replaces edits made in another layer", async
   await screen.findByText("配置校验完成（尚未启动回测）");
   fireEvent.click(screen.getByRole("link", {name: /6 · 实验/}));
   expect(await screen.findByText("当前草稿已修改，上次校验结果不适用于当前配置。")).toBeInTheDocument();
-  expect(screen.queryByRole("button", {name: "启动完整实验"})).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", {name: "开始实验"})).not.toBeInTheDocument();
   expect(readFramework().branches.cross_sectional.topK).toBe(7);
 });
 
@@ -268,13 +268,53 @@ test("late task submission preserves the latest draft and task link", async () =
   vi.stubGlobal("fetch", vi.fn(async (input, init) => String(input).endsWith("/framework/tasks")
     ? new Promise<Response>(resolve => {finish=resolve;}) : original(input, init)));
   render(<App />);
-  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
-  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
-  fireEvent.click(await screen.findByRole("button", {name: "启动完整实验"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
+  fireEvent.click(await screen.findByRole("button", {name: "开始实验"}));
   await screen.findByText("正在提交回测");
   fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
   fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "9"}});
   finish(Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202}));
   await waitFor(() => expect(readFramework().taskIds).toContain(ID));
   expect(readFramework().branches.cross_sectional.topK).toBe(9);
+});
+
+
+test("sidebar and former launch URL open the same configuration workspace", async () => {
+  installApi(); render(<App />);
+  await screen.findByRole("heading", {name: "上游配置总览"});
+  expect(window.location.pathname).toBe("/experiments");
+  expect(screen.getByRole("link", {name: /6 · 实验/})).toHaveAttribute("href", "/experiments");
+  fireEvent.click(screen.getByRole("link", {name: /5 · 聚合模型/}));
+  fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
+  expect(await screen.findByRole("heading", {name: "上游配置总览"})).toBeInTheDocument();
+  expect(screen.getByText(/Top-K: 3/)).toBeInTheDocument();
+  expect(screen.getByText(/core.total_return.w20/, {selector: "li"})).toBeInTheDocument();
+});
+
+test("submitted experiment switches configuration to progress then results and survives navigation", async () => {
+  const calls=installApi(); const original=globalThis.fetch;
+  let completed=false;
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+    if (String(input).endsWith(`/framework/tasks/${ID}`) && !completed) return Response.json({task_id: ID, status: "running", stage: "simulate_backtest", completed_units: 2, total_units: 6});
+    return original(input, init);
+  }));
+  render(<App />);
+  await waitFor(() => expect(screen.getByRole("button", {name: "配置实验"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
+  fireEvent.click(await screen.findByRole("button", {name: "开始实验"}));
+  await screen.findByRole("heading", {name: "实验进度"});
+  expect(screen.queryByRole("button", {name: "配置实验"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", {name: "聚合层"}));
+  fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
+  await screen.findByRole("heading", {name: "实验进度"});
+  completed=true;
+  await screen.findByRole("heading", {name: "实验结果"}, {timeout: 3500});
+  expect(calls.filter(c => c.url.endsWith("/framework/tasks"))).toHaveLength(1);
+  fireEvent.click(screen.getByRole("link", {name: "返回配置 / 新实验"}));
+  await screen.findByRole("heading", {name: "上游配置总览"});
+  expect(screen.queryByRole("button", {name: "开始实验"})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("link", {name: "聚合层"}));
+  fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
+  await screen.findByRole("heading", {name: "上游配置总览"});
 });

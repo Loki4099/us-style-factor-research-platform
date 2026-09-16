@@ -28,13 +28,14 @@ export function AppRoutes() {
     <Route element={<AppShell />}>
       <Route index element={<RedirectWithSearch pathname="/research-context" />} />
       <Route element={<ResearchWorkspaceRoute />}>
-        {RESEARCH_WORKSPACE_ROUTES.map((route) => <Route
+        {RESEARCH_WORKSPACE_ROUTES.filter(route => route.view !== "launch").map((route) => <Route
           key={route.path}
           path={route.path.slice(1)}
           element={<ResearchWorkspacePage view={route.view} />}
         />)}
       </Route>
       <Route path="asset-details" element={<AssetDetailPage />} />
+      <Route path="experiment-launch" element={<RedirectWithSearch pathname="/experiments" />} />
       <Route path="experiments" element={<ExperimentsPage />} />
       <Route path="products" element={<ProductsPage />} />
       <Route path="products/:productKey" element={<ProductsPage />} />

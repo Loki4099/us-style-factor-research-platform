@@ -67,3 +67,6 @@
 .framework-steps {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.3rem; margin:1.4rem 0;}
 .framework-steps a {padding:.7rem .3rem; font-size:.9rem; text-decoration:none;}
 @media(max-width:760px) {.framework-steps {grid-template-columns:repeat(3,minmax(0,1fr));}}
+
+.experiment-configuration-summary article {background:#edf4ee; border:1px solid #c7d5cd; border-radius:8px; padding:1.2rem; overflow-wrap:anywhere;}
+.experiment-configuration-summary h3 {margin-top:0;}

@@ -1,11 +1,12 @@
-import { readFramework } from "../research/frameworkState";
+import { FRAMEWORK_SESSION_KEY } from "../research/frameworkState";
+import { readCurrentExperimentTaskId } from "../experiment/session";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { setLanguage, type SupportedLanguage } from "../i18n";
 import fledglingLogo from "../assets/fledgling-logo.svg";
-import { readCurrentExperimentTaskId } from "../experiment/session";
+
 import { useCurrentRuntimeStatus } from "../runtime/useCurrentRuntimeStatus";
 
 function workspaceNavigation() {
@@ -59,10 +60,8 @@ export function buildNavigationSearch(
     contract,
   });
   if (destination === "/experiments") {
-    const frameworkId = new URLSearchParams(locationSearch).get("framework_task") ?? readFramework().taskIds.at(-1);
-    if (frameworkId) { params.set("framework_task", frameworkId); return `?${params.toString()}`; }
     const routeTaskId = new URLSearchParams(locationSearch).get("experiment_task");
-    const taskId = routeTaskId ?? readCurrentExperimentTaskId();
+    const taskId = routeTaskId ?? (!sessionStorage.getItem(FRAMEWORK_SESSION_KEY) ? readCurrentExperimentTaskId() : null);
     if (taskId) params.set("experiment_task", taskId);
   }
   return `?${params.toString()}`;

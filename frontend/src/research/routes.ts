@@ -10,5 +10,5 @@ export const RESEARCH_WORKSPACE_ROUTES: ReadonlyArray<{
   { path: "/signal-sources", view: "sources", label: "3 · 信号来源 / Sources" },
   { path: "/factors", view: "factors", label: "4 · 因子 / Factors" },
   { path: "/aggregation", view: "model", label: "5 · 聚合模型 / Model" },
-  { path: "/experiment-launch", view: "launch", label: "6 · 实验 / Launch" },
+  { path: "/experiments", view: "launch", label: "6 · 实验 / Launch" },
 ];
