@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Literal, cast
 from uuid import UUID, uuid4
 
+import pandas as pd
 from pydantic import Field, model_validator
 
 from style_rotation.api.errors import public_diagnostic_summary
+from style_rotation.api.schemas import CurrentExperimentExecutionStats, CurrentExperimentPerformance
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import (
     FrameworkExperimentSelection,
@@ -27,7 +30,9 @@ from style_rotation.experiment.asset_eligibility import (
     build_dynamic_pool_eligibility,
     build_strict_subset_eligibility,
 )
+from style_rotation.experiment.backtest_runtime import InvestmentBacktestResult
 from style_rotation.experiment.compilation import _model_readiness_sessions, _pool_sessions
+from style_rotation.experiment.evaluation_runtime import EvaluationRuntimeResult
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
     ResolvedFrameworkInputs,
@@ -43,7 +48,11 @@ from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import ModelRunRequest
 from style_rotation.signal.materialization import SignalMaterializationService
-from style_rotation.strategy.framework_runtime import cross_sectional_coverage_gaps
+from style_rotation.strategy.framework_runtime import (
+    FrameworkTargetResult,
+    cross_sectional_coverage_gaps,
+)
+from style_rotation.strategy.market_timing import TimingTargetDecision
 
 
 class FrameworkDraft(StrictModel):
@@ -99,7 +108,10 @@ class FrameworkPathSummary(StrictModel):
     timing_frequency: Frequency | None
     cost_profile: str
     total_return: float
-    maximum_drawdown: float
+    cagr: float | None
+    sharpe_ratio: float | None
+    metric_reasons: dict[str, str]
+    maximum_drawdown: float | None
     sessions: int
     target_fingerprint: str
 
@@ -110,10 +122,36 @@ class FrameworkResultSummary(StrictModel):
     paths: list[FrameworkPathSummary]
 
 
+class FrameworkPathDetail(StrictModel):
+    task_id: UUID
+    result_id: UUID
+    evaluation_id: UUID
+    evaluation_fingerprint: str
+    methodology_key: str
+    performance: CurrentExperimentPerformance
+    configuration: FrameworkDraft
+    provenance: dict[str, object]
+    execution_summary: dict[str, float | int]
+    targets: list[dict[str, object]]
+    timing_trace: list[dict[str, object]]
+    recent_trades: list[dict[str, object]]
+    total_targets: int
+    total_timing_rows: int
+
+
 class FrameworkEvidence(StrictModel):
     task_id: UUID
     result_id: UUID
-    # Long frames are requested one path at a time; no matrices in polling responses.
+    evaluation_id: UUID
+    evaluation_fingerprint: str
+    methodology_key: str
+    configuration: FrameworkDraft
+    provenance: dict[str, object]
+    windows: list[dict[str, object]]
+    metrics: list[dict[str, object]]
+    trades: list[dict[str, object]]
+    holdings: list[dict[str, object]]
+    # Full evidence is downloaded explicitly, never loaded for chart display.
     daily_path: list[dict[str, object]]
     targets: list[dict[str, object]]
     timing_trace: list[dict[str, object]]
@@ -530,7 +568,14 @@ class FrameworkSessionService:
         result = self.results[task_id]
         frequencies = {t.plan.fingerprint: t for t in result.targets}
         paths = []
-        for path in result.backtests:
+        for path, evaluation in zip(result.backtests, result.evaluations, strict=True):
+            full = evaluation.metrics.loc[evaluation.metrics.window_key == "full_history"]
+            values = {r.metric_key: r.value for r in full.itertuples() if r.scope == "strategy"}
+            reasons = {
+                r.metric_key: str(r.reason_code)
+                for r in full.itertuples()
+                if r.scope == "strategy" and r.reason_code is not None
+            }
             nav = path.daily_path.net_nav
             target = frequencies[path.target_plan.fingerprint]
             paths.append(
@@ -540,7 +585,10 @@ class FrameworkSessionService:
                     timing_frequency=target.timing_frequency,
                     cost_profile=path.request.cost_profile_key,
                     total_return=float(nav.iloc[-1] - 1),
-                    maximum_drawdown=float((nav / nav.cummax() - 1).min()),
+                    cagr=_finite_metric(values.get("cagr")),
+                    sharpe_ratio=_finite_metric(values.get("sharpe_ratio")),
+                    metric_reasons=reasons,
+                    maximum_drawdown=_finite_metric(values.get("maximum_drawdown")),
                     sessions=len(nav),
                     target_fingerprint=target.plan.fingerprint,
                 )
@@ -549,33 +597,150 @@ class FrameworkSessionService:
             task_id=task_id, input_fingerprint=result.input_fingerprint, paths=paths
         )
 
-    def evidence(self, task_id: UUID, result_id: UUID, *, actor: str) -> FrameworkEvidence:
-        self.result(task_id, actor=actor)
+    def _path(
+        self,
+        task_id: UUID,
+        result_id: UUID,
+        *,
+        actor: str,
+    ) -> tuple[InvestmentBacktestResult, EvaluationRuntimeResult, FrameworkTargetResult, _Plan]:
+        task = self.get(task_id, actor=actor)
+        if task.status != "completed":
+            raise ExperimentRuntimeError("framework_result_not_available")
         result = self.results[task_id]
-        path = next((p for p in result.backtests if p.request.experiment_run_id == result_id), None)
-        if path is None:
-            raise LookupError("framework_result_unknown")
-        target = next(
-            t for t in result.targets if t.plan.fingerprint == path.target_plan.fingerprint
-        )
-        import json
+        for path, evaluation in zip(result.backtests, result.evaluations, strict=True):
+            if path.request.experiment_run_id == result_id:
+                target = next(
+                    t for t in result.targets if t.plan.fingerprint == path.target_plan.fingerprint
+                )
+                return path, evaluation, target, self.plans[task.compiled_id]
+        raise LookupError("framework_result_unknown")
 
+    def detail(
+        self,
+        task_id: UUID,
+        result_id: UUID,
+        *,
+        actor: str,
+        max_points: int = 600,
+    ) -> FrameworkPathDetail:
+        from style_rotation.api.result_performance import performance_response
+
+        path, evaluation, target, plan = self._path(task_id, result_id, actor=actor)
+        daily = path.daily_path
+        stats = CurrentExperimentExecutionStats(
+            session_count=len(daily),
+            decision_count=len(path.target_plan.decisions),
+            trade_count=len(path.trades),
+            unique_traded_security_count=path.trades.security_sid.nunique()
+            if len(path.trades)
+            else 0,
+            input_panel_reused=False,
+            gross_path_reused=False,
+        )
+        return FrameworkPathDetail(
+            task_id=task_id,
+            result_id=result_id,
+            evaluation_id=evaluation.evaluation_id,
+            evaluation_fingerprint=evaluation.evaluation_fingerprint,
+            methodology_key=evaluation.methodology_key,
+            performance=performance_response(daily, evaluation, stats, max_points=max_points),
+            configuration=plan.draft,
+            provenance=_provenance(plan),
+            execution_summary={
+                "mean_one_way_turnover": float(daily.one_way_turnover.mean()),
+                "sum_transaction_cost_fraction": float(daily.transaction_cost_fraction.sum()),
+                "mean_achieved_risk_weight": float(daily.achieved_risk_weight.mean()),
+                "frozen_sessions": int((daily.frozen_position_count > 0).sum()),
+                "shortfall_sessions": int((daily.execution_shortfall_count > 0).sum()),
+            },
+            targets=_target_records(path.target_plan.decisions[-50:]),
+            timing_trace=_records(target.trace.tail(50)),
+            recent_trades=_records(path.trades.tail(50)),
+            total_targets=len(path.target_plan.decisions),
+            total_timing_rows=len(target.trace),
+        )
+
+    def evidence(self, task_id: UUID, result_id: UUID, *, actor: str) -> FrameworkEvidence:
+        path, evaluation, target, plan = self._path(task_id, result_id, actor=actor)
         return FrameworkEvidence(
             task_id=task_id,
             result_id=result_id,
-            daily_path=json.loads(path.daily_path.to_json(orient="records", date_format="iso")),
-            targets=[
-                {
-                    "decision_session": str(d.decision_session),
-                    "execution_session": str(d.execution_session),
-                    "base_decision_session": str(d.parent_decision_session),
-                    "base_changed": d.parent_changed,
-                    "timing_changed": d.timing_changed,
-                    "exposure": str(d.target.risk_scalar),
-                    "cash_weight": str(d.target.cash_weight),
-                    "asset_weights": {sid: str(w) for sid, w in d.target.asset_weights},
-                }
-                for d in path.target_plan.decisions
-            ],
-            timing_trace=json.loads(target.trace.to_json(orient="records", date_format="iso")),
+            evaluation_id=evaluation.evaluation_id,
+            evaluation_fingerprint=evaluation.evaluation_fingerprint,
+            methodology_key=evaluation.methodology_key,
+            configuration=plan.draft,
+            provenance=_provenance(plan),
+            windows=_records(evaluation.windows),
+            metrics=_records(evaluation.metrics),
+            trades=_records(path.trades),
+            holdings=_records(path.holdings),
+            daily_path=_records(path.daily_path),
+            targets=_target_records(path.target_plan.decisions),
+            timing_trace=_records(target.trace),
         )
+
+
+def _finite_metric(value: float | None) -> float | None:
+    import math
+
+    return float(value) if value is not None and math.isfinite(value) else None
+
+
+def _records(frame: pd.DataFrame) -> list[dict[str, object]]:
+    return cast(
+        list[dict[str, object]], json.loads(frame.to_json(orient="records", date_format="iso"))
+    )
+
+
+def _target_records(decisions: tuple[TimingTargetDecision, ...]) -> list[dict[str, object]]:
+    return [
+        {
+            "decision_session": str(d.decision_session),
+            "execution_session": str(d.execution_session),
+            "base_decision_session": str(d.parent_decision_session),
+            "base_changed": d.parent_changed,
+            "timing_changed": d.timing_changed,
+            "exposure": str(d.target.risk_scalar),
+            "cash_weight": str(d.target.cash_weight),
+            "asset_weights": {sid: str(w) for sid, w in d.target.asset_weights},
+        }
+        for d in decisions
+    ]
+
+
+def _provenance(plan: _Plan) -> dict[str, object]:
+    context = plan.resolved.investment
+    environment = current_research_method_registry().market_environment(
+        context.market_execution_environment_key
+    )
+    return cast(
+        dict[str, object],
+        json.loads(
+            json.dumps(
+                {
+                    "compiled_fingerprint": plan.compiled.fingerprint,
+                    "resolved_input_fingerprint": plan.resolved.fingerprint,
+                    "run_context_id": context.run_context_id,
+                    "investment_context": context.identity_document(),
+                    "source_contexts": [
+                        {
+                            "framework": branch.framework,
+                            "source_key": source.source_key,
+                            "context": source.context.identity_document(),
+                        }
+                        for branch in plan.resolved.branches
+                        for source in branch.sources
+                    ],
+                    "benchmark_policy": environment.benchmark_policy_key,
+                    "benchmark_security": environment.benchmark_subject_security_key,
+                    "cash_policy": environment.uninvested_cash_policy_key,
+                    "risk_free_policy": "zero_return_cash",
+                    "sharpe_sessions_per_year": 252,
+                    "cagr_calendar_days_per_year": 365.2425,
+                    "window_baseline_policy": "previous_session_carry_in",
+                },
+                default=str,
+            )
+        ),
+    )

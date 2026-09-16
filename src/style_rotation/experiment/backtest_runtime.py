@@ -1564,6 +1564,19 @@ class InvestmentBacktestResult:
     trades: pd.DataFrame
     holdings: pd.DataFrame
 
+    @property
+    def result_fingerprint(self) -> str:
+        return sha256_hexdigest({
+            "schema": "migratory_bird.investment_backtest.v0.25",
+            "target_plan": self.target_plan.fingerprint,
+            "cost_profile": self.request.cost_profile_key,
+            "execution_policy": "exact_target_pending_retry_v1",
+        })
+
+    @property
+    def result_id(self) -> uuid.UUID:
+        return uuid.uuid5(uuid.NAMESPACE_URL, self.result_fingerprint)
+
 
 def run_investment_target_plan(
     inputs: ResolvedRunInputs,

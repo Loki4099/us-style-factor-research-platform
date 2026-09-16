@@ -1382,6 +1382,12 @@
           }
         },
         "required": [
+          "quality_status",
+          "execution_stats",
+          "windows",
+          "total_path_points",
+          "returned_path_points",
+          "series",
           "experiment_run_id",
           "result_id",
           "evaluation_id",
@@ -1391,13 +1397,7 @@
           "strategy_preset_key",
           "schedule_key",
           "cost_profile_key",
-          "defense_variant_key",
-          "quality_status",
-          "execution_stats",
-          "windows",
-          "total_path_points",
-          "returned_path_points",
-          "series"
+          "defense_variant_key"
         ],
         "title": "CurrentExperimentBranchResult",
         "type": "object"
@@ -1665,6 +1665,54 @@
           "ordered_signal_selection_keys"
         ],
         "title": "CurrentExperimentModelDraft",
+        "type": "object"
+      },
+      "CurrentExperimentPerformance": {
+        "additionalProperties": false,
+        "properties": {
+          "execution_stats": {
+            "$ref": "#/components/schemas/CurrentExperimentExecutionStats"
+          },
+          "quality_status": {
+            "title": "Quality Status",
+            "type": "string"
+          },
+          "returned_path_points": {
+            "minimum": 1.0,
+            "title": "Returned Path Points",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentResultSeriesPoint"
+            },
+            "minItems": 1,
+            "title": "Series",
+            "type": "array"
+          },
+          "total_path_points": {
+            "minimum": 1.0,
+            "title": "Total Path Points",
+            "type": "integer"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/CurrentExperimentResultWindow"
+            },
+            "minItems": 1,
+            "title": "Windows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "quality_status",
+          "execution_stats",
+          "windows",
+          "total_path_points",
+          "returned_path_points",
+          "series"
+        ],
+        "title": "CurrentExperimentPerformance",
         "type": "object"
       },
       "CurrentExperimentProgressEvent": {
@@ -6201,7 +6249,7 @@
         "title": "FrameworkCompiled",
         "type": "object"
       },
-      "FrameworkDraft": {
+      "FrameworkDraft-Input": {
         "additionalProperties": false,
         "properties": {
           "end": {
@@ -6245,9 +6293,56 @@
         "title": "FrameworkDraft",
         "type": "object"
       },
+      "FrameworkDraft-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "maximum_signal_age_days": {
+            "default": 10,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Maximum Signal Age Days",
+            "type": "integer"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          }
+        },
+        "required": [
+          "selection"
+        ],
+        "title": "FrameworkDraft",
+        "type": "object"
+      },
       "FrameworkEvidence": {
         "additionalProperties": false,
         "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/FrameworkDraft-Output"
+          },
           "daily_path": {
             "items": {
               "additionalProperties": true,
@@ -6255,6 +6350,40 @@
             },
             "title": "Daily Path",
             "type": "array"
+          },
+          "evaluation_fingerprint": {
+            "title": "Evaluation Fingerprint",
+            "type": "string"
+          },
+          "evaluation_id": {
+            "format": "uuid",
+            "title": "Evaluation Id",
+            "type": "string"
+          },
+          "holdings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Holdings",
+            "type": "array"
+          },
+          "methodology_key": {
+            "title": "Methodology Key",
+            "type": "string"
+          },
+          "metrics": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
           },
           "result_id": {
             "format": "uuid",
@@ -6281,11 +6410,36 @@
             },
             "title": "Timing Trace",
             "type": "array"
+          },
+          "trades": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Trades",
+            "type": "array"
+          },
+          "windows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Windows",
+            "type": "array"
           }
         },
         "required": [
           "task_id",
           "result_id",
+          "evaluation_id",
+          "evaluation_fingerprint",
+          "methodology_key",
+          "configuration",
+          "provenance",
+          "windows",
+          "metrics",
+          "trades",
+          "holdings",
           "daily_path",
           "targets",
           "timing_trace"
@@ -6387,9 +6541,123 @@
         "title": "FrameworkExperimentSelection",
         "type": "object"
       },
+      "FrameworkPathDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "configuration": {
+            "$ref": "#/components/schemas/FrameworkDraft-Output"
+          },
+          "evaluation_fingerprint": {
+            "title": "Evaluation Fingerprint",
+            "type": "string"
+          },
+          "evaluation_id": {
+            "format": "uuid",
+            "title": "Evaluation Id",
+            "type": "string"
+          },
+          "execution_summary": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Execution Summary",
+            "type": "object"
+          },
+          "methodology_key": {
+            "title": "Methodology Key",
+            "type": "string"
+          },
+          "performance": {
+            "$ref": "#/components/schemas/CurrentExperimentPerformance"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "recent_trades": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Recent Trades",
+            "type": "array"
+          },
+          "result_id": {
+            "format": "uuid",
+            "title": "Result Id",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "task_id": {
+            "format": "uuid",
+            "title": "Task Id",
+            "type": "string"
+          },
+          "timing_trace": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Timing Trace",
+            "type": "array"
+          },
+          "total_targets": {
+            "title": "Total Targets",
+            "type": "integer"
+          },
+          "total_timing_rows": {
+            "title": "Total Timing Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "task_id",
+          "result_id",
+          "evaluation_id",
+          "evaluation_fingerprint",
+          "methodology_key",
+          "performance",
+          "configuration",
+          "provenance",
+          "execution_summary",
+          "targets",
+          "timing_trace",
+          "recent_trades",
+          "total_targets",
+          "total_timing_rows"
+        ],
+        "title": "FrameworkPathDetail",
+        "type": "object"
+      },
       "FrameworkPathSummary": {
         "additionalProperties": false,
         "properties": {
+          "cagr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cagr"
+          },
           "cost_profile": {
             "title": "Cost Profile",
             "type": "string"
@@ -6411,8 +6679,22 @@
             "title": "Cross Frequency"
           },
           "maximum_drawdown": {
-            "title": "Maximum Drawdown",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum Drawdown"
+          },
+          "metric_reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Metric Reasons",
+            "type": "object"
           },
           "result_id": {
             "format": "uuid",
@@ -6422,6 +6704,17 @@
           "sessions": {
             "title": "Sessions",
             "type": "integer"
+          },
+          "sharpe_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpe Ratio"
           },
           "target_fingerprint": {
             "title": "Target Fingerprint",
@@ -6454,6 +6747,9 @@
           "timing_frequency",
           "cost_profile",
           "total_return",
+          "cagr",
+          "sharpe_ratio",
+          "metric_reasons",
           "maximum_drawdown",
           "sessions",
           "target_fingerprint"
@@ -10892,7 +11188,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FrameworkDraft"
+                "$ref": "#/components/schemas/FrameworkDraft-Input"
               }
             }
           },
@@ -11003,7 +11299,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FrameworkDraft"
+                "$ref": "#/components/schemas/FrameworkDraft-Input"
               }
             }
           },
@@ -11904,6 +12200,141 @@
         ]
       }
     },
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}/detail": {
+      "get": {
+        "operationId": "detail_api_v2_current_framework_tasks__task_id__result__result_id__detail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Result Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_points",
+            "required": false,
+            "schema": {
+              "default": 600,
+              "maximum": 2000,
+              "minimum": 10,
+              "title": "Max Points",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkPathDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Detail",
+        "tags": [
+          "experiment-current"
+        ]
+      }
+    },
     "/api/v2/current/framework/window": {
       "post": {
         "operationId": "window_api_v2_current_framework_window_post",
@@ -11911,7 +12342,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/FrameworkDraft"
+                "$ref": "#/components/schemas/FrameworkDraft-Input"
               }
             }
           },

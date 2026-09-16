@@ -1,0 +1,87 @@
+{
+  "scope": "D3 completed-result presentation; not product deployment acceptance",
+  "date": "2026-09-16",
+  "base_commit": "8005e6d",
+  "candidate_url": "http://127.0.0.1:18525",
+  "frontend_submitted_task": "2aadbfee-6b54-4e05-a0b1-9a11582dcac3",
+  "configuration": "SP500 historical all-pool; XS003_MOM_12_7 single signal Top10 buffer off; SPY realized_volatility.w60 single signal risk exposure30; weekly/monthly Cartesian product; 10/20bps",
+  "result_window": [
+    "2006-11-10",
+    "2026-06-30"
+  ],
+  "completed_paths": 8,
+  "frontend_steps": [
+    "Exported existing draft",
+    "Clicked configure experiment, waited for complete signal validation",
+    "Clicked start experiment; actual backend task completed eight paths",
+    "Verified CAGR, Sharpe, drawdown and4937sessions on eight-row comparison",
+    "Opened weekly/weekly10bps and monthly/monthly20bps detailed results",
+    "Checked gross/net/benchmark and drawdown charts and full/10y/4y/1y windows",
+    "Refreshed selected detail and navigated assets then browser back; correct task and path restored",
+    "Downloaded two full evidence files through frontend buttons; checked counts and independently recomputed20metrics per file",
+    "Inspected desktop1366x900 and narrow default responsive layouts; restored viewport override"
+  ],
+  "downloads": [
+    {
+      "result_id": "591463d3-f059-5ab2-99c0-92844b5da58e",
+      "download_path": "C:\\Users\\17866\\Downloads\\framework-591463d3-f059-5ab2-99c0-92844b5da58e.json",
+      "download_sha256": "dc6d49c31f3bdabfa9864f3d576adb25226fc173257f8db4cc30cc96aa8e566a",
+      "bytes": 28138149,
+      "evaluation_id": "e7bd9c1c-fd1f-5da9-ba22-02a7fedfa271",
+      "evaluation_fingerprint": "e2eb073dd7bd0aad477e4ef1f7a6e7e0c77d430612a0b69800782862b4891ac8",
+      "methodology_key": "result_interval_carry_in_v1",
+      "run_context_id": "afaccba3d5a2bd5e16bcf6032c440f5de982e6cc1681d5591dddd608e0308a5b",
+      "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+      "rows": {
+        "daily_path": 4937,
+        "targets": 1025,
+        "timing_trace": 5406,
+        "trades": 12697,
+        "holdings": 49360,
+        "windows": 4,
+        "metrics": 20
+      },
+      "max_independent_metric_error": 5.2392852209481866e-11,
+      "comparison_tolerance": 1e-08,
+      "all_window_metrics_verified": 20
+    },
+    {
+      "result_id": "369dd632-5844-579e-b255-5a6e5a14ea20",
+      "download_path": "C:\\Users\\17866\\Downloads\\framework-369dd632-5844-579e-b255-5a6e5a14ea20.json",
+      "download_sha256": "f3503f607229fb4172e70a5fa74dee1055ee19ca70dc6463f371fa605136cfaa",
+      "bytes": 23393260,
+      "evaluation_id": "89cd9bba-06eb-52de-9755-f1af2ebe9e58",
+      "evaluation_fingerprint": "b645f807817c0d862c6dd52daaff04e8455ed25f9b476f44130a97f11755c67f",
+      "methodology_key": "result_interval_carry_in_v1",
+      "run_context_id": "afaccba3d5a2bd5e16bcf6032c440f5de982e6cc1681d5591dddd608e0308a5b",
+      "release_sha256": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+      "rows": {
+        "daily_path": 4937,
+        "targets": 235,
+        "timing_trace": 5406,
+        "trades": 3428,
+        "holdings": 49230,
+        "windows": 4,
+        "metrics": 20
+      },
+      "max_independent_metric_error": 6.427303134159956e-11,
+      "comparison_tolerance": 1e-08,
+      "all_window_metrics_verified": 20
+    }
+  ],
+  "automated_tests": {
+    "backend": 99,
+    "frontend": 27,
+    "mypy_modules": 7,
+    "ruff": "passed",
+    "frontend_build": "passed",
+    "frontend_lint": "passed"
+  },
+  "remaining": [
+    "D4 full task/session convergence including incomplete branches",
+    "D5 product promotion/archive/activation and11products frontend acceptance",
+    "D6 unified release"
+  ],
+  "products_modified": false,
+  "formal_8000_modified": false
+}

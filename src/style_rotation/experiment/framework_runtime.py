@@ -23,6 +23,7 @@ from style_rotation.experiment.backtest_runtime import (
     InvestmentBacktestResult,
     run_investment_target_plan,
 )
+from style_rotation.experiment.evaluation_runtime import EvaluationRuntime, EvaluationRuntimeResult
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
     ResolvedFrameworkInputs,
@@ -56,6 +57,7 @@ class FrameworkExperimentResult:
     targets: tuple[FrameworkTargetResult, ...]
     backtests: tuple[InvestmentBacktestResult, ...]
     trained_models: dict[str, ModelRuntimeResult]
+    evaluations: tuple[EvaluationRuntimeResult, ...]
 
 
 @dataclass(frozen=True)
@@ -283,5 +285,12 @@ def run_framework_experiment(
                 )
             )
     backtests = tuple(backtest_items)
+    evaluator = EvaluationRuntime()
+    evaluations = []
+    for index, backtest in enumerate(backtests):
+        progress("evaluate_results", index, total)
+        evaluations.append(evaluator.evaluate(investment, backtest))
     progress("completed", total, total)
-    return FrameworkExperimentResult(identity, scores, targets, backtests, trained_models)
+    return FrameworkExperimentResult(
+        identity, scores, targets, backtests, trained_models, tuple(evaluations)
+    )

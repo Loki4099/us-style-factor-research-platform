@@ -79,3 +79,12 @@
 .framework-buffer [role="alert"] { color: #923724; }
 .framework-buffer small { display: block; line-height: 1.6; }
 .framework-actions a[aria-disabled="true"] { opacity: .45; cursor: not-allowed; text-decoration: none; }
+
+#framework-performance {scroll-margin-top: 6rem;}
+.framework-provenance {max-height: 24rem; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere;}
+
+.result-chart-legend {display:flex; gap:.6rem; flex-wrap:wrap;}
+.result-chart-legend span::before {content:""; display:inline-block; width:1rem; border-top:2px solid; vertical-align:middle; margin-right:.25rem;}
+.result-chart-legend .legend-net {color:var(--accent);}
+.result-chart-legend .legend-gross {color:var(--amber);}
+.result-chart-legend .legend-benchmark {color:var(--muted);}

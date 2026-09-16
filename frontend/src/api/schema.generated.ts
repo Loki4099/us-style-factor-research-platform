@@ -533,6 +533,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detail */
+        get: operations["detail_api_v2_current_framework_tasks__task_id__result__result_id__detail_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/framework/window": {
         parameters: {
             query?: never;
@@ -1474,6 +1491,20 @@ export interface components {
             target_key?: string | null;
             /** Training Preset Key */
             training_preset_key?: string | null;
+        };
+        /** CurrentExperimentPerformance */
+        CurrentExperimentPerformance: {
+            execution_stats: components["schemas"]["CurrentExperimentExecutionStats"];
+            /** Quality Status */
+            quality_status: string;
+            /** Returned Path Points */
+            returned_path_points: number;
+            /** Series */
+            series: components["schemas"]["CurrentExperimentResultSeriesPoint"][];
+            /** Total Path Points */
+            total_path_points: number;
+            /** Windows */
+            windows: components["schemas"]["CurrentExperimentResultWindow"][];
         };
         /** CurrentExperimentProgressEvent */
         CurrentExperimentProgressEvent: {
@@ -3226,7 +3257,7 @@ export interface components {
             window_notes?: string[];
         };
         /** FrameworkDraft */
-        FrameworkDraft: {
+        "FrameworkDraft-Input": {
             /** End */
             end?: string | null;
             /**
@@ -3238,12 +3269,47 @@ export interface components {
             /** Start */
             start?: string | null;
         };
+        /** FrameworkDraft */
+        "FrameworkDraft-Output": {
+            /** End */
+            end?: string | null;
+            /**
+             * Maximum Signal Age Days
+             * @default 10
+             */
+            maximum_signal_age_days: number;
+            selection: components["schemas"]["FrameworkExperimentSelection-Output"];
+            /** Start */
+            start?: string | null;
+        };
         /** FrameworkEvidence */
         FrameworkEvidence: {
+            configuration: components["schemas"]["FrameworkDraft-Output"];
             /** Daily Path */
             daily_path: {
                 [key: string]: unknown;
             }[];
+            /** Evaluation Fingerprint */
+            evaluation_fingerprint: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Holdings */
+            holdings: {
+                [key: string]: unknown;
+            }[];
+            /** Methodology Key */
+            methodology_key: string;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            }[];
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
             /**
              * Result Id
              * Format: uuid
@@ -3260,6 +3326,14 @@ export interface components {
             task_id: string;
             /** Timing Trace */
             timing_trace: {
+                [key: string]: unknown;
+            }[];
+            /** Trades */
+            trades: {
+                [key: string]: unknown;
+            }[];
+            /** Windows */
+            windows: {
                 [key: string]: unknown;
             }[];
         };
@@ -3287,14 +3361,68 @@ export interface components {
              */
             schema_version: "v0.25.framework_experiment.v1";
         };
+        /** FrameworkPathDetail */
+        FrameworkPathDetail: {
+            configuration: components["schemas"]["FrameworkDraft-Output"];
+            /** Evaluation Fingerprint */
+            evaluation_fingerprint: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Execution Summary */
+            execution_summary: {
+                [key: string]: number;
+            };
+            /** Methodology Key */
+            methodology_key: string;
+            performance: components["schemas"]["CurrentExperimentPerformance"];
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Recent Trades */
+            recent_trades: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Result Id
+             * Format: uuid
+             */
+            result_id: string;
+            /** Targets */
+            targets: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Task Id
+             * Format: uuid
+             */
+            task_id: string;
+            /** Timing Trace */
+            timing_trace: {
+                [key: string]: unknown;
+            }[];
+            /** Total Targets */
+            total_targets: number;
+            /** Total Timing Rows */
+            total_timing_rows: number;
+        };
         /** FrameworkPathSummary */
         FrameworkPathSummary: {
+            /** Cagr */
+            cagr: number | null;
             /** Cost Profile */
             cost_profile: string;
             /** Cross Frequency */
             cross_frequency: ("daily" | "weekly" | "monthly") | null;
             /** Maximum Drawdown */
-            maximum_drawdown: number;
+            maximum_drawdown: number | null;
+            /** Metric Reasons */
+            metric_reasons: {
+                [key: string]: string;
+            };
             /**
              * Result Id
              * Format: uuid
@@ -3302,6 +3430,8 @@ export interface components {
             result_id: string;
             /** Sessions */
             sessions: number;
+            /** Sharpe Ratio */
+            sharpe_ratio: number | null;
             /** Target Fingerprint */
             target_fingerprint: string;
             /** Timing Frequency */
@@ -6225,7 +6355,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FrameworkDraft"];
+                "application/json": components["schemas"]["FrameworkDraft-Input"];
             };
         };
         responses: {
@@ -6321,7 +6451,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FrameworkDraft"];
+                "application/json": components["schemas"]["FrameworkDraft-Input"];
             };
         };
         responses: {
@@ -7071,6 +7201,103 @@ export interface operations {
             };
         };
     };
+    detail_api_v2_current_framework_tasks__task_id__result__result_id__detail_get: {
+        parameters: {
+            query?: {
+                max_points?: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkPathDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     window_api_v2_current_framework_window_post: {
         parameters: {
             query?: never;
@@ -7080,7 +7307,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FrameworkDraft"];
+                "application/json": components["schemas"]["FrameworkDraft-Input"];
             };
         };
         responses: {

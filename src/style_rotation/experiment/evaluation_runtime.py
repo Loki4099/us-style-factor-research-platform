@@ -12,7 +12,10 @@ import pandas as pd
 
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
-from style_rotation.experiment.backtest_runtime import BacktestRuntimeResult
+from style_rotation.experiment.backtest_runtime import (
+    BacktestRuntimeResult,
+    InvestmentBacktestResult,
+)
 from style_rotation.experiment.run_context import ResolvedRunInputs
 
 _TRADING_SESSIONS = 252.0
@@ -62,14 +65,20 @@ class EvaluationRuntime:
     def evaluate(
         self,
         inputs: ResolvedRunInputs,
-        backtest: BacktestRuntimeResult,
+        backtest: BacktestRuntimeResult | InvestmentBacktestResult,
     ) -> EvaluationRuntimeResult:
         methods = current_research_method_registry()
         policy = methods.result_evaluation
         environment = methods.market_environment(
             inputs.context.market_execution_environment_key
         )
-        defense_variant_key = backtest.strategy.request.defense_variant_key
+        if isinstance(backtest, InvestmentBacktestResult):
+            if backtest.target_plan.run_context_id != inputs.context.run_context_id:
+                raise EvaluationRuntimeError("evaluation_investment_context_mismatch")
+            # Framework execution uses the investment environment's zero-return cash.
+            defense_variant_key = "none"
+        else:
+            defense_variant_key = backtest.strategy.request.defense_variant_key
         reserve_policy = (
             None
             if defense_variant_key == "none"

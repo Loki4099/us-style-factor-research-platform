@@ -223,12 +223,14 @@ def test_market_profile_uses_bound_listing_and_asset_own_history(service, monkey
 
     def history(*args, **kwargs):
         calls.append(kwargs)
-        return pd.DataFrame({
-            "security_sid": [str(member.security_sid)] * 2,
-            "session_date": [date(2000, 1, 3), date(2000, 1, 4)],
-            "close_adj": [10.0, 11.0],
-            "volume_provider_split_normalized": [100.0, 200.0],
-        })
+        return pd.DataFrame(
+            {
+                "security_sid": [str(member.security_sid)] * 2,
+                "session_date": [date(2000, 1, 3), date(2000, 1, 4)],
+                "close_adj": [10.0, 11.0],
+                "volume_provider_split_normalized": [100.0, 200.0],
+            }
+        )
 
     monkeypatch.setattr(service.pools, "load_dataset", history)
     result = read_asset_market(service.pools, service.data_root, channel, member.security_sid)
@@ -240,8 +242,10 @@ def test_market_profile_uses_bound_listing_and_asset_own_history(service, monkey
 
 def test_window_does_not_wait_for_execution_lane_or_materialize(service, monkeypatch):
     import style_rotation.experiment.framework_session as sessions
+
     def forbidden(*args, **kwargs):
         raise AssertionError("date discovery must not materialize signals")
+
     monkeypatch.setattr(sessions, "prepare_framework_execution", forbidden)
     monkeypatch.setattr(service.resolver, "resolve", forbidden)
     gate = Event()
@@ -259,8 +263,65 @@ def test_window_does_not_wait_for_execution_lane_or_materialize(service, monkeyp
 def test_source_readiness_reports_system_data_failure(service, monkeypatch):
     def missing(*args, **kwargs):
         raise ValueError("dataset_manifest_missing")
+
     monkeypatch.setattr(service.pools, "verify_dependencies", missing, raising=False)
     with TestClient(create_app(_Reader(), framework_sessions=service)) as client:
         response = client.get("/api/v2/current/framework/source-readiness/research_fixture")
     assert response.status_code == 503
     assert response.json()["code"] == "framework_data_unavailable"
+
+
+def test_result_detail_uses_evaluation_and_export_preserves_evidence(service):
+    compiled = service.compile(request(), actor="one")
+    task = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    service.lane.submit(lambda: None).result(timeout=20)
+    summary = service.result(task.task_id, actor="one")
+    runtime = service.results[task.task_id]
+    for item, evaluation, backtest in zip(
+        summary.paths, runtime.evaluations, runtime.backtests, strict=True
+    ):
+        detail = service.detail(task.task_id, item.result_id, actor="one", max_points=10)
+        full = next(w for w in detail.performance.windows if w.window_key == "full_history")
+        metrics = {m.metric_key: m.value for m in full.metrics if m.scope == "strategy"}
+        assert item.cagr == metrics["cagr"]
+        assert item.sharpe_ratio == metrics["sharpe_ratio"]
+        assert item.maximum_drawdown == metrics["maximum_drawdown"]
+        assert detail.evaluation_id == evaluation.evaluation_id
+        assert evaluation.backtest_result_id == backtest.result_id
+        assert detail.performance.returned_path_points <= 10
+        assert len(detail.performance.windows) == 4
+        assert any(w.availability_status == "excluded" for w in detail.performance.windows)
+        assert detail.configuration == request()
+        assert detail.provenance["run_context_id"] == backtest.target_plan.run_context_id
+        evidence = service.evidence(task.task_id, item.result_id, actor="one")
+        assert len(evidence.trades) == len(backtest.trades)
+        assert len(evidence.holdings) == len(backtest.holdings)
+        assert len(evidence.metrics) == len(evaluation.metrics)
+        assert evidence.evaluation_fingerprint == detail.evaluation_fingerprint
+        assert evidence.configuration == detail.configuration
+        assert "daily_path" not in detail.model_dump()
+        with pytest.raises(LookupError):
+            service.detail(task.task_id, item.result_id, actor="other")
+    assert runtime.evaluations[0].evaluation_id != runtime.evaluations[1].evaluation_id
+
+
+def test_detail_http_bounds_and_metrics(service):
+    with TestClient(create_app(_Reader(), framework_sessions=service)) as client:
+        compiled = client.post(
+            "/api/v2/current/framework/compilations", json=request().model_dump(mode="json")
+        ).json()
+        task = client.post(
+            "/api/v2/current/framework/tasks",
+            json={"compiled_id": compiled["compiled_id"], "submission_key": str(uuid4())},
+        ).json()
+        service.lane.submit(lambda: None).result(timeout=20)
+        base = f"/api/v2/current/framework/tasks/{task['task_id']}/result"
+        summary = client.get(base).json()
+        url = base + "/" + summary["paths"][0]["result_id"] + "/detail"
+        detail = client.get(url + "?max_points=10")
+        assert detail.status_code == 200, detail.text
+        assert len(detail.json()["performance"]["windows"]) == 4
+        assert client.get(url + "?max_points=1").status_code == 422
+        assert client.get(url + "?max_points=2001").status_code == 422

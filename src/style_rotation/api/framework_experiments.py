@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 
 from style_rotation.api.asset_market import AssetMarketView, read_asset_market
 from style_rotation.api.errors import error_response, public_diagnostic_summary
@@ -11,6 +11,7 @@ from style_rotation.experiment.framework_session import (
     FrameworkCompiled,
     FrameworkDraft,
     FrameworkEvidence,
+    FrameworkPathDetail,
     FrameworkResultSummary,
     FrameworkSessionService,
     FrameworkSubmit,
@@ -122,6 +123,12 @@ def framework_router(
     @router.get("/tasks/{task_id}/result/{result_id}", response_model=FrameworkEvidence)
     def evidence(task_id: UUID, result_id: UUID) -> FrameworkEvidence:
         return runtime().evidence(task_id, result_id, actor=actor())
+
+    @router.get("/tasks/{task_id}/result/{result_id}/detail", response_model=FrameworkPathDetail)
+    def detail(
+        task_id: UUID, result_id: UUID, max_points: int = Query(default=600, ge=10, le=2000),
+    ) -> FrameworkPathDetail:
+        return runtime().detail(task_id, result_id, actor=actor(), max_points=max_points)
 
     @router.delete("/tasks/{task_id}", status_code=204)
     def release(task_id: UUID) -> Response:

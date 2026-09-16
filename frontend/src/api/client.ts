@@ -96,11 +96,12 @@ async function pollExperimentTask(
   return { snapshot: await response.json() as CurrentExperimentTask, etag };
 }
 
-export type FrameworkDraft = components["schemas"]["FrameworkDraft"];
+export type FrameworkDraft = components["schemas"]["FrameworkDraft-Input"];
 export type FrameworkSelection = components["schemas"]["FrameworkExperimentSelection-Input"];
 export type FrameworkCompiled = components["schemas"]["FrameworkCompiled"];
 export type FrameworkTask = components["schemas"]["FrameworkTask"];
 export type FrameworkResult = components["schemas"]["FrameworkResultSummary"];
+export type FrameworkPathDetail = components["schemas"]["FrameworkPathDetail"];
 export type FrameworkEvidence = components["schemas"]["FrameworkEvidence"];
 
 export const api = {
@@ -113,6 +114,7 @@ export const api = {
   releaseFramework: (id: string) => requestJson<void>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}`, {method: "DELETE"}),
   cancelFramework: (id: string) => requestJson<FrameworkTask>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/cancel`, {method: "POST"}),
   frameworkResult: (id: string) => requestJson<FrameworkResult>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result`),
+  frameworkDetail: (id: string, result: string) => requestJson<FrameworkPathDetail>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result/${encodeURIComponent(result)}/detail`),
   frameworkEvidence: (id: string, result: string) => requestJson<FrameworkEvidence>(`/api/v2/current/framework/tasks/${encodeURIComponent(id)}/result/${encodeURIComponent(result)}`),
   runtimeStatus: () => requestJson<RuntimeStatus>("/api/v2/runtime-status"),
   assetPools: (profile: "research_backtest" | "production_current" = "research_backtest") =>

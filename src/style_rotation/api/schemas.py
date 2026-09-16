@@ -776,7 +776,16 @@ class CurrentExperimentTimingResult(ApiModel):
     fingerprint: str
 
 
-class CurrentExperimentBranchResult(ApiModel):
+class CurrentExperimentPerformance(ApiModel):
+    quality_status: str
+    execution_stats: CurrentExperimentExecutionStats
+    windows: list[CurrentExperimentResultWindow] = Field(min_length=1)
+    total_path_points: int = Field(ge=1)
+    returned_path_points: int = Field(ge=1)
+    series: list[CurrentExperimentResultSeriesPoint] = Field(min_length=1)
+
+
+class CurrentExperimentBranchResult(CurrentExperimentPerformance):
     timing: CurrentExperimentTimingResult | None = None
     experiment_run_id: UUID
     result_id: UUID
@@ -788,12 +797,6 @@ class CurrentExperimentBranchResult(ApiModel):
     schedule_key: Literal["weekly", "monthly"]
     cost_profile_key: Literal["standard_10bps_per_side", "stress_20bps_per_side"]
     defense_variant_key: Literal["none", "rsp_spy63_relative_strength_defense"]
-    quality_status: str
-    execution_stats: CurrentExperimentExecutionStats
-    windows: list[CurrentExperimentResultWindow] = Field(min_length=1)
-    total_path_points: int = Field(ge=1)
-    returned_path_points: int = Field(ge=1)
-    series: list[CurrentExperimentResultSeriesPoint] = Field(min_length=1)
 
 
 class CurrentExperimentResultResponse(ApiModel):
