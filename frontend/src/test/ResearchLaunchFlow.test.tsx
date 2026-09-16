@@ -33,6 +33,7 @@ function installApi(expired = false) {
     if (url.includes("/information")) return Response.json({name: "Apple Inc.", summary_zh: "只用于资产资料展示", summary_en: "Asset information", research_notes_zh: "资料不改变投资资格", available_from: "2006-01-03", available_to: null});
     if (url.includes("/assets?")) return Response.json({items: [{security_key: "us:xnas:AAPL", security_sid: ID, name: "Apple", symbol: "AAPL", instrument_family: "stock"}]});
     if (url.includes("research-methods")) return Response.json({methods: {models: [{family_key: "single_signal_identity", name: "Single signal identity", execution_mode: "deterministic", minimum_inputs: 1, maximum_inputs: 1, target_keys: [], training_preset_keys: []}]}});
+    if (url.endsWith("/framework/window")) return Response.json({start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28"});
     if (url.endsWith("/framework/compilations")) return Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: body.selection}, {status: 201});
     if (url.endsWith("/framework/tasks")) return Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202});
     if (url.endsWith(`/framework/tasks/${ID}`) && !expired) return Response.json({task_id: ID, compiled_id: COMPILED, status: "completed", stage: "completed", completed_units: 6, total_units: 6, updated_at: "2026-09-14T00:00:01Z"});
@@ -47,7 +48,9 @@ afterEach(() => {vi.unstubAllGlobals();});
 test("earliest window resolves automatically but launch remains explicit", async () => {
   const calls = installApi(); render(<App />);
   await screen.findByText(/当前选择展开为 6/);
-  await waitFor(() => expect(calls.some(c => c.url.endsWith("/compilations"))).toBe(true));
+  await waitFor(() => expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02"));
+  expect(calls.some(c => c.url.endsWith("/compilations"))).toBe(false);
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
   const run = await screen.findByRole("button", {name: "启动完整实验"});
   expect(screen.getByText(/2012-05-28/)).toBeInTheDocument();
   expect(calls.some(c => c.url.endsWith("/framework/tasks"))).toBe(false);
@@ -82,7 +85,8 @@ test("framework enable and edit controls preserve manual parameters across route
 
 test("editing dates invalidates a prepared launch and preserves the typed date", async () => {
   installApi(); render(<App />);
-  fireEvent.click(await screen.findByRole("button", {name: "校验配置并解析窗口"}));
+  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
   await screen.findByRole("button", {name: "启动完整实验"});
   fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2026-01-05"}});
   await waitFor(() => expect(screen.queryByRole("button", {name: "启动完整实验"})).not.toBeInTheDocument());
@@ -133,7 +137,7 @@ test("expired task becomes a terminal recovery state and stops polling", async (
 
 test("invalid custom dates show the allowed range and all-history restores automatic dates", async () => {
   installApi(); render(<App />);
-  await screen.findByRole("button", {name: "启动完整实验"});
+  await waitFor(() => expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02"));
   expect(screen.getByLabelText("开始日期")).toHaveValue("2025-01-02");
   fireEvent.input(screen.getByLabelText("开始日期"), {target: {value: "2007-01-02"}});
   expect(await screen.findByText(/所选日期超出当前配置的可用范围/)).toBeInTheDocument();

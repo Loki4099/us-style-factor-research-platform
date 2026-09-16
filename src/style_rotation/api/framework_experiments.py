@@ -15,6 +15,7 @@ from style_rotation.experiment.framework_session import (
     FrameworkSessionService,
     FrameworkSubmit,
     FrameworkTask,
+    FrameworkWindow,
 )
 
 
@@ -36,6 +37,18 @@ def framework_router(
         actor()
         svc = runtime()
         return read_asset_market(svc.pools, svc.data_root, channel, security_sid)
+
+    @router.post("/window", response_model=FrameworkWindow)
+    def window(request: FrameworkDraft, http_request: Request) -> FrameworkWindow:
+        actor()
+        try:
+            return runtime().window(request)
+        except (ValueError, LookupError) as error:
+            reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
+            return error_response(  # type: ignore[return-value]
+                http_request, status_code=422, code="framework_configuration_invalid",
+                details={"reason": reason},
+            )
 
     @router.post("/compilations", response_model=FrameworkCompiled, status_code=201)
     def compile_plan(request: FrameworkDraft, http_request: Request) -> FrameworkCompiled:

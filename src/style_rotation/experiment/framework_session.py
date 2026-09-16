@@ -59,6 +59,12 @@ class FrameworkDraft(StrictModel):
         return self
 
 
+class FrameworkWindow(StrictModel):
+    start: date
+    end: date
+    history_start: date
+
+
 class FrameworkCompiled(StrictModel):
     compiled_id: UUID
     fingerprint: str
@@ -142,7 +148,9 @@ class FrameworkSessionService:
         self.results: dict[UUID, FrameworkExperimentResult] = {}
         self.submissions: dict[tuple[str, UUID], UUID] = {}
 
-    def compile(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+    def _resolve_window(
+        self, draft: FrameworkDraft
+    ) -> tuple[ResolvedRunWindow, dict[str, ResolvedAssetPool], tuple[date, ...]]:
         selection = draft.selection
         channels = {
             selection.investment.activation_channel,
@@ -314,6 +322,21 @@ class FrameworkSessionService:
             last_valid_execution_session=result_days[-1],
             result_end_session=result_days[-1],
         )
+        return window, pools, tuple(result_days)
+
+    def window(self, draft: FrameworkDraft) -> FrameworkWindow:
+        window, _, _ = self._resolve_window(draft)
+        return FrameworkWindow(
+            start=window.first_decision_session,
+            end=window.result_end_session,
+            history_start=window.input_history_start,
+        )
+
+    def compile(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+        window, pools, result_days = self._resolve_window(draft)
+        selection = draft.selection
+        investment = pools[selection.investment.activation_channel]
+        start, end = window.input_history_start, window.result_end_session
         resolved = self.resolver.resolve(selection, window=window)
         window_notes: list[str] = []
         # Use the same materialization, alignment and model output as execution.
@@ -345,7 +368,7 @@ class FrameworkSessionService:
                     f"历史信号在 {gaps[-1]} 及更早日期存在覆盖缺口，"
                     "默认区间从后续完整交易日开始；缺失信号未填充。"
                 )
-                result_days = complete_days
+                result_days = tuple(complete_days)
                 window = replace(
                     window,
                     requested_start=result_days[0],

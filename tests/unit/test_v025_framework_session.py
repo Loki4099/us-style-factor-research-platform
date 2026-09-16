@@ -236,3 +236,21 @@ def test_market_profile_uses_bound_listing_and_asset_own_history(service, monkey
     assert calls[0]["dataset_subject_key"] == str(member.listing_sid)
     assert calls[0]["enforce_asset_state"] is False
     assert "reference_security_key" not in calls[0]
+
+
+def test_window_does_not_wait_for_execution_lane_or_materialize(service, monkeypatch):
+    import style_rotation.experiment.framework_session as sessions
+    def forbidden(*args, **kwargs):
+        raise AssertionError("date discovery must not materialize signals")
+    monkeypatch.setattr(sessions, "prepare_framework_execution", forbidden)
+    monkeypatch.setattr(service.resolver, "resolve", forbidden)
+    gate = Event()
+    pending = service.lane.submit(lambda: gate.wait(10))
+    try:
+        result = service.window(request())
+        assert result.start == date(2007, 1, 2)
+        assert result.end == date(2007, 1, 10)
+        assert not pending.done()
+        assert not service.plans
+    finally:
+        gate.set()

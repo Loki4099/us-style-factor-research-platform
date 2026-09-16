@@ -40,5 +40,145 @@
     "market_bars_each": 754,
     "market_asof": "2026-06-30",
     "wp5": "paused"
+  },
+  "date_resolution_separation": {
+    "request": {
+      "selection": {
+        "schema_version": "v0.25.framework_experiment.v1",
+        "investment": {
+          "activation_channel": "research_us_stock_sp500_historical",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        },
+        "branches": [
+          {
+            "signals": {
+              "sources": [
+                {
+                  "source_key": "index_data",
+                  "source_kind": "ohlcv",
+                  "activation_channel": "research_us_etf_exact20",
+                  "dataset_role": "valuation_market",
+                  "selection": {
+                    "mode": "subset",
+                    "subject_keys": [
+                      "v024:spy"
+                    ]
+                  }
+                }
+              ],
+              "factors": [
+                {
+                  "signal_key": "risk_signal",
+                  "source_key": "index_data",
+                  "definition_id": "core.realized_volatility.w60",
+                  "transforms": []
+                }
+              ],
+              "model": {
+                "family_key": "single_signal_identity",
+                "ordered_signal_keys": [
+                  "risk_signal"
+                ],
+                "parameter_preset_key": null,
+                "training_preset_key": null,
+                "target_key": null
+              },
+              "output": {
+                "method": "single_subject",
+                "axis": "portfolio_scalar"
+              }
+            },
+            "frequencies": [
+              "weekly",
+              "monthly"
+            ],
+            "framework": "timing",
+            "rule": {
+              "method": "expanding_percentile_hysteresis",
+              "minimum_reference_observations": 252,
+              "entry_percentile": "0.8",
+              "exit_percentile": "0.6",
+              "risk_map": 1,
+              "first_ready_policy": "apply_thresholds",
+              "reference_frequency": "daily",
+              "reference_policy": "finite_observations_strictly_before_current",
+              "percentile_tie_policy": "historical_less_than_or_equal",
+              "pre_ready_state": "neutral",
+              "post_ready_missing_state": "carry_last_valid"
+            },
+            "triggered_target_exposure_percent": "30",
+            "neutral_target_exposure_percent": 100
+          },
+          {
+            "signals": {
+              "sources": [
+                {
+                  "source_key": "index_data",
+                  "source_kind": "ohlcv",
+                  "activation_channel": "research_us_stock_sp500_historical",
+                  "dataset_role": "valuation_market",
+                  "selection": {
+                    "mode": "all_pool",
+                    "subject_keys": []
+                  }
+                }
+              ],
+              "factors": [
+                {
+                  "signal_key": "risk_signal",
+                  "source_key": "index_data",
+                  "definition_id": "xs.XS003_MOM_12_7",
+                  "transforms": []
+                }
+              ],
+              "model": {
+                "family_key": "single_signal_identity",
+                "ordered_signal_keys": [
+                  "risk_signal"
+                ],
+                "parameter_preset_key": null,
+                "training_preset_key": null,
+                "target_key": null
+              },
+              "output": {
+                "method": "same_security_identity",
+                "axis": "investment_security"
+              }
+            },
+            "frequencies": [
+              "weekly",
+              "monthly"
+            ],
+            "framework": "cross_sectional",
+            "top_k": 10,
+            "allocation": "equal_weight_selected"
+          }
+        ],
+        "execution": {
+          "composition": "latest_base_target_times_exposure",
+          "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+          "simultaneous_update": "apply_both_then_net_once",
+          "execution": "next_legal_investment_session_open",
+          "cash": "zero_return_no_leverage"
+        }
+      },
+      "start": null,
+      "end": null,
+      "maximum_signal_age_days": 10
+    },
+    "result": {
+      "start": "2006-11-10",
+      "end": "2026-06-30",
+      "history_start": "2004-12-31"
+    },
+    "seconds": 1.4390300000013667,
+    "date": "2026-09-16",
+    "http_seconds": 1.427,
+    "backend_related_tests": 22,
+    "frontend_tests": 53,
+    "full_signal_validation": "explicit compilation"
   }
 }
