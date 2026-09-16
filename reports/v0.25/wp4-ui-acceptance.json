@@ -323,5 +323,16 @@
     "restored_calendar_partitions": 34,
     "wp5": "paused",
     "nav_paths_rerun": false
+  },
+  "preparation_navigation_repair": {
+    "date": "2026-09-16",
+    "frontend_tests": 59,
+    "backend_restarted": false,
+    "observed_compilation_http_status": 201,
+    "observed_backtest_submission": false,
+    "restore_ready_after_refresh": true,
+    "pending_hard_refresh": "explicit interrupted state, not fictitious progress",
+    "old_lost_response_recovered": false,
+    "wp5": "paused"
   }
 }

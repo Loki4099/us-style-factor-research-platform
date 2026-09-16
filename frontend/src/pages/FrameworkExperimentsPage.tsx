@@ -1,3 +1,4 @@
+import { usePreparation, forgetPreparedTask } from "../research/frameworkPreparation";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -13,8 +14,9 @@ const frequency = (f: string | null) => f ? ({daily: "日", weekly: "周", month
 export function FrameworkExperimentsPage() {
   const zh = useTranslation().i18n.resolvedLanguage === "zh-CN";
   const [params, setParams] = useSearchParams();
+  const preparation = usePreparation();
   const [ids, setIds] = useState(() => readFramework().taskIds);
-  const taskId = params.get("framework_task") ?? ids.at(-1) ?? null;
+  const taskId = params.get("framework_task") ?? preparation?.taskId ?? ids.at(-1) ?? null;
   const [selectedResult, setSelectedResult] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const task = useQuery({queryKey: ["framework-task", taskId], queryFn: () => api.frameworkTask(taskId!), enabled: !!taskId, retry: false,
@@ -28,12 +30,14 @@ export function FrameworkExperimentsPage() {
     if (!expired && taskId) {
       try { await api.releaseFramework(taskId); } catch (e) {setActionError(String(e)); return;}
     }
+    if (taskId) forgetPreparedTask(taskId);
     const state = readFramework(); const next = state.taskIds.filter(id => id !== taskId);
     writeFramework({...state, taskIds: next}); setIds(next); setSelectedResult(null);
     setParams(next.length ? {framework_task: next.at(-1)!} : {});
   };
   return <div className="page framework-workspace"><h1>{zh ? "策略实验" : "Strategy experiments"}</h1><p>{zh ? "每行是一组策略频率与成本配置。" : "Each row represents a frequency pair and cost profile."}</p><Link to="/experiment-launch">{zh ? "返回配置 / 新实验" : "Configure an experiment"}</Link>{ids.length > 0 && <label>{zh ? "本会话实验" : "Session experiments"}<select value={taskId ?? ""} onChange={e => {setSelectedResult(null); setParams({framework_task: e.target.value});}}>{ids.map(id => <option key={id} value={id}>{id}</option>)}</select></label>}
-    {!taskId && <p>{zh ? "尚未启动新框架实验。" : "No framework experiments yet."}</p>}
+    {!taskId && preparation && <section className="framework-notice" role="status"><strong>{preparation.status === "checking" ? "配置校验仍在进行，尚未启动回测" : preparation.status === "ready" ? "配置校验已完成，等待启动回测" : "配置校验需要处理"}</strong><p>{preparation.error}</p><Link to="/experiment-launch">恢复实验配置与校验状态</Link></section>}
+    {!taskId && !preparation && <p>{zh ? "尚未启动新框架实验。" : "No framework experiments yet."}</p>}
     {expired && <section className="framework-notice" role="alert"><h2>{zh ? "实验会话已失效" : "Experiment session expired"}</h2><p>{zh ? "服务重启或会话释放后，临时任务不再存在，已停止轮询。你的配置仍保留，可以返回配置页重新运行。" : "The server no longer has this temporary task. Polling stopped; your draft is retained."}</p><button onClick={remove}>{zh ? "移除失效任务记录" : "Remove expired task reference"}</button></section>}
     {task.isError && !expired && <p role="alert">{String(task.error)} <button onClick={() => task.refetch()}>{zh ? "重试查询" : "Retry status"}</button></p>}
     {task.data && <section className="framework-notice"><strong>{zh ? names[task.data.status] : task.data.status}</strong><p>{zh ? names[task.data.stage] ?? task.data.stage : task.data.stage} · {task.data.completed_units}/{task.data.total_units}</p>{["queued", "running"].includes(task.data.status) && <button disabled={task.data.cancellation_requested} onClick={cancel}>{task.data.cancellation_requested ? (zh ? "正在取消…" : "Cancelling…") : (zh ? "取消实验" : "Cancel")}</button>}{task.data.error && <p role="alert" className="framework-error">{task.data.error}</p>}{["completed", "failed", "cancelled"].includes(task.data.status) && <button onClick={remove}>{zh ? "释放任务及临时证据" : "Release task and temporary evidence"}</button>}{task.data.status === "failed" && <Link to="/experiment-launch">{zh ? "检查配置后重新运行" : "Review configuration and rerun"}</Link>}</section>}

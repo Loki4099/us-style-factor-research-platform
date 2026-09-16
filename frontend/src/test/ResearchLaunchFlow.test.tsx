@@ -206,3 +206,75 @@ test("invalid timing percentiles block strategy step immediately", async () => {
   fireEvent.click(screen.getByRole("link", {name: "下一步 →"}));
   expect(screen.getByRole("heading", {name: "策略参数与频率"})).toBeInTheDocument();
 });
+
+
+test("pending compilation survives visiting experiment results and returning", async () => {
+  installApi(); const original = globalThis.fetch;
+  let finish!: (response: Response) => void;
+  let requestBody: Record<string, unknown> = {};
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => {
+    if (String(input).endsWith("/framework/compilations")) {
+      requestBody = JSON.parse(String(init?.body));
+      return new Promise<Response>(resolve => {finish = resolve;});
+    }
+    return original(input, init);
+  }));
+  render(<App />);
+  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await screen.findByText("配置校验进行中（尚未启动回测）");
+  fireEvent.click(screen.getByRole("link", {name: /^实验$/}));
+  await screen.findByText("配置校验仍在进行，尚未启动回测");
+  finish(Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: requestBody.selection}));
+  await screen.findByText("配置校验已完成，等待启动回测");
+  fireEvent.click(screen.getByRole("link", {name: "恢复实验配置与校验状态"}));
+  await screen.findByRole("button", {name: "启动完整实验"});
+  expect(readFramework().investment.activation_channel).toBe(channels[0]);
+});
+
+test("completed compilation survives remount without compiling again", async () => {
+  const calls=installApi(); const mounted=render(<App />);
+  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await screen.findByRole("button", {name: "启动完整实验"});
+  mounted.unmount(); queryClient.clear(); render(<App />);
+  await screen.findByRole("button", {name: "启动完整实验"});
+  expect(calls.filter(c => c.url.endsWith("/compilations"))).toHaveLength(1);
+});
+
+test("late compilation result never replaces edits made in another layer", async () => {
+  installApi(); const original=globalThis.fetch;
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => String(input).endsWith("/framework/compilations")
+    ? new Promise<Response>(resolve => {finish=resolve;}) : original(input, init)));
+  render(<App />);
+  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  await screen.findByText("配置校验进行中（尚未启动回测）");
+  fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "7"}});
+  finish(Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: {}}));
+  await screen.findByText("配置校验完成（尚未启动回测）");
+  fireEvent.click(screen.getByRole("link", {name: /6 · 实验/}));
+  expect(await screen.findByText("当前草稿已修改，上次校验结果不适用于当前配置。")).toBeInTheDocument();
+  expect(screen.queryByRole("button", {name: "启动完整实验"})).not.toBeInTheDocument();
+  expect(readFramework().branches.cross_sectional.topK).toBe(7);
+});
+
+
+test("late task submission preserves the latest draft and task link", async () => {
+  installApi(); const original=globalThis.fetch;
+  let finish!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(async (input, init) => String(input).endsWith("/framework/tasks")
+    ? new Promise<Response>(resolve => {finish=resolve;}) : original(input, init)));
+  render(<App />);
+  await waitFor(() => expect(screen.getByRole("button", {name: "校验配置并解析窗口"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button", {name: "校验配置并解析窗口"}));
+  fireEvent.click(await screen.findByRole("button", {name: "启动完整实验"}));
+  await screen.findByText("正在提交回测");
+  fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "9"}});
+  finish(Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202}));
+  await waitFor(() => expect(readFramework().taskIds).toContain(ID));
+  expect(readFramework().branches.cross_sectional.topK).toBe(9);
+});

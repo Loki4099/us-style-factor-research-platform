@@ -1,3 +1,4 @@
+import { usePreparation } from "../research/frameworkPreparation";
 import { readFramework } from "../research/frameworkState";
 import { FrameworkExperimentsPage } from "./FrameworkExperimentsPage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -39,8 +40,9 @@ const decimal = (value: number | null | undefined) => value == null ? "—" :
   new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value);
 
 export function ExperimentsPage() {
+  const preparation = usePreparation();
   const [params] = useSearchParams();
-  return !params.has("framework_task") && !readFramework().taskIds.length && (params.has("experiment_task") || readCurrentExperimentTaskId()) ? <PreviousExperimentResults /> : <FrameworkExperimentsPage />;
+  return !params.has("framework_task") && !readFramework().taskIds.length && (params.has("experiment_task") || (!preparation && readCurrentExperimentTaskId())) ? <PreviousExperimentResults /> : <FrameworkExperimentsPage />;
 }
 
 function PreviousExperimentResults() {
