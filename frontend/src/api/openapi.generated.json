@@ -4889,6 +4889,12 @@
       "ExecutionSelection": {
         "additionalProperties": false,
         "properties": {
+          "blocked_execution": {
+            "const": "preserve_frozen_scale_buy_increments_retry_until_superseded",
+            "default": "preserve_frozen_scale_buy_increments_retry_until_superseded",
+            "title": "Blocked Execution",
+            "type": "string"
+          },
           "cash": {
             "const": "zero_return_no_leverage",
             "title": "Cash",

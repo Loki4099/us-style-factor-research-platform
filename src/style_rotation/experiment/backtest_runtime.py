@@ -13,6 +13,7 @@ import pandas as pd
 
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import AssetRuntimeScope
 from style_rotation.data.reserve import AvailableRate, calculate_reserve_intervals
 from style_rotation.experiment.execution_constraints import (
     ExecutionConstraintIndex,
@@ -24,6 +25,7 @@ from style_rotation.experiment.execution_constraints import (
     has_trade_restriction_evidence,
     is_tradable,
 )
+from style_rotation.experiment.market_environment import require_market_execution_environment
 from style_rotation.experiment.run_context import (
     ResolvedRunContext,
     ResolvedRunInputs,
@@ -1605,9 +1607,20 @@ def run_investment_target_plan(
         cash = decision.target.cash_weight
         if not cash.is_finite() or cash < 0 or abs(total + cash - 1) > Decimal("1e-12"):
             raise BacktestRuntimeError("investment_target_budget_invalid")
-    environment = current_research_method_registry().market_environment(
-        context.market_execution_environment_key
+    # Resolve from investment identity, never from the signal source or a
+    # caller-supplied environment name alone.
+    environment = require_market_execution_environment(
+        context.market_execution_environment_key,
+        AssetRuntimeScope(
+            universe_key=context.universe_key,
+            market_keys=context.market_keys,
+            instrument_families=context.instrument_families,
+            currencies=context.currencies,
+            calendar_keys=context.calendar_keys,
+        ),
     )
+    if request.cost_profile_key not in environment.cost_profile_keys:
+        raise BacktestRuntimeError("backtest_cost_profile_not_supported_by_environment")
     path, trades, holdings = _simulate(
         context=context,
         strategy=None,

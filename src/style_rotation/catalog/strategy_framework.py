@@ -189,6 +189,9 @@ class ExecutionSelection(StrictModel):
     simultaneous_update: Literal["apply_both_then_net_once"]
     execution: Literal["next_legal_investment_session_open"]
     cash: Literal["zero_return_no_leverage"]
+    blocked_execution: Literal[
+        "preserve_frozen_scale_buy_increments_retry_until_superseded"
+    ] = "preserve_frozen_scale_buy_increments_retry_until_superseded"
 
 
 class FrameworkExperimentSelection(StrictModel):

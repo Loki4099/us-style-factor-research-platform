@@ -83,7 +83,7 @@ export function frameworkSelection(state: FrameworkWorkspace): FrameworkSelectio
     const common = {signals: {...b.signals, model: {...b.signals.model, ordered_signal_keys: b.signals.factors.map(f => f.signal_key)}}, frequencies: b.frequencies};
     branches.push(key === "cross_sectional" ? {...common, framework: key, top_k: b.topK, ...(b.bufferEnabled ? {holding_buffer_rank: b.bufferRank} : {}), allocation: "equal_weight_selected"} : {...common, framework: key, rule: b.rule, triggered_target_exposure_percent: b.exposure, neutral_target_exposure_percent: 100});
   }
-  return {schema_version: "v0.25.framework_experiment.v1", investment: state.investment, branches, execution: {composition: "latest_base_target_times_exposure", independent_timing_base: "equal_weight_eligible_investments_at_decision", simultaneous_update: "apply_both_then_net_once", execution: "next_legal_investment_session_open", cash: "zero_return_no_leverage"}};
+  return {schema_version: "v0.25.framework_experiment.v1", investment: state.investment, branches, execution: {composition: "latest_base_target_times_exposure", independent_timing_base: "equal_weight_eligible_investments_at_decision", simultaneous_update: "apply_both_then_net_once", execution: "next_legal_investment_session_open", cash: "zero_return_no_leverage", blocked_execution: "preserve_frozen_scale_buy_increments_retry_until_superseded"}};
 }
 export function branchCount(state: FrameworkWorkspace) {
   const active = Object.values(state.branches).filter(b => b.enabled);

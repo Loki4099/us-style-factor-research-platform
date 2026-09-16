@@ -2697,6 +2697,12 @@ export interface components {
         /** ExecutionSelection */
         ExecutionSelection: {
             /**
+             * Blocked Execution
+             * @default preserve_frozen_scale_buy_increments_retry_until_superseded
+             * @constant
+             */
+            blocked_execution: "preserve_frozen_scale_buy_increments_retry_until_superseded";
+            /**
              * Cash
              * @constant
              */

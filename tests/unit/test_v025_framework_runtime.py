@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection
+from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.experiment.backtest_runtime import (
     BacktestRunRequest,
     run_investment_target_plan,
@@ -385,3 +386,234 @@ def test_cross_boundary_ties_share_one_slot_between_two_assets():
     for decision in result.plan.decisions:
         assert len(decision.target.asset_weights) == 2
         assert all(weight == Decimal(".5") for _, weight in decision.target.asset_weights)
+
+
+@pytest.mark.parametrize(
+    ("environment", "market", "family", "currency", "calendar"),
+    [
+        ("us_sp500_stock_v1", "US", "stock", "USD", "XNYS"),
+        ("us_etf_v1", "US", "etf", "USD", "XNYS"),
+        ("cn_domestic_equity_etf_v1", "CN", "etf", "CNY", "XSHG"),
+    ],
+)
+@pytest.mark.parametrize("mode", ["cross_sectional", "timing", "combined"])
+def test_framework_three_modes_execute_under_investment_market_environment(
+    environment, market, family, currency, calendar, mode,
+):
+    doc, original, scores = fixture()
+    frames = {role: original.frame(role) for role in original.roles}
+    frames["calendar"]["calendar_key"] = calendar
+    states = tuple(
+        replace(s, market_key=market, instrument_family=family,
+                currency=currency, calendar_key=calendar)
+        for s in original.context.security_asset_states
+    )
+    updates = dict(
+        market_execution_environment_key=environment,
+        market_keys=(market,), instrument_families=(family,),
+        currencies=(currency,), calendar_keys=(calendar,), security_asset_states=states,
+    )
+    identity = {
+        **original.context.identity_document(), **updates,
+        "security_asset_states": tuple(s.identity_document() for s in states),
+    }
+    context = replace(original.context, **updates, run_context_id=sha256_hexdigest(identity))
+    inputs = ResolvedRunInputs(context=context, frames=frames)
+    doc["branches"] = [
+        b for b in doc["branches"] if mode == "combined" or b["framework"] == mode
+    ]
+    for branch in doc["branches"]:
+        branch["frequencies"] = ["daily"]
+    plans = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), inputs,
+        {b["framework"]: scores[b["framework"]] for b in doc["branches"]},
+        input_fingerprint="a" * 64,
+    )
+    for cost in ("standard_10bps_per_side", "stress_20bps_per_side"):
+        result = run_investment_target_plan(
+            inputs, plans[0].plan, BacktestRunRequest(uuid4(), cost)
+        )
+        assert not result.daily_path.empty
+        assert (result.daily_path.net_nav > 0).all()
+        assert (result.daily_path.reserve_weight >= -1e-12).all()
+    wrong_key = "us_etf_v1" if environment != "us_etf_v1" else "cn_domestic_equity_etf_v1"
+    wrong = replace(
+        context, market_execution_environment_key=wrong_key,
+        run_context_id=sha256_hexdigest({
+            **context.identity_document(), "market_execution_environment_key": wrong_key,
+        }),
+    )
+    with pytest.raises(ValueError, match="differs_from_resolved_asset_scope"):
+        run_investment_target_plan(
+            ResolvedRunInputs(context=wrong, frames=frames),
+            replace(plans[0].plan, run_context_id=wrong.run_context_id),
+            BacktestRunRequest(uuid4(), "standard_10bps_per_side"),
+        )
+
+
+@pytest.mark.parametrize("cost_bps", [10.0, 20.0])
+def test_unconstrained_cross_execution_matches_legacy_daily_nav_and_costs(cost_bps):
+    from types import SimpleNamespace
+
+    from style_rotation.catalog.research_methods import current_research_method_registry
+    from style_rotation.experiment.backtest_runtime import (
+        _benchmark_panel,
+        _market_panel,
+        _result_sessions,
+        _simulate,
+    )
+    from style_rotation.strategy.runtime import _build_decision
+
+    doc, bundle, scores = fixture()
+    doc["branches"] = doc["branches"][1:]
+    doc["branches"][0]["frequencies"] = ["daily"]
+    selected = FrameworkExperimentSelection.model_validate(doc)
+    plan = build_framework_targets(selected, bundle, {"cross_sectional": scores["cross_sectional"]},
+                                   input_fingerprint="a" * 64)[0].plan
+    definitions = current_research_method_registry().strategies
+    definition = next(d for d in definitions
+                      if bundle.context.instrument_families[0] in d.applicable_instrument_families)
+    old_decisions = []
+    previous = frozenset()
+    for decision in plan.decisions:
+        frame = scores["cross_sectional"].loc[
+            scores["cross_sectional"].decision_id == decision.decision_session
+        ].copy()
+        frame["missing_reason"] = None
+        old = _build_decision(
+            frame, eligible=frozenset(bundle.context.available_security_sids),
+            previous=previous, definition=definition, target_k=1, research_mode="exploratory",
+            selection_buffer="none", decision_session=decision.decision_session,
+            execution_session=decision.execution_session,
+            security_by_text={str(s): s for s in bundle.context.available_security_sids},
+        )
+        assert {str(p.security_sid): p.target_weight for p in old.positions} == {
+            sid: float(w) for sid, w in decision.target.asset_weights
+        }
+        old_decisions.append(old)
+        previous = frozenset(p.security_sid for p in old.positions)
+    shared = dict(
+        context=bundle.context,
+        sessions=_result_sessions(bundle.frame("calendar"), context=bundle.context, strategy=None),
+        market=_market_panel(bundle._execution_market_view()),
+        benchmark=_benchmark_panel(bundle.frame("benchmark_market")),
+        cost_bps=cost_bps, experiment_run_id=uuid4(), defense=None, reserve_rates=None,
+        settlement_currency=bundle.context.currencies[0],
+    )
+    old = _simulate(**shared, strategy=SimpleNamespace(
+        target_dataset_id=plan.target_id, decisions=tuple(old_decisions),
+    ))
+    new = _simulate(**shared, strategy=None, target_plan=plan)
+    for left, right in zip(old, new, strict=True):
+        pd.testing.assert_frame_equal(left, right, check_exact=False, rtol=1e-12, atol=1e-12)
+
+
+@pytest.mark.parametrize("blocked_reason", [
+    "temporary_halt", "cn_price_limit_down_at_open", "cn_t1_security_not_sellable",
+])
+def test_exact_target_preserves_frozen_asset_and_scales_new_buys(blocked_reason):
+    from datetime import date
+    from types import SimpleNamespace
+
+    from style_rotation.experiment.backtest_runtime import _market_panel, _timing_execution_target
+    from style_rotation.experiment.execution_constraints import build_execution_constraint_index
+    from style_rotation.strategy.market_timing import OverlayTarget, TimingTargetDecision
+    from tests.unit.test_v024_defense_and_execution_constraints import _eligibility
+
+    a, c, d = (uuid4() for _ in range(3))
+    states = tuple(
+        replace(
+            _eligibility(sid), market_key="CN", instrument_family="etf",
+            currency="CNY", calendar_key="XSHG",
+            is_tradable=not (sid == a and blocked_reason == "temporary_halt"),
+            reason_codes=(blocked_reason,) if sid == a else (),
+            valuation_state="frozen_last_legal_close" if sid == a else
+                "system_total_return_close_available",
+        ) for sid in (a, c, d)
+    )
+    context = SimpleNamespace(
+        market_execution_environment_key="cn_domestic_equity_etf_v1",
+        security_asset_states=states, lifecycle_events=(),
+    )
+    session = date(2024, 2, 1)
+    target = OverlayTarget(
+        tuple(sorted(((str(c), Decimal(".5")), (str(d), Decimal(".5"))))),
+        Decimal(0), Decimal(1),
+    )
+    decision = TimingTargetDecision(date(2024, 1, 31), session, date(2024, 1, 31),
+                                    True, False, target)
+    market = _market_panel(pd.DataFrame([
+        {"security_sid": str(s), "session_date": session, "open_adj": 1., "close_adj": 1.}
+        for s in (a, c, d)
+    ]))
+    weights, _, reasons = _timing_execution_target(
+        context=context, market=market, session=session, decision=decision,
+        pretrade_weights={str(a): .4},
+        context_index=build_execution_constraint_index(context),
+    )
+    assert weights == pytest.approx({str(a): .4, str(c): .3, str(d): .3})
+    assert "pending_sell_order" in reasons
+    assert "pending_buy_insufficient_cash_after_frozen_exit" in reasons
+    assert decision.target == target  # The pending intent is never rewritten.
+
+    restored = SimpleNamespace(
+        market_execution_environment_key="cn_domestic_equity_etf_v1",
+        security_asset_states=tuple(
+            replace(s, is_tradable=True, reason_codes=(),
+                    valuation_state="system_total_return_close_available") for s in states
+        ),
+        lifecycle_events=(),
+    )
+    retry_session = date(2024, 2, 2)
+    retry_market = _market_panel(pd.DataFrame([
+        {"security_sid": str(s), "session_date": retry_session,
+         "open_adj": 1., "close_adj": 1.} for s in (a, c, d)
+    ]))
+    completed, shortfall, retry_reasons = _timing_execution_target(
+        context=restored, market=retry_market, session=retry_session, decision=decision,
+        pretrade_weights=weights, context_index=build_execution_constraint_index(restored),
+    )
+    assert completed == pytest.approx({str(c): .5, str(d): .5})
+    assert shortfall == 0
+    assert not retry_reasons
+
+
+def test_cn_limit_up_exact_order_waits_then_fills_without_reselection():
+    from datetime import date
+    from types import SimpleNamespace
+
+    from style_rotation.experiment.backtest_runtime import _market_panel, _timing_execution_target
+    from style_rotation.experiment.execution_constraints import build_execution_constraint_index
+    from style_rotation.strategy.market_timing import OverlayTarget, TimingTargetDecision
+    from tests.unit.test_v024_defense_and_execution_constraints import _eligibility
+
+    selected, fallback = uuid4(), uuid4()
+    states = tuple(
+        replace(_eligibility(s), market_key="CN", instrument_family="etf",
+                currency="CNY", calendar_key="XSHG",
+                reason_codes=("cn_price_limit_up_at_open",) if s == selected else ())
+        for s in (selected, fallback)
+    )
+    context = SimpleNamespace(market_execution_environment_key="cn_domestic_equity_etf_v1",
+                              security_asset_states=states, lifecycle_events=())
+    day, retry = date(2024, 2, 1), date(2024, 2, 2)
+    decision = TimingTargetDecision(
+        date(2024, 1, 31), day, date(2024, 1, 31), True, False,
+        OverlayTarget(((str(selected), Decimal(1)),), Decimal(0), Decimal(1)),
+    )
+    market = _market_panel(pd.DataFrame([
+        {"security_sid": str(s), "session_date": d, "open_adj": 1., "close_adj": 1.}
+        for s in (selected, fallback) for d in (day, retry)
+    ]))
+    weights, shortfall, reasons = _timing_execution_target(
+        context=context, market=market, session=day, decision=decision,
+        pretrade_weights={}, context_index=build_execution_constraint_index(context),
+    )
+    assert weights == {} and shortfall == 1 and "pending_buy_order" in reasons
+    context.security_asset_states = tuple(replace(s, reason_codes=()) for s in states)
+    weights, shortfall, reasons = _timing_execution_target(
+        context=context, market=market, session=retry, decision=decision,
+        pretrade_weights=weights, context_index=build_execution_constraint_index(context),
+    )
+    assert weights == {str(selected): 1.0}
+    assert not reasons and shortfall == 0
