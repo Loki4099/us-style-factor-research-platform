@@ -1,0 +1,381 @@
+{
+  "scope": "fixed archived real model scores; downstream only; no frontend acceptance",
+  "results": {
+    "industry_monthly-ew3-k1": {
+      "status": "targets_match_execution_differs_at_authorized_frozen_event",
+      "context_id": "7d18eefda81d92d58e26497810e81418df0d9419fa284f5cd40770ef54fc023d",
+      "archive_sha256": "5ab7c8e8c13d0d1628caa76a9cf70dccad005b4fad4216de2627f2098f3ec482",
+      "score_fingerprint": "d0e5547b9ffd12806944be56faff422423efce135978309ae6b8b361a7a8cdb7",
+      "environment": "cn_domestic_equity_etf_v1",
+      "missing_score_rows": 3,
+      "costs": {
+        "standard_10bps_per_side": {
+          "targets": {
+            "rows_new": 110,
+            "rows_old": 110,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2024-11-01",
+            "old_reason": "frozen_holding_occupies_strategy_slot|pending_sell_order",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.02173727396055547,
+            "gross_nav_different_rows": 444,
+            "net_nav": 0.01910096084957491,
+            "net_nav_different_rows": 444,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0004719179407419731,
+            "transaction_cost_fraction_different_rows": 2
+          },
+          "trades": {
+            "rows_new": 166,
+            "rows_old": 165,
+            "unmatched": 1,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.46987311333444937,
+            "signed_weight_change_different_rows": 2
+          },
+          "holdings": {
+            "rows_new": 2227,
+            "rows_old": 2226,
+            "unmatched": 1,
+            "close_weight": 0.0020450179710521654,
+            "close_weight_different_rows": 1
+          }
+        },
+        "stress_20bps_per_side": {
+          "targets": {
+            "rows_new": 110,
+            "rows_old": 110,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2024-11-01",
+            "old_reason": "frozen_holding_occupies_strategy_slot|pending_sell_order",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.02173727396055547,
+            "gross_nav_different_rows": 444,
+            "net_nav": 0.016782740377940364,
+            "net_nav_different_rows": 444,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0009438358814839462,
+            "transaction_cost_fraction_different_rows": 2
+          },
+          "trades": {
+            "rows_new": 166,
+            "rows_old": 165,
+            "unmatched": 1,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.46987311333444937,
+            "signed_weight_change_different_rows": 2
+          },
+          "holdings": {
+            "rows_new": 2227,
+            "rows_old": 2226,
+            "unmatched": 1,
+            "close_weight": 0.0020450179710521654,
+            "close_weight_different_rows": 1
+          }
+        }
+      }
+    },
+    "industry_monthly-ew5-k2": {
+      "status": "targets_match_execution_differs_at_authorized_frozen_event",
+      "context_id": "a3f279d70d0ccd9f2277ce4f99a223f98e9dd8dd9917295389253a3093b2bb2f",
+      "archive_sha256": "e827a0717ca3ea7b02be966401270050d9dc9cb8f3a672ccf1d862504d219b45",
+      "score_fingerprint": "27ef251f43e895c164c0ff4290e3d7e1566deea76d0013947b9de63f0314ace6",
+      "environment": "cn_domestic_equity_etf_v1",
+      "missing_score_rows": 3,
+      "costs": {
+        "standard_10bps_per_side": {
+          "targets": {
+            "rows_new": 188,
+            "rows_old": 188,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2020-02-03",
+            "old_reason": "frozen_holding_occupies_strategy_slot|pending_sell_order",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.0039796899179583844,
+            "gross_nav_different_rows": 1597,
+            "net_nav": 0.004812818263587038,
+            "net_nav_different_rows": 1597,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0009380221679231942,
+            "transaction_cost_fraction_different_rows": 2
+          },
+          "trades": {
+            "rows_new": 309,
+            "rows_old": 311,
+            "unmatched": 2,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.4668648447249286,
+            "signed_weight_change_different_rows": 3
+          },
+          "holdings": {
+            "rows_new": 3791,
+            "rows_old": 3791,
+            "unmatched": 2,
+            "close_weight": 0.0021427500103129438,
+            "close_weight_different_rows": 1
+          }
+        },
+        "stress_20bps_per_side": {
+          "targets": {
+            "rows_new": 188,
+            "rows_old": 188,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2020-02-03",
+            "old_reason": "frozen_holding_occupies_strategy_slot|pending_sell_order",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.0039796899179583844,
+            "gross_nav_different_rows": 1597,
+            "net_nav": 0.0060326240598489456,
+            "net_nav_different_rows": 1597,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0018760443358463883,
+            "transaction_cost_fraction_different_rows": 2
+          },
+          "trades": {
+            "rows_new": 309,
+            "rows_old": 311,
+            "unmatched": 2,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.4668648447249286,
+            "signed_weight_change_different_rows": 3
+          },
+          "holdings": {
+            "rows_new": 3791,
+            "rows_old": 3791,
+            "unmatched": 2,
+            "close_weight": 0.0021427500103129438,
+            "close_weight_different_rows": 1
+          }
+        }
+      }
+    },
+    "industry_monthly-ew5-k3": {
+      "status": "targets_match_execution_differs_at_authorized_frozen_event",
+      "context_id": "a3f279d70d0ccd9f2277ce4f99a223f98e9dd8dd9917295389253a3093b2bb2f",
+      "archive_sha256": "5cda59788bd2fd0ade0687c661bbba59e32dad1b487087bc5716934bc7d65be6",
+      "score_fingerprint": "27ef251f43e895c164c0ff4290e3d7e1566deea76d0013947b9de63f0314ace6",
+      "environment": "cn_domestic_equity_etf_v1",
+      "missing_score_rows": 3,
+      "costs": {
+        "standard_10bps_per_side": {
+          "targets": {
+            "rows_new": 288,
+            "rows_old": 288,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2020-02-03",
+            "old_reason": "frozen_holding_occupies_strategy_slot",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.03984077293012911,
+            "gross_nav_different_rows": 1597,
+            "net_nav": 0.03778146471129107,
+            "net_nav_different_rows": 1597,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0003655769615184165,
+            "transaction_cost_fraction_different_rows": 6
+          },
+          "trades": {
+            "rows_new": 429,
+            "rows_old": 422,
+            "unmatched": 13,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.18147965627314583,
+            "signed_weight_change_different_rows": 7
+          },
+          "holdings": {
+            "rows_new": 5817,
+            "rows_old": 5796,
+            "unmatched": 21,
+            "close_weight": 0.18758269778721381,
+            "close_weight_different_rows": 123
+          }
+        },
+        "stress_20bps_per_side": {
+          "targets": {
+            "rows_new": 288,
+            "rows_old": 288,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": {
+            "session": "2020-02-03",
+            "old_reason": "frozen_holding_occupies_strategy_slot",
+            "new_reason": "pending_buy_insufficient_cash_after_frozen_exit|pending_sell_order"
+          },
+          "daily": {
+            "rows_new": 1890,
+            "rows_old": 1890,
+            "unmatched": 0,
+            "gross_nav": 0.03984077293012911,
+            "gross_nav_different_rows": 1597,
+            "net_nav": 0.03581290398169523,
+            "net_nav_different_rows": 1597,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.000731153923036833,
+            "transaction_cost_fraction_different_rows": 6
+          },
+          "trades": {
+            "rows_new": 429,
+            "rows_old": 422,
+            "unmatched": 13,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.18147965627314583,
+            "signed_weight_change_different_rows": 7
+          },
+          "holdings": {
+            "rows_new": 5817,
+            "rows_old": 5796,
+            "unmatched": 21,
+            "close_weight": 0.18758269778721381,
+            "close_weight_different_rows": 123
+          }
+        }
+      }
+    },
+    "style_weekly-ridge-k1": {
+      "status": "matched_within_1e_10",
+      "context_id": "6fd3e951c83ef443285a8611a477befaf2a70b3230dcba10dd50f0c39979663d",
+      "archive_sha256": "c28be8b17d412bd7499fcccb89fd4d72ad92874716baa40c2ed9531ef1db80f1",
+      "score_fingerprint": "c05b21efc339078e868569badd77a14046c4173db3a5741c6d09b9b688d5ca8c",
+      "environment": "cn_domestic_equity_etf_v1",
+      "missing_score_rows": 685,
+      "costs": {
+        "standard_10bps_per_side": {
+          "targets": {
+            "rows_new": 672,
+            "rows_old": 672,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": null,
+          "daily": {
+            "rows_new": 3188,
+            "rows_old": 3188,
+            "unmatched": 0,
+            "gross_nav": 0.0,
+            "gross_nav_different_rows": 0,
+            "net_nav": 4.440892098500626e-14,
+            "net_nav_different_rows": 0,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0,
+            "transaction_cost_fraction_different_rows": 0
+          },
+          "trades": {
+            "rows_new": 629,
+            "rows_old": 629,
+            "unmatched": 0,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.0,
+            "signed_weight_change_different_rows": 0
+          },
+          "holdings": {
+            "rows_new": 3187,
+            "rows_old": 3187,
+            "unmatched": 0,
+            "close_weight": 0.0,
+            "close_weight_different_rows": 0
+          }
+        },
+        "stress_20bps_per_side": {
+          "targets": {
+            "rows_new": 672,
+            "rows_old": 672,
+            "unmatched": 0,
+            "target_weight": 0.0,
+            "target_weight_different_rows": 0
+          },
+          "first_execution_difference": null,
+          "daily": {
+            "rows_new": 3188,
+            "rows_old": 3188,
+            "unmatched": 0,
+            "gross_nav": 0.0,
+            "gross_nav_different_rows": 0,
+            "net_nav": 1.554312234475219e-14,
+            "net_nav_different_rows": 0,
+            "benchmark_nav": 0.0,
+            "benchmark_nav_different_rows": 0,
+            "transaction_cost_fraction": 0.0,
+            "transaction_cost_fraction_different_rows": 0
+          },
+          "trades": {
+            "rows_new": 629,
+            "rows_old": 629,
+            "unmatched": 0,
+            "execution_price": 0.0,
+            "execution_price_different_rows": 0,
+            "signed_weight_change": 0.0,
+            "signed_weight_change_different_rows": 0
+          },
+          "holdings": {
+            "rows_new": 3187,
+            "rows_old": 3187,
+            "unmatched": 0,
+            "close_weight": 0.0,
+            "close_weight_different_rows": 0
+          }
+        }
+      }
+    }
+  }
+}

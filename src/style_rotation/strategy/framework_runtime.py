@@ -114,7 +114,7 @@ def cross_sectional_coverage_gaps(
         frame = indexed.get(day)
         eligible = cross_sectional_eligible(inputs, day, frame)
         available = set() if frame is None else set(frame.loc[frame.score.notna(), "security_sid"])
-        if eligible - available:
+        if eligible and not eligible.intersection(available):
             gaps.append(day)
     return tuple(gaps)
 
@@ -215,6 +215,7 @@ def build_framework_targets(
                     update_state=timing_due,
                 )
                 state = event.state_after
+            selection_evidence: dict[str, object] = {}
             base_changed = cross_due or (cross is None and timing_due and in_window)
             if base_changed:
                 eligible = eligible_subjects_on_session(inputs, day)
@@ -228,14 +229,24 @@ def build_framework_targets(
                         if frame is not None
                         else pd.DataFrame(columns=["security_sid", "score"])
                     )
-                    if available.score.isna().any() or set(available.security_sid) != eligible:
-                        missing = sorted(
-                            eligible - set(available.loc[available.score.notna(), "security_sid"])
-                        )
-                        raise ValueError(
-                            f"cross_sectional_score_coverage_incomplete:{day}:missing={missing}"
-                        )
+                    available = available.loc[available.score.notna()].copy()
+                    missing = sorted(eligible - set(available.security_sid))
+                    if eligible and available.empty:
+                        raise ValueError(f"cross_sectional_no_rankable_scores:{day}")
                     effective_k = min(cross.top_k, len(available))
+                    warnings = []
+                    if missing:
+                        warnings.append("partial_score_coverage")
+                    if effective_k < cross.top_k:
+                        warnings.append("rankable_count_below_requested_k")
+                    selection_evidence = {
+                        "selection_eligible_count": len(eligible),
+                        "selection_rankable_count": len(available),
+                        "selection_requested_k": cross.top_k,
+                        "selection_effective_k": effective_k,
+                        "missing_score_security_sids": missing,
+                        "selection_warnings": warnings,
+                    }
                     _, positions = select_ranked_targets(
                         rankable_sids=available.security_sid.to_numpy(dtype=str),
                         rankable_values=available.score.to_numpy(dtype=float),
@@ -259,6 +270,7 @@ def build_framework_targets(
                 )
             trace.append(
                 {
+                    **selection_evidence,
                     "session_date": day,
                     "cross_sectional_due": cross_due,
                     "timing_due": timing_due,

@@ -161,14 +161,26 @@ def test_short_window_does_not_invent_month_end_and_top_k_caps_at_eligible_count
     assert all(len(d.target.asset_weights) == 2 for d in daily.plan.decisions)
 
 
-def test_missing_cross_score_is_not_silently_dropped():
+def test_partial_cross_scores_are_usable_with_explicit_coverage_warning():
     doc, bundle, scores = fixture()
-    scores["cross_sectional"].loc[:, "score"] = float("nan")
-    with pytest.raises(ValueError, match="coverage_incomplete"):
+    missing_sid = str(bundle.context.available_security_sids[0])
+    scores["cross_sectional"].loc[
+        scores["cross_sectional"].security_sid == missing_sid, "score"
+    ] = float("nan")
+    plans = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), bundle, scores,
+        input_fingerprint="a" * 64,
+    )
+    trace = plans[0].trace
+    warnings = trace.loc[trace.cross_sectional_due]
+    assert not warnings.empty
+    assert all("partial_score_coverage" in w for w in warnings.selection_warnings)
+    assert all(s == [missing_sid] for s in warnings.missing_score_security_sids)
+    assert (warnings.selection_rankable_count == 1).all()
+    scores["cross_sectional"]["score"] = float("nan")
+    with pytest.raises(ValueError, match="no_rankable_scores"):
         build_framework_targets(
-            FrameworkExperimentSelection.model_validate(doc),
-            bundle,
-            scores,
+            FrameworkExperimentSelection.model_validate(doc), bundle, scores,
             input_fingerprint="a" * 64,
         )
 
