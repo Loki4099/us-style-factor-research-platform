@@ -645,6 +645,18 @@
             "title": "Frequencies",
             "type": "array"
           },
+          "holding_buffer_rank": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holding Buffer Rank"
+          },
           "signals": {
             "$ref": "#/components/schemas/SignalChain"
           },

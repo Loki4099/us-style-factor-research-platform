@@ -86,6 +86,61 @@ class _Boundary:
         return self.pool
 
 
+
+@pytest.mark.parametrize(
+    ("scores_values", "previous_indices", "buffer", "expected"),
+    [
+        ([5, 4, 4, 2, 1], (), "none", {0: 0.5, 1: 0.25, 2: 0.25}),
+        ([5, 4, 3, 2, 1], (2,), "half_k", {0: 0.5, 2: 0.5}),
+        ([5, 4, 3, 2, 1], (3,), "half_k", {0: 0.5, 1: 0.5}),
+        ([5, 4, 3, 2, 1], (2,), "none", {0: 0.5, 1: 0.5}),
+        ([5, 4, 4, 2, 1], (1, 2), "half_k", {1: 0.5, 2: 0.5}),
+    ],
+)
+@pytest.mark.parametrize("reverse_input", [False, True])
+def test_legacy_buffer_and_boundary_ties_preserve_target_weights(
+    scores_values: list[int],
+    previous_indices: tuple[int, ...],
+    buffer: str,
+    expected: dict[int, float],
+    reverse_input: bool,
+) -> None:
+    security_sids = tuple(uuid.UUID(int=i + 1) for i in range(len(scores_values)))
+    scores = pd.DataFrame(
+        {
+            "security_sid": [str(item) for item in security_sids],
+            "score": scores_values,
+            "missing_reason": None,
+        }
+    )
+    if reverse_input:
+        scores = scores.iloc[::-1]
+    decision = _build_decision(
+        scores,
+        eligible=frozenset(security_sids),
+        previous=frozenset(security_sids[i] for i in previous_indices),
+        definition=next(
+            item
+            for item in current_research_method_registry().strategies
+            if item.variant_key == "cross_section_rank_top_k_large_cap"
+        ),
+        target_k=2,
+        research_mode="exploratory",
+        selection_buffer=buffer,
+        decision_session=date(2026, 1, 2),
+        execution_session=date(2026, 1, 5),
+        security_by_text={str(item): item for item in security_sids},
+    )
+    assert {p.security_sid: p.target_weight for p in decision.positions} == pytest.approx(
+        {security_sids[i]: weight for i, weight in expected.items()}
+    )
+    assert sum(p.slot_share for p in decision.positions) == pytest.approx(2.0)
+    assert len(decision.candidates) == len(security_sids)
+    for position in decision.positions:
+        assert position.retained_by_buffer == (
+            buffer == "half_k" and security_sids.index(position.security_sid) in previous_indices
+        )
+
 def test_exploratory_top_k_accepts_an_exact_k_custom_asset_subset() -> None:
     security_sids = tuple(uuid.uuid4() for _ in range(10))
     scores = pd.DataFrame(

@@ -70,3 +70,12 @@
 
 .experiment-configuration-summary article {background:#edf4ee; border:1px solid #c7d5cd; border-radius:8px; padding:1.2rem; overflow-wrap:anywhere;}
 .experiment-configuration-summary h3 {margin-top:0;}
+
+.framework-buffer { max-width: 42rem; padding: 1.4rem; border: 1px solid #a9bfb5; border-radius: 10px; background: #f5f8f4; margin: 1.2rem 0; }
+.framework-buffer > label:not(.framework-buffer-toggle) { display: block; font-weight: 600; margin-bottom: .4rem; }
+.framework-buffer > input { max-width: 20rem; }
+.framework-buffer .framework-buffer-toggle { display: flex; align-items: center; gap: .6rem; margin-top: 1.2rem; }
+.framework-buffer input[aria-invalid="true"] { border: 2px solid #a74432; }
+.framework-buffer [role="alert"] { color: #923724; }
+.framework-buffer small { display: block; line-height: 1.6; }
+.framework-actions a[aria-disabled="true"] { opacity: .45; cursor: not-allowed; text-decoration: none; }

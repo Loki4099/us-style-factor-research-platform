@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from math import isinf
 from typing import Literal
+from uuid import UUID
 
 import pandas as pd
 
@@ -30,6 +31,7 @@ from style_rotation.strategy.market_timing import (
     TimingTargetDecision,
     compose_scalar_target,
 )
+from style_rotation.strategy.runtime import select_ranked_targets
 from style_rotation.strategy.target_plan import InvestmentTargetPlan
 
 
@@ -180,7 +182,7 @@ def build_framework_targets(
             ),
             cash_mode="CASH_ZERO",
         )
-        base = {}
+        base: dict[str, Decimal] = {}
         parent_day = None
         state: Literal["neutral", "defensive"] = "neutral"
         decisions = []
@@ -233,14 +235,21 @@ def build_framework_targets(
                         raise ValueError(
                             f"cross_sectional_score_coverage_incomplete:{day}:missing={missing}"
                         )
-                    selected = (
-                        available.sort_values(["score", "security_sid"], ascending=[False, True])
-                        .head(cross.top_k)
-                        .security_sid.tolist()
-                    )
+                    effective_k = min(cross.top_k, len(available))
+                    _, positions = select_ranked_targets(
+                        rankable_sids=available.security_sid.to_numpy(dtype=str),
+                        rankable_values=available.score.to_numpy(dtype=float),
+                        previous=frozenset(UUID(sid) for sid in base),
+                        target_k=effective_k,
+                        buffer_rank=cross.holding_buffer_rank,
+                        security_by_text={sid: UUID(sid) for sid in eligible},
+                    ) if effective_k else ((), ())
+                    base = {
+                        str(p.security_sid): Decimal(str(p.slot_share)) / Decimal(effective_k)
+                        for p in positions
+                    }
                 else:
-                    selected = sorted(eligible)
-                base = _equal_weights(selected)
+                    base = _equal_weights(sorted(eligible))
                 parent_day = day
             changed = before != state
             if in_window and parent_day is not None and (base_changed or changed):

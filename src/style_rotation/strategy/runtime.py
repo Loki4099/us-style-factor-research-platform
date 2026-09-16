@@ -11,6 +11,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 
 from style_rotation.catalog.research_contract_types import StrategyParameterPresetSeed
 from style_rotation.catalog.research_methods import (
@@ -829,6 +830,47 @@ def _build_decision(
     ):
         raise StrategyRuntimeError("strategy_target_exceeds_rankable_population_limit")
 
+    candidates, positions = select_ranked_targets(
+        rankable_sids=rankable_sids,
+        rankable_values=rankable_values,
+        previous=previous,
+        target_k=target_k,
+        buffer_rank=target_k + target_k // 2 if selection_buffer == "half_k" else None,
+        security_by_text=security_by_text,
+    )
+    return StrategyTargetDecision(
+        decision_session=decision_session,
+        execution_session=execution_session,
+        eligible_count=eligible_count,
+        rankable_count=rankable_count,
+        coverage_ratio=coverage,
+        target_k=target_k,
+        candidates=candidates,
+        positions=positions,
+        reserve_target_weight=0.0,
+    )
+
+
+
+def select_ranked_targets(
+    *,
+    rankable_sids: NDArray[np.str_],
+    rankable_values: NDArray[np.float64],
+    previous: frozenset[uuid.UUID],
+    target_k: int,
+    buffer_rank: int | None,
+    security_by_text: Mapping[str, uuid.UUID],
+) -> tuple[tuple[StrategyRankedCandidate, ...], tuple[StrategyTargetPosition, ...]]:
+    """Select from a caller-validated population using the legacy buffer/tie rule.
+
+    Population eligibility, score availability and executed holding identities
+    remain the caller's responsibility. No execution or timing state is inferred.
+    """
+    rankable_count = len(rankable_values)
+    if target_k < 1 or rankable_count < target_k:
+        raise StrategyRuntimeError("strategy_rankable_count_below_k")
+    if len(rankable_sids) != rankable_count:
+        raise StrategyRuntimeError("strategy_score_population_length_mismatch")
     # Canonical score-descending / Security-ascending order. NumPy arrays avoid
     # constructing one Pandas Series for every candidate in every decision.
     score_order = np.lexsort((rankable_sids, -rankable_values))
@@ -840,7 +882,9 @@ def _build_decision(
     group_starts[1:] = ordered_scores[1:] != ordered_scores[:-1]
     ranks = np.maximum.accumulate(np.where(group_starts, ordinal_ranks, 0))
     previous_text = {str(value) for value in previous}
-    buffer_limit = target_k + target_k // 2
+    if buffer_rank is not None and buffer_rank < target_k:
+        raise StrategyRuntimeError("holding_buffer_rank_must_be_at_least_top_k")
+    buffer_limit = buffer_rank if buffer_rank is not None else target_k
     retained = (
         np.fromiter(
             (security_sid in previous_text for security_sid in ordered_sids),
@@ -848,7 +892,7 @@ def _build_decision(
             count=rankable_count,
         )
         & (ranks <= buffer_limit)
-        & (selection_buffer == "half_k")
+        & (buffer_rank is not None)
     )
     priority_order = np.concatenate((np.flatnonzero(retained), np.flatnonzero(~retained)))
     priority_sids = ordered_sids[priority_order]
@@ -919,17 +963,7 @@ def _build_decision(
     total = sum(item.target_weight for item in positions)
     if not positions or not np.isclose(total, 1.0, rtol=0.0, atol=1e-12):
         raise StrategyRuntimeError("strategy_target_weights_do_not_sum_to_one")
-    return StrategyTargetDecision(
-        decision_session=decision_session,
-        execution_session=execution_session,
-        eligible_count=eligible_count,
-        rankable_count=rankable_count,
-        coverage_ratio=coverage,
-        target_k=target_k,
-        candidates=candidates,
-        positions=positions,
-        reserve_target_weight=0.0,
-    )
+    return candidates, positions
 
 
 def _ranking_population(

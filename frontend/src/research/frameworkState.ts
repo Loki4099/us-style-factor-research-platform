@@ -9,6 +9,8 @@ export interface BranchDraft {
   signals: Chain;
   frequencies: Frequency[];
   topK: number;
+  bufferEnabled?: boolean;
+  bufferRank?: number;
   exposure: number;
   rule: components["schemas"]["TimingRule-Input"];
 }
@@ -79,7 +81,7 @@ export function frameworkSelection(state: FrameworkWorkspace): FrameworkSelectio
     const b = state.branches[key];
     if (!b.enabled) continue;
     const common = {signals: {...b.signals, model: {...b.signals.model, ordered_signal_keys: b.signals.factors.map(f => f.signal_key)}}, frequencies: b.frequencies};
-    branches.push(key === "cross_sectional" ? {...common, framework: key, top_k: b.topK, allocation: "equal_weight_selected"} : {...common, framework: key, rule: b.rule, triggered_target_exposure_percent: b.exposure, neutral_target_exposure_percent: 100});
+    branches.push(key === "cross_sectional" ? {...common, framework: key, top_k: b.topK, ...(b.bufferEnabled ? {holding_buffer_rank: b.bufferRank} : {}), allocation: "equal_weight_selected"} : {...common, framework: key, rule: b.rule, triggered_target_exposure_percent: b.exposure, neutral_target_exposure_percent: 100});
   }
   return {schema_version: "v0.25.framework_experiment.v1", investment: state.investment, branches, execution: {composition: "latest_base_target_times_exposure", independent_timing_base: "equal_weight_eligible_investments_at_decision", simultaneous_update: "apply_both_then_net_once", execution: "next_legal_investment_session_open", cash: "zero_return_no_leverage"}};
 }
@@ -102,6 +104,7 @@ export function frameworkBlockers(state: FrameworkWorkspace): string[] {
     if (!b.signals.factors.length) errors.push(`${label}：选择因子 / Choose factors`);
     if (!b.frequencies.length) errors.push(`${label}：选择频率 / Choose frequency`);
     if (key === "cross_sectional" && (!Number.isInteger(b.topK) || b.topK <= 0)) errors.push(`${label}：K 必须为正整数 / K must be a positive integer`);
+    if (key === "cross_sectional" && b.bufferEnabled && (!Number.isInteger(b.bufferRank) || (b.bufferRank ?? 0) < b.topK)) errors.push(`${label}：缓冲排名上限必须为不小于 K 的整数 / Buffer rank must be an integer ≥ K`);
     if (key === "timing" && (!Number.isFinite(b.exposure) || b.exposure < 0 || b.exposure > 100)) errors.push(`${label}：仓位范围 0–100% / Exposure range 0–100%`);
   }
   return errors;

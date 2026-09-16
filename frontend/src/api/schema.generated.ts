@@ -1096,6 +1096,8 @@ export interface components {
             framework: "cross_sectional";
             /** Frequencies */
             frequencies: ("daily" | "weekly" | "monthly")[];
+            /** Holding Buffer Rank */
+            holding_buffer_rank?: number | null;
             signals: components["schemas"]["SignalChain"];
             /** Top K */
             top_k: number;

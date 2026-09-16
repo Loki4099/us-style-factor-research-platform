@@ -133,10 +133,13 @@ class BranchBase(StrictModel):
 class CrossSectionalBranch(BranchBase):
     framework: Literal["cross_sectional"]
     top_k: Annotated[StrictInt, Field(gt=0)]
+    holding_buffer_rank: Annotated[StrictInt, Field(gt=0)] | None = None
     allocation: Literal["equal_weight_selected"]
 
     @model_validator(mode="after")
     def validate_axis(self) -> CrossSectionalBranch:
+        if self.holding_buffer_rank is not None and self.holding_buffer_rank < self.top_k:
+            raise ValueError("holding_buffer_rank_must_be_at_least_top_k")
         if self.signals.output.axis != "investment_security":
             raise ValueError("cross_sectional_requires_investment_security_scores")
         return self

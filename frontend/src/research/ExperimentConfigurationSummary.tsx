@@ -15,6 +15,7 @@ export function ExperimentConfigurationSummary({request, zh}: {request: Framewor
     <div className="framework-grid">{branches.map(b => <article className="framework-notice" key={b.framework}>
       <h3>{b.framework === "timing" ? (zh ? "择时策略" : "Timing") : (zh ? "横截面策略" : "Cross-sectional")}</h3>
       <p>{b.frequencies.map(f => zh ? frequencies[f] : f).join(" / ")} · {b.framework === "cross_sectional" ? `Top-K: ${b.top_k}` : `${zh ? "触发后总仓位" : "Triggered exposure"}: ${b.triggered_target_exposure_percent}%`}</p>
+      {b.framework === "cross_sectional" && <p>{zh ? "持仓缓冲：" : "Holding buffer: "}{b.holding_buffer_rank == null ? (zh ? "关闭" : "Off") : (zh ? `原入选资产保留至第 ${b.holding_buffer_rank} 名` : `Retain selections through rank ${b.holding_buffer_rank}`)}</p>}
       {b.signals.sources.map(s => <div key={s.source_key}><strong>{zh ? "信号来源：" : "Signal source: "}</strong>{poolName(s.activation_channel)} · {subjects(s.selection)}
         <ul>{b.signals.factors.filter(f => f.source_key === s.source_key).map(f => <li key={f.signal_key}>{f.definition_id} · {f.transforms.length ? f.transforms.map(t => t.transform).join(" → ") : (zh ? "原始因子" : "Raw factor")}</li>)}</ul>
       </div>)}

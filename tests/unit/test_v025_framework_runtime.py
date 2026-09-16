@@ -325,3 +325,63 @@ def test_pending_factor_history_is_not_a_missing_qualified_score():
     assert not cross_sectional_eligible(inputs, days[0], frame)
     frame["factor_history_ready"] = True
     assert cross_sectional_eligible(inputs, days[0], frame)
+
+
+def test_manual_buffer_preserves_cross_selection_through_zero_timing_exposure():
+    doc, bundle, scores = fixture()
+    doc["branches"][0]["frequencies"] = ["daily"]
+    doc["branches"][0]["triggered_target_exposure_percent"] = 0
+    doc["branches"][1]["frequencies"] = ["daily"]
+    doc["branches"][1]["holding_buffer_rank"] = 2
+    cross = scores["cross_sectional"]
+    days = sorted(
+        d for d in cross.decision_id.unique() if d >= bundle.context.window.requested_start
+    )
+    last = sorted(cross.security_sid.unique())[-1]
+    cross["score"] = [
+        2.0 if (sid == last) == (day == days[0]) else 1.0
+        for day, sid in zip(cross.decision_id, cross.security_sid, strict=True)
+    ]
+    result = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), bundle, scores,
+        input_fingerprint="a" * 64,
+    )[0]
+    assert all(set(weights) == {last} for weights in result.trace.base_asset_weights if weights)
+    assert any(d.target.cash_weight == 1 for d in result.plan.decisions)
+    doc["branches"][1]["holding_buffer_rank"] = None
+    unbuffered = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), bundle, scores,
+        input_fingerprint="a" * 64,
+    )[0]
+    assert result.plan.fingerprint != unbuffered.plan.fingerprint
+    assert any(set(weights) != {last} for weights in unbuffered.trace.base_asset_weights if weights)
+
+
+@pytest.mark.parametrize("limit", [0, -1, 1.5, True])
+def test_manual_buffer_contract_rejects_invalid_rank(limit):
+    doc, _, _ = fixture()
+    doc["branches"][1]["holding_buffer_rank"] = limit
+    with pytest.raises(ValueError):
+        FrameworkExperimentSelection.model_validate(doc)
+
+
+def test_manual_buffer_contract_rejects_limit_below_k():
+    doc, _, _ = fixture()
+    doc["branches"][1].update(top_k=20, holding_buffer_rank=19)
+    with pytest.raises(ValueError, match="holding_buffer_rank_must_be_at_least_top_k"):
+        FrameworkExperimentSelection.model_validate(doc)
+
+
+def test_cross_boundary_ties_share_one_slot_between_two_assets():
+    doc, bundle, scores = fixture()
+    doc["branches"] = doc["branches"][1:]
+    doc["branches"][0]["frequencies"] = ["daily"]
+    scores["cross_sectional"]["score"] = 1.0
+    result = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), bundle,
+        {"cross_sectional": scores["cross_sectional"]}, input_fingerprint="a" * 64,
+    )[0]
+    assert result.plan.decisions
+    for decision in result.plan.decisions:
+        assert len(decision.target.asset_weights) == 2
+        assert all(weight == Decimal(".5") for _, weight in decision.target.asset_weights)

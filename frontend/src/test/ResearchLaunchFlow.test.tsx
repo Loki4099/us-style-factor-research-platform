@@ -73,7 +73,7 @@ test("investment changes never overwrite either branch's explicit source selecti
 
 test("framework enable and edit controls preserve manual parameters across routes", async () => {
   installApi(); window.history.replaceState({}, "", "/strategy-configuration"); render(<App />);
-  fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "7"}});
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "目标选股数量 K"}), {target: {value: "7"}});
   fireEvent.click(screen.getByRole("checkbox", {name: "启用 择时策略"}));
   fireEvent.click(screen.getByRole("button", {name: "编辑配置"}));
   fireEvent.change(screen.getByRole("spinbutton", {name: "触发后目标总仓位（%）"}), {target: {value: "30"}});
@@ -252,7 +252,7 @@ test("late compilation result never replaces edits made in another layer", async
   fireEvent.click(screen.getByRole("button", {name: "配置实验"}));
   await screen.findByText("配置校验进行中（尚未启动回测）");
   fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
-  fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "7"}});
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "目标选股数量 K"}), {target: {value: "7"}});
   finish(Response.json({compiled_id: COMPILED, fingerprint: "a".repeat(64), start: "2025-01-02", end: "2026-08-27", history_start: "2012-05-28", branch_count: 6, selection: {}}));
   await screen.findByText("配置校验完成（尚未启动回测）");
   fireEvent.click(screen.getByRole("link", {name: /6 · 实验/}));
@@ -273,7 +273,7 @@ test("late task submission preserves the latest draft and task link", async () =
   fireEvent.click(await screen.findByRole("button", {name: "开始实验"}));
   await screen.findByText("正在提交回测");
   fireEvent.click(screen.getByRole("link", {name: /2 · 策略框架/}));
-  fireEvent.change(await screen.findByRole("spinbutton", {name: "Top-K"}), {target: {value: "9"}});
+  fireEvent.change(await screen.findByRole("spinbutton", {name: "目标选股数量 K"}), {target: {value: "9"}});
   finish(Response.json({task_id: ID, compiled_id: COMPILED, status: "queued", stage: "queued", completed_units: 0, total_units: 6, updated_at: "2026-09-14T00:00:00Z"}, {status: 202}));
   await waitFor(() => expect(readFramework().taskIds).toContain(ID));
   expect(readFramework().branches.cross_sectional.topK).toBe(9);
@@ -371,3 +371,22 @@ test.each(["下一步 →", "6 · 实验"])(
     expect(screen.queryByRole("heading", {name: "实验会话已失效"})).not.toBeInTheDocument();
   },
 );
+
+
+test("buffer errors stay beside the field and prevent advancing after K changes", async () => {
+  installApi(); render(<App />);
+  fireEvent.click(await screen.findByRole("link", {name: /2 · 策略框架/}));
+  fireEvent.click(await screen.findByRole("checkbox", {name: "启用持仓缓冲"}));
+  const limit = screen.getByRole("spinbutton", {name: "原入选资产保留排名上限 B"});
+  expect(limit).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByRole("link", {name: "下一步 →"})).toHaveAttribute("aria-disabled", "true");
+  fireEvent.change(limit, {target: {value: "30"}});
+  expect(limit).toHaveAttribute("aria-invalid", "false");
+  fireEvent.change(screen.getByRole("spinbutton", {name: "目标选股数量 K"}), {target: {value: "40"}});
+  expect(limit).toHaveAttribute("aria-invalid", "true");
+  fireEvent.click(screen.getByRole("link", {name: "下一步 →"}));
+  expect(screen.getByRole("spinbutton", {name: "目标选股数量 K"})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", {name: "启用持仓缓冲"}));
+  expect(screen.queryByRole("spinbutton", {name: "原入选资产保留排名上限 B"})).not.toBeInTheDocument();
+  expect(readFramework().branches.cross_sectional.bufferRank).toBe(30);
+});

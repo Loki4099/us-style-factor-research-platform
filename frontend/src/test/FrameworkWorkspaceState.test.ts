@@ -49,3 +49,19 @@ test("zero exposure is allowed and invalid manual numbers block submission", () 
   expect(frameworkBlockers(state).some(e => e.includes("Exposure range"))).toBe(true);
   expect(frameworkBlockers(state).some(e => e.includes("positive integer"))).toBe(true);
 });
+
+
+test("manual buffer validates immediately and disabled buffer is omitted from execution", () => {
+  let state = blankFramework();
+  state = updateBranch(state, "cross_sectional", {topK: 20, bufferEnabled: true});
+  expect(frameworkBlockers(state).some(e => e.includes("缓冲"))).toBe(true);
+  state = updateBranch(state, "cross_sectional", {bufferRank: 30});
+  expect(frameworkBlockers(state).some(e => e.includes("缓冲"))).toBe(false);
+  expect(frameworkSelection(state).branches[0]).toMatchObject({holding_buffer_rank: 30});
+  state = updateBranch(state, "cross_sectional", {topK: 40});
+  expect(frameworkBlockers(state).some(e => e.includes("缓冲"))).toBe(true);
+  state = updateBranch(state, "cross_sectional", {bufferEnabled: false});
+  expect(frameworkBlockers(state).some(e => e.includes("缓冲"))).toBe(false);
+  expect(frameworkSelection(state).branches[0]).not.toHaveProperty("holding_buffer_rank");
+  expect(state.branches.cross_sectional.bufferRank).toBe(30);
+});
