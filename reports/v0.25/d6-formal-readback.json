@@ -1,0 +1,83 @@
+{
+  "status": "passed",
+  "health": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.25.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "ok",
+      "codes": []
+    },
+    "database_revision": "v025_p1_candidate_001"
+  },
+  "products": [
+    {
+      "product_key": "cn_etf_industry_m_ew3_k1_base",
+      "version_id": "0def3521-2bb9-5d12-a9c6-49bde9d95d68",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "version_id": "da42aba0-f2c5-5242-b8dd-85073f1ccafd",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "version_id": "df0b78c5-e945-521d-a1c3-f30af7ea52f0",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "version_id": "1cc922e6-928b-5b2c-b3a6-f7220f5bc6b5",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "version_id": "81ebaadd-80dc-53b1-849e-9dbcb0697131",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "version_id": "ed081dfd-c7f4-5a96-adc8-f53830b598b2",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "version_id": "195391ea-68ee-5212-81d5-37078b792402",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "version_id": "0fdc0d1d-a1f2-57c9-a179-dde14907cfa0",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "sp500_mom12_7_raw_defense",
+      "version_id": "71ff3340-1436-53f0-876c-825247e7e784",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "sp500_mom12_7_ridge_h5_defense",
+      "version_id": "ac8e6f18-1ef7-54e4-a54d-eaec0e595dcc",
+      "two_costs": true,
+      "recommendation_present": true
+    },
+    {
+      "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "version_id": "19990356-3289-5c70-be86-ca9a17bd2a00",
+      "two_costs": true,
+      "recommendation_present": true
+    }
+  ]
+}

@@ -31,12 +31,12 @@ $contractReleaseAttestationJson = (& $python (
     Join-Path $PSScriptRoot "validate_current_contract_release.py"
 )).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $contractReleaseAttestationJson) {
-    throw "Current v0.24 contract release validation failed"
+    throw "Current v0.25 contract release validation failed"
 }
 try {
     $contractReleaseAttestation = $contractReleaseAttestationJson | ConvertFrom-Json
 } catch {
-    throw "Current v0.24 contract release validation returned invalid JSON"
+    throw "Current v0.25 contract release validation returned invalid JSON"
 }
 if (
     $contractReleaseAttestation.status -ne "validated" -or
@@ -44,7 +44,7 @@ if (
     $contractReleaseAttestation.contract_version -ne "0.25.0" -or
     $contractReleaseAttestation.database_transition -ne "v025_verified_database_active"
 ) {
-    throw "Current v0.24 contract release validation returned a different release"
+    throw "Current v0.25 contract release validation returned a different release"
 }
 
 $runtimeAttestationJson = (& $python -c "import json, pathlib, style_rotation; from style_rotation.config.current_release import current_release_manifest; current=current_release_manifest(); print(json.dumps({'contract_version':current.system_version,'database_transition':current.database_transition,'module_root':str(pathlib.Path(style_rotation.__file__).resolve())},sort_keys=True,separators=(',',':'))) ").Trim()
@@ -287,9 +287,9 @@ if ((Get-Date) -ge $deadline) {
     } elseif (Test-Path -LiteralPath $stateFile) {
         Remove-Item -LiteralPath $stateFile
     }
-    throw "The required current v0.24 API service did not become ready"
+    throw "The required current v0.25 API service did not become ready"
 }
 Save-ServiceState
-Write-Output "Current v0.24 local services are ready at http://127.0.0.1:8000"
+Write-Output "Current v0.25 local services are ready at http://127.0.0.1:8000"
 Write-Output "Contract release attestation: $contractReleaseAttestationJson"
 Write-Output "Runtime attestation: $runtimeAttestationJson"

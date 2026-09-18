@@ -1,5 +1,28 @@
 # MigratoryBird — Reproducible Quantitative Research Platform
 
+## Current formal release: v0.25 (2026-09-18)
+
+The formal application is http://127.0.0.1:8000. Start it from this checkout using
+`scripts/start-services.ps1`; stop it using `scripts/stop-services.ps1`.
+The existing `migratorybird-v025-p1-postgres` Docker container must be running first.
+`deployment/active-runtime.json` binds this checkout to the verified database and data directories.
+It activates the immutable v0.25 build without rewriting its build-time candidate status or evidence.
+The former port 18525 candidate entrypoint is retired. Do not launch a second runtime.
+
+The current workflow is investment assets → enabled strategy frameworks → each framework's explicit
+signal sources, factors and aggregation → experiments → products. Cross-sectional Top-K (with optional
+rank buffer) and total-exposure timing can run independently or together, with daily/weekly/monthly
+frequency combinations. Eleven active products retain their accepted evidence and recorded substitutions.
+Product recommendations can be generated from the product page; this release does not start the old
+five-minute scheduler. Experiment tasks remain process-local across server restarts.
+
+Data and product evidence still reference the accepted worktree's data directory. Do not delete that
+directory during cleanup until those dependencies have been migrated and verified. See
+[formal switch record](reports/v0.25/d6-switch-progress.md). Full final regression and cleanup are separate
+follow-up stages. The sections below describe the historical v0.24 baseline, not current startup authority.
+
+## Historical v0.24 reference
+
 MigratoryBird is a local-first, versioned research platform for cross-sectional US and mainland
 China equity signals. It is designed to make the path from market data to a ranked portfolio inspectable and
 reproducible—not merely to produce another backtest chart.
@@ -11,7 +34,7 @@ implementation exposes the single v0.24 Asset Pool, factor/signal/model/strategy
 and browser-session API. The Product-owned PostgreSQL boundary and explicit experiment-promotion API
 are now active; recommendation execution and the Product frontend remain later work packages.
 
-**Current development release:** MigratoryBird v0.24. Pre-v0.24 contracts are retired and are not
+**Historical development release:** MigratoryBird v0.24. Pre-v0.24 contracts are retired and are not
 supported as compatibility surfaces.
 
 > **Research software only.** This is not a live-trading system or investment advice. Large market
@@ -272,7 +295,7 @@ pnpm run build
 cd ..
 ```
 
-### Current v0.24 governance runtime
+### Historical v0.24 governance runtime (not the current launch configuration)
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\validate_current_contract_release.py

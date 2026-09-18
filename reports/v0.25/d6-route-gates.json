@@ -1,0 +1,9 @@
+{
+  "old_write_status": {
+    "/api/v2/current/experiment-compilations": 410,
+    "/api/v2/current/experiment-tasks": 410,
+    "/api/v2/current/products/invalid/timing/run": 410
+  },
+  "framework_schema_present": true,
+  "malformed_framework_request_rejected": true
+}

@@ -126,10 +126,6 @@ export function ProductsPage() {
   const legacyKey = search.get("product");
   const selectedKey = productKey ?? null;
   const selectedVersion = search.get("version") ?? undefined;
-  const timingAvailability = useQuery({
-    queryKey: ["product-timing-availability"], queryFn: api.productTimingAvailability,
-    staleTime: 0, retry: false,
-  });
   const catalogParams = new URLSearchParams();
   for (const key of ["lang", "market", "asset"]) {
     if (search.get(key)) catalogParams.set(key, search.get(key)!);
@@ -139,6 +135,12 @@ export function ProductsPage() {
     queryKey: ["product", selectedKey, selectedVersion],
     queryFn: () => api.product(selectedKey!, selectedVersion),
     enabled: Boolean(selectedKey),
+  });
+  const isFrameworkProduct = Boolean(detail.data?.method.strategy.framework_configuration);
+  const timingAvailability = useQuery({
+    queryKey: ["product-timing-availability"], queryFn: api.productTimingAvailability,
+    enabled: Boolean(detail.data) && !isFrameworkProduct,
+    staleTime: 0, retry: false,
   });
   // New framework versions use the unified recommendation path, even when
   // an older version of the same product has a legacy timing binding.
@@ -292,7 +294,7 @@ export function ProductsPage() {
                   <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("activate")}>{t("product.activate")} · v{detail.data.versions.find(item => item.product_version_id === detail.data.selected_version_id)?.version_number}</button>}
                 {!timingBinding && <button
                   className="primary"
-                  disabled={run.isPending || timingAvailability.isPending || timingAvailability.isError
+                  disabled={run.isPending || (!isFrameworkProduct && (timingAvailability.isPending || timingAvailability.isError))
                     || detail.data.summary.lifecycle_state !== "active"
                     || detail.data.selected_version_id !== detail.data.summary.active_product_version_id}
                   onClick={() => run.mutate()}
@@ -321,7 +323,7 @@ export function ProductsPage() {
             <code>{errorText(mutationError)}</code>
           </section>}
 
-          {timingAvailability.isError && <p role="alert">{t("timing.availabilityFailed")}</p>}
+          {!isFrameworkProduct && timingAvailability.isError && <p role="alert">{t("timing.availabilityFailed")}</p>}
           {timingBinding && timingBinding.product_version_id !== detail.data.selected_version_id
             && <p role="status">{t("timing.versionChanged")}</p>}
           {timingBinding?.product_version_id === detail.data.selected_version_id &&

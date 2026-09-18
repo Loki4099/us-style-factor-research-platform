@@ -276,6 +276,7 @@ test("Product page closes the method, evidence, allocation, and run-management l
   expect(screen.getByRole("button", { name: "20 bps / side" })).toBeInTheDocument();
   expect(screen.getByText("historical_membership_retrospective")).toBeInTheDocument();
 
+  await waitFor(() => expect(screen.getByRole("button", { name: "立即生成推荐" })).toBeEnabled());
   fireEvent.click(screen.getByRole("button", { name: "立即生成推荐" }));
   await waitFor(() => expect(calls).toContainEqual({
     url: `/api/v2/current/products/${PRODUCT_KEY}/run`,
@@ -390,10 +391,11 @@ test("an active product can activate a different selected version without runnin
 });
 
 
-test("framework version ignores a legacy timing binding for the same product", async () => {
-  installApi(true);
+test.each([false, true])("framework version is independent of legacy timing availability failure=%s", async (unavailable) => {
+  const calls = installApi(true);
   const original = globalThis.fetch;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (unavailable && String(input).endsWith("/product-timing")) return Response.json({}, {status: 503});
     const response = await original(input, init);
     if (String(input).startsWith(`/api/v2/current/products/${PRODUCT_KEY}?`)) {
       const body = await response.json();
@@ -408,5 +410,6 @@ test("framework version ignores a legacy timing binding for the same product", a
   render(<App />);
   expect(await screen.findByRole("heading", {name: "上游配置总览"})).toBeInTheDocument();
   expect(screen.getByRole("button", {name: "立即生成推荐"})).toBeEnabled();
+  expect(calls.some(call => call.url.endsWith("/product-timing"))).toBe(false);
   expect(screen.queryByText("当前择时绑定与所选版本不同，请切换到当前产品版本。")).not.toBeInTheDocument();
 });

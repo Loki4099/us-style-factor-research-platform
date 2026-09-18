@@ -10,6 +10,10 @@ from uuid import UUID
 
 
 def application():
+    from style_rotation.config.current_release import current_release_manifest
+
+    if current_release_manifest().system_version == "0.25.0":
+        raise ValueError("candidate_entrypoint_retired_use_start_services")
     root = Path(__file__).resolve().parents[1]
     output = root / "data/v025-p1"
     database = (
