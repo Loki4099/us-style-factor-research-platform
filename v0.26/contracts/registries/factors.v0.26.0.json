@@ -69,6 +69,7 @@
           "en": "5-session Cumulative return",
           "zh": "5日累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -96,6 +97,7 @@
           "en": "20-session Cumulative return",
           "zh": "20日累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -123,6 +125,7 @@
           "en": "60-session Cumulative return",
           "zh": "60日累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -150,6 +153,7 @@
           "en": "120-session Cumulative return",
           "zh": "120日累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -177,6 +181,7 @@
           "en": "252-session Cumulative return",
           "zh": "252日累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -204,6 +209,7 @@
           "en": "Return from 120 to 20 sessions ago",
           "zh": "120日至20日前累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -231,6 +237,7 @@
           "en": "Return from 252 to 20 sessions ago",
           "zh": "252日至20日前累计收益率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -258,6 +265,7 @@
           "en": "20/60-session moving-average gap",
           "zh": "20日与60日均线比值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -285,6 +293,7 @@
           "en": "60/120-session moving-average gap",
           "zh": "60日与120日均线比值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -312,6 +321,7 @@
           "en": "1/50-session moving-average gap",
           "zh": "1日与50日均线比值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -339,6 +349,7 @@
           "en": "1/200-session moving-average gap",
           "zh": "1日与200日均线比值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -366,6 +377,7 @@
           "en": "50/200-session moving-average gap",
           "zh": "50日与200日均线比值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -393,6 +405,7 @@
           "en": "14-session Relative strength index",
           "zh": "14日相对强弱指标"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -420,6 +433,7 @@
           "en": "60-session Log-return skewness",
           "zh": "60日对数收益偏度"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -447,6 +461,7 @@
           "en": "120-session Log-return skewness",
           "zh": "120日对数收益偏度"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -474,6 +489,7 @@
           "en": "120-session Log-return excess kurtosis",
           "zh": "120日对数收益超额峰度"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -501,6 +517,7 @@
           "en": "252-session Log-return excess kurtosis",
           "zh": "252日对数收益超额峰度"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -528,6 +545,7 @@
           "en": "20-session Annualized log-return volatility",
           "zh": "20日年化对数收益波动率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -555,6 +573,7 @@
           "en": "20-session Annualized downside deviation",
           "zh": "20日年化下行偏差"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -582,6 +601,7 @@
           "en": "60-session Annualized log-return volatility",
           "zh": "60日年化对数收益波动率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -609,6 +629,7 @@
           "en": "60-session Annualized downside deviation",
           "zh": "60日年化下行偏差"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -636,6 +657,7 @@
           "en": "60-session Maximum drawdown",
           "zh": "60日最大回撤"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -663,6 +685,7 @@
           "en": "120-session Maximum drawdown",
           "zh": "120日最大回撤"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -695,6 +718,7 @@
           "en": "20-session Traded-value deviation from mean",
           "zh": "20日成交额相对均值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -732,6 +756,7 @@
           "en": "20-session Amihud illiquidity",
           "zh": "20日Amihud非流动性"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -764,6 +789,7 @@
           "en": "60-session Traded-value deviation from mean",
           "zh": "60日成交额相对均值偏离"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -801,6 +827,7 @@
           "en": "60-session Amihud illiquidity",
           "zh": "60日Amihud非流动性"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -828,6 +855,7 @@
           "en": "Percentage price oscillator histogram (fast 12 / slow 26 / signal 9)",
           "zh": "百分比价格振荡柱（快12/慢26/信号9）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -859,6 +887,7 @@
           "en": "Candle body / open (KMID)",
           "zh": "开收盘实体相对开盘价（KMID）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -895,6 +924,7 @@
           "en": "High-low range / open (KLEN)",
           "zh": "日内振幅相对开盘价（KLEN）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -936,6 +966,7 @@
           "en": "Candle body / high-low range (KMID2)",
           "zh": "实体占日内振幅比例（KMID2）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -972,6 +1003,7 @@
           "en": "Upper shadow / open (KUP)",
           "zh": "上影线相对开盘价（KUP）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1013,6 +1045,7 @@
           "en": "Upper shadow / high-low range (KUP2)",
           "zh": "上影线占日内振幅比例（KUP2）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1049,6 +1082,7 @@
           "en": "Lower shadow / open (KLOW)",
           "zh": "下影线相对开盘价（KLOW）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1090,6 +1124,7 @@
           "en": "Lower shadow / high-low range (KLOW2)",
           "zh": "下影线占日内振幅比例（KLOW2）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1131,6 +1166,7 @@
           "en": "Twice close minus high and low / open (KSFT)",
           "zh": "收盘偏离区间中点相对开盘价（KSFT）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1167,6 +1203,7 @@
           "en": "Centered close position in high-low range (KSFT2)",
           "zh": "收盘在日内区间的中心化位置（KSFT2）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1199,6 +1236,7 @@
           "en": "Open / close (OPEN0)",
           "zh": "开盘价相对收盘价（OPEN0）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1231,6 +1269,7 @@
           "en": "High / close (HIGH0)",
           "zh": "最高价相对收盘价（HIGH0）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1263,6 +1302,7 @@
           "en": "Low / close (LOW0)",
           "zh": "最低价相对收盘价（LOW0）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1290,6 +1330,7 @@
           "en": "5-session Historical close / current close (ROC5)",
           "zh": "5日历史价格相对当前价格（ROC5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1317,6 +1358,7 @@
           "en": "10-session Historical close / current close (ROC10)",
           "zh": "10日历史价格相对当前价格（ROC10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1344,6 +1386,7 @@
           "en": "20-session Historical close / current close (ROC20)",
           "zh": "20日历史价格相对当前价格（ROC20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1371,6 +1414,7 @@
           "en": "30-session Historical close / current close (ROC30)",
           "zh": "30日历史价格相对当前价格（ROC30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1398,6 +1442,7 @@
           "en": "60-session Historical close / current close (ROC60)",
           "zh": "60日历史价格相对当前价格（ROC60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1425,6 +1470,7 @@
           "en": "5-session Mean close / current close (MA5)",
           "zh": "5日均价相对当前价格（MA5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1452,6 +1498,7 @@
           "en": "10-session Mean close / current close (MA10)",
           "zh": "10日均价相对当前价格（MA10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1479,6 +1526,7 @@
           "en": "20-session Mean close / current close (MA20)",
           "zh": "20日均价相对当前价格（MA20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1506,6 +1554,7 @@
           "en": "30-session Mean close / current close (MA30)",
           "zh": "30日均价相对当前价格（MA30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1533,6 +1582,7 @@
           "en": "60-session Mean close / current close (MA60)",
           "zh": "60日均价相对当前价格（MA60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1560,6 +1610,7 @@
           "en": "5-session Price standard deviation / current close (STD5)",
           "zh": "5日价格标准差相对当前价格（STD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1587,6 +1638,7 @@
           "en": "10-session Price standard deviation / current close (STD10)",
           "zh": "10日价格标准差相对当前价格（STD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1614,6 +1666,7 @@
           "en": "20-session Price standard deviation / current close (STD20)",
           "zh": "20日价格标准差相对当前价格（STD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1641,6 +1694,7 @@
           "en": "30-session Price standard deviation / current close (STD30)",
           "zh": "30日价格标准差相对当前价格（STD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1668,6 +1722,7 @@
           "en": "60-session Price standard deviation / current close (STD60)",
           "zh": "60日价格标准差相对当前价格（STD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1695,6 +1750,7 @@
           "en": "5-session Price-on-time slope / current close (BETA5)",
           "zh": "5日价格时间趋势斜率（BETA5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1722,6 +1778,7 @@
           "en": "10-session Price-on-time slope / current close (BETA10)",
           "zh": "10日价格时间趋势斜率（BETA10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1749,6 +1806,7 @@
           "en": "20-session Price-on-time slope / current close (BETA20)",
           "zh": "20日价格时间趋势斜率（BETA20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1776,6 +1834,7 @@
           "en": "30-session Price-on-time slope / current close (BETA30)",
           "zh": "30日价格时间趋势斜率（BETA30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1803,6 +1862,7 @@
           "en": "60-session Price-on-time slope / current close (BETA60)",
           "zh": "60日价格时间趋势斜率（BETA60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1830,6 +1890,7 @@
           "en": "5-session Price-on-time R squared (RSQR5)",
           "zh": "5日价格时间趋势拟合优度（RSQR5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1857,6 +1918,7 @@
           "en": "10-session Price-on-time R squared (RSQR10)",
           "zh": "10日价格时间趋势拟合优度（RSQR10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1884,6 +1946,7 @@
           "en": "20-session Price-on-time R squared (RSQR20)",
           "zh": "20日价格时间趋势拟合优度（RSQR20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1911,6 +1974,7 @@
           "en": "30-session Price-on-time R squared (RSQR30)",
           "zh": "30日价格时间趋势拟合优度（RSQR30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1938,6 +2002,7 @@
           "en": "60-session Price-on-time R squared (RSQR60)",
           "zh": "60日价格时间趋势拟合优度（RSQR60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1965,6 +2030,7 @@
           "en": "5-session Price-on-time residual / current close (RESI5)",
           "zh": "5日价格时间趋势残差（RESI5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -1992,6 +2058,7 @@
           "en": "10-session Price-on-time residual / current close (RESI10)",
           "zh": "10日价格时间趋势残差（RESI10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2019,6 +2086,7 @@
           "en": "20-session Price-on-time residual / current close (RESI20)",
           "zh": "20日价格时间趋势残差（RESI20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2046,6 +2114,7 @@
           "en": "30-session Price-on-time residual / current close (RESI30)",
           "zh": "30日价格时间趋势残差（RESI30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2073,6 +2142,7 @@
           "en": "60-session Price-on-time residual / current close (RESI60)",
           "zh": "60日价格时间趋势残差（RESI60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2105,6 +2175,7 @@
           "en": "5-session Rolling high / current close (MAX5)",
           "zh": "5日区间最高价相对当前价格（MAX5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2137,6 +2208,7 @@
           "en": "10-session Rolling high / current close (MAX10)",
           "zh": "10日区间最高价相对当前价格（MAX10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2169,6 +2241,7 @@
           "en": "20-session Rolling high / current close (MAX20)",
           "zh": "20日区间最高价相对当前价格（MAX20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2201,6 +2274,7 @@
           "en": "30-session Rolling high / current close (MAX30)",
           "zh": "30日区间最高价相对当前价格（MAX30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2233,6 +2307,7 @@
           "en": "60-session Rolling high / current close (MAX60)",
           "zh": "60日区间最高价相对当前价格（MAX60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2265,6 +2340,7 @@
           "en": "5-session Rolling low / current close (MIN5)",
           "zh": "5日区间最低价相对当前价格（MIN5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2297,6 +2373,7 @@
           "en": "10-session Rolling low / current close (MIN10)",
           "zh": "10日区间最低价相对当前价格（MIN10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2329,6 +2406,7 @@
           "en": "20-session Rolling low / current close (MIN20)",
           "zh": "20日区间最低价相对当前价格（MIN20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2361,6 +2439,7 @@
           "en": "30-session Rolling low / current close (MIN30)",
           "zh": "30日区间最低价相对当前价格（MIN30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2393,6 +2472,7 @@
           "en": "60-session Rolling low / current close (MIN60)",
           "zh": "60日区间最低价相对当前价格（MIN60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2420,6 +2500,7 @@
           "en": "5-session 80th price percentile / current close (QTLU5)",
           "zh": "5日价格上分位数相对当前价格（QTLU5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2447,6 +2528,7 @@
           "en": "10-session 80th price percentile / current close (QTLU10)",
           "zh": "10日价格上分位数相对当前价格（QTLU10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2474,6 +2556,7 @@
           "en": "20-session 80th price percentile / current close (QTLU20)",
           "zh": "20日价格上分位数相对当前价格（QTLU20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2501,6 +2584,7 @@
           "en": "30-session 80th price percentile / current close (QTLU30)",
           "zh": "30日价格上分位数相对当前价格（QTLU30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2528,6 +2612,7 @@
           "en": "60-session 80th price percentile / current close (QTLU60)",
           "zh": "60日价格上分位数相对当前价格（QTLU60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2555,6 +2640,7 @@
           "en": "5-session 20th price percentile / current close (QTLD5)",
           "zh": "5日价格下分位数相对当前价格（QTLD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2582,6 +2668,7 @@
           "en": "10-session 20th price percentile / current close (QTLD10)",
           "zh": "10日价格下分位数相对当前价格（QTLD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2609,6 +2696,7 @@
           "en": "20-session 20th price percentile / current close (QTLD20)",
           "zh": "20日价格下分位数相对当前价格（QTLD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2636,6 +2724,7 @@
           "en": "30-session 20th price percentile / current close (QTLD30)",
           "zh": "30日价格下分位数相对当前价格（QTLD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2663,6 +2752,7 @@
           "en": "60-session 20th price percentile / current close (QTLD60)",
           "zh": "60日价格下分位数相对当前价格（QTLD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2690,6 +2780,7 @@
           "en": "5-session Time-series price rank (RANK5)",
           "zh": "5日当前价格时序排名（RANK5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2717,6 +2808,7 @@
           "en": "10-session Time-series price rank (RANK10)",
           "zh": "10日当前价格时序排名（RANK10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2744,6 +2836,7 @@
           "en": "20-session Time-series price rank (RANK20)",
           "zh": "20日当前价格时序排名（RANK20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2771,6 +2864,7 @@
           "en": "30-session Time-series price rank (RANK30)",
           "zh": "30日当前价格时序排名（RANK30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2798,6 +2892,7 @@
           "en": "60-session Time-series price rank (RANK60)",
           "zh": "60日当前价格时序排名（RANK60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2835,6 +2930,7 @@
           "en": "5-session Close position in rolling range (RSV5)",
           "zh": "5日收盘价区间位置（RSV5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2872,6 +2968,7 @@
           "en": "10-session Close position in rolling range (RSV10)",
           "zh": "10日收盘价区间位置（RSV10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2909,6 +3006,7 @@
           "en": "20-session Close position in rolling range (RSV20)",
           "zh": "20日收盘价区间位置（RSV20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2946,6 +3044,7 @@
           "en": "30-session Close position in rolling range (RSV30)",
           "zh": "30日收盘价区间位置（RSV30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -2983,6 +3082,7 @@
           "en": "60-session Close position in rolling range (RSV60)",
           "zh": "60日收盘价区间位置（RSV60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3010,6 +3110,7 @@
           "en": "5-session Relative timing of rolling high (IMAX5)",
           "zh": "5日区间最高价出现时序（IMAX5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3037,6 +3138,7 @@
           "en": "10-session Relative timing of rolling high (IMAX10)",
           "zh": "10日区间最高价出现时序（IMAX10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3064,6 +3166,7 @@
           "en": "20-session Relative timing of rolling high (IMAX20)",
           "zh": "20日区间最高价出现时序（IMAX20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3091,6 +3194,7 @@
           "en": "30-session Relative timing of rolling high (IMAX30)",
           "zh": "30日区间最高价出现时序（IMAX30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3118,6 +3222,7 @@
           "en": "60-session Relative timing of rolling high (IMAX60)",
           "zh": "60日区间最高价出现时序（IMAX60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3145,6 +3250,7 @@
           "en": "5-session Relative timing of rolling low (IMIN5)",
           "zh": "5日区间最低价出现时序（IMIN5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3172,6 +3278,7 @@
           "en": "10-session Relative timing of rolling low (IMIN10)",
           "zh": "10日区间最低价出现时序（IMIN10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3199,6 +3306,7 @@
           "en": "20-session Relative timing of rolling low (IMIN20)",
           "zh": "20日区间最低价出现时序（IMIN20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3226,6 +3334,7 @@
           "en": "30-session Relative timing of rolling low (IMIN30)",
           "zh": "30日区间最低价出现时序（IMIN30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3253,6 +3362,7 @@
           "en": "60-session Relative timing of rolling low (IMIN60)",
           "zh": "60日区间最低价出现时序（IMIN60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3285,6 +3395,7 @@
           "en": "5-session High-low timing difference (IMXD5)",
           "zh": "5日区间高低点时序差（IMXD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3317,6 +3428,7 @@
           "en": "10-session High-low timing difference (IMXD10)",
           "zh": "10日区间高低点时序差（IMXD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3349,6 +3461,7 @@
           "en": "20-session High-low timing difference (IMXD20)",
           "zh": "20日区间高低点时序差（IMXD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3381,6 +3494,7 @@
           "en": "30-session High-low timing difference (IMXD30)",
           "zh": "30日区间高低点时序差（IMXD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3413,6 +3527,7 @@
           "en": "60-session High-low timing difference (IMXD60)",
           "zh": "60日区间高低点时序差（IMXD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3450,6 +3565,7 @@
           "en": "5-session Price and log-volume correlation (CORR5)",
           "zh": "5日价格与对数成交量相关性（CORR5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3487,6 +3603,7 @@
           "en": "10-session Price and log-volume correlation (CORR10)",
           "zh": "10日价格与对数成交量相关性（CORR10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3524,6 +3641,7 @@
           "en": "20-session Price and log-volume correlation (CORR20)",
           "zh": "20日价格与对数成交量相关性（CORR20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3561,6 +3679,7 @@
           "en": "30-session Price and log-volume correlation (CORR30)",
           "zh": "30日价格与对数成交量相关性（CORR30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3598,6 +3717,7 @@
           "en": "60-session Price and log-volume correlation (CORR60)",
           "zh": "60日价格与对数成交量相关性（CORR60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3635,6 +3755,7 @@
           "en": "5-session Price-ratio and log-volume-ratio correlation (CORD5)",
           "zh": "5日价格比值与对数成交量比值相关性（CORD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3672,6 +3793,7 @@
           "en": "10-session Price-ratio and log-volume-ratio correlation (CORD10)",
           "zh": "10日价格比值与对数成交量比值相关性（CORD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3709,6 +3831,7 @@
           "en": "20-session Price-ratio and log-volume-ratio correlation (CORD20)",
           "zh": "20日价格比值与对数成交量比值相关性（CORD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3746,6 +3869,7 @@
           "en": "30-session Price-ratio and log-volume-ratio correlation (CORD30)",
           "zh": "30日价格比值与对数成交量比值相关性（CORD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3783,6 +3907,7 @@
           "en": "60-session Price-ratio and log-volume-ratio correlation (CORD60)",
           "zh": "60日价格比值与对数成交量比值相关性（CORD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3810,6 +3935,7 @@
           "en": "5-session Up-day frequency (CNTP5)",
           "zh": "5日上涨日比例（CNTP5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3837,6 +3963,7 @@
           "en": "10-session Up-day frequency (CNTP10)",
           "zh": "10日上涨日比例（CNTP10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3864,6 +3991,7 @@
           "en": "20-session Up-day frequency (CNTP20)",
           "zh": "20日上涨日比例（CNTP20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3891,6 +4019,7 @@
           "en": "30-session Up-day frequency (CNTP30)",
           "zh": "30日上涨日比例（CNTP30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3918,6 +4047,7 @@
           "en": "60-session Up-day frequency (CNTP60)",
           "zh": "60日上涨日比例（CNTP60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3945,6 +4075,7 @@
           "en": "5-session Down-day frequency (CNTN5)",
           "zh": "5日下跌日比例（CNTN5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3972,6 +4103,7 @@
           "en": "10-session Down-day frequency (CNTN10)",
           "zh": "10日下跌日比例（CNTN10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -3999,6 +4131,7 @@
           "en": "20-session Down-day frequency (CNTN20)",
           "zh": "20日下跌日比例（CNTN20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4026,6 +4159,7 @@
           "en": "30-session Down-day frequency (CNTN30)",
           "zh": "30日下跌日比例（CNTN30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4053,6 +4187,7 @@
           "en": "60-session Down-day frequency (CNTN60)",
           "zh": "60日下跌日比例（CNTN60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4080,6 +4215,7 @@
           "en": "5-session Up-minus-down day frequency (CNTD5)",
           "zh": "5日涨跌日比例差（CNTD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4107,6 +4243,7 @@
           "en": "10-session Up-minus-down day frequency (CNTD10)",
           "zh": "10日涨跌日比例差（CNTD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4134,6 +4271,7 @@
           "en": "20-session Up-minus-down day frequency (CNTD20)",
           "zh": "20日涨跌日比例差（CNTD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4161,6 +4299,7 @@
           "en": "30-session Up-minus-down day frequency (CNTD30)",
           "zh": "30日涨跌日比例差（CNTD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4188,6 +4327,7 @@
           "en": "60-session Up-minus-down day frequency (CNTD60)",
           "zh": "60日涨跌日比例差（CNTD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4215,6 +4355,7 @@
           "en": "5-session Positive price-change share (SUMP5)",
           "zh": "5日上涨价格变化占比（SUMP5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4242,6 +4383,7 @@
           "en": "10-session Positive price-change share (SUMP10)",
           "zh": "10日上涨价格变化占比（SUMP10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4269,6 +4411,7 @@
           "en": "20-session Positive price-change share (SUMP20)",
           "zh": "20日上涨价格变化占比（SUMP20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4296,6 +4439,7 @@
           "en": "30-session Positive price-change share (SUMP30)",
           "zh": "30日上涨价格变化占比（SUMP30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4323,6 +4467,7 @@
           "en": "60-session Positive price-change share (SUMP60)",
           "zh": "60日上涨价格变化占比（SUMP60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4350,6 +4495,7 @@
           "en": "5-session Negative price-change share (SUMN5)",
           "zh": "5日下跌价格变化占比（SUMN5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4377,6 +4523,7 @@
           "en": "10-session Negative price-change share (SUMN10)",
           "zh": "10日下跌价格变化占比（SUMN10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4404,6 +4551,7 @@
           "en": "20-session Negative price-change share (SUMN20)",
           "zh": "20日下跌价格变化占比（SUMN20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4431,6 +4579,7 @@
           "en": "30-session Negative price-change share (SUMN30)",
           "zh": "30日下跌价格变化占比（SUMN30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4458,6 +4607,7 @@
           "en": "60-session Negative price-change share (SUMN60)",
           "zh": "60日下跌价格变化占比（SUMN60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4485,6 +4635,7 @@
           "en": "5-session Net price-change intensity (SUMD5)",
           "zh": "5日净价格变化强度（SUMD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4512,6 +4663,7 @@
           "en": "10-session Net price-change intensity (SUMD10)",
           "zh": "10日净价格变化强度（SUMD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4539,6 +4691,7 @@
           "en": "20-session Net price-change intensity (SUMD20)",
           "zh": "20日净价格变化强度（SUMD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4566,6 +4719,7 @@
           "en": "30-session Net price-change intensity (SUMD30)",
           "zh": "30日净价格变化强度（SUMD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4593,6 +4747,7 @@
           "en": "60-session Net price-change intensity (SUMD60)",
           "zh": "60日净价格变化强度（SUMD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4625,6 +4780,7 @@
           "en": "5-session Mean volume / current volume (VMA5)",
           "zh": "5日均量相对当前成交量（VMA5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4657,6 +4813,7 @@
           "en": "10-session Mean volume / current volume (VMA10)",
           "zh": "10日均量相对当前成交量（VMA10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4689,6 +4846,7 @@
           "en": "20-session Mean volume / current volume (VMA20)",
           "zh": "20日均量相对当前成交量（VMA20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4721,6 +4879,7 @@
           "en": "30-session Mean volume / current volume (VMA30)",
           "zh": "30日均量相对当前成交量（VMA30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4753,6 +4912,7 @@
           "en": "60-session Mean volume / current volume (VMA60)",
           "zh": "60日均量相对当前成交量（VMA60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4785,6 +4945,7 @@
           "en": "5-session Volume standard deviation / current volume (VSTD5)",
           "zh": "5日成交量标准差相对当前成交量（VSTD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4817,6 +4978,7 @@
           "en": "10-session Volume standard deviation / current volume (VSTD10)",
           "zh": "10日成交量标准差相对当前成交量（VSTD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4849,6 +5011,7 @@
           "en": "20-session Volume standard deviation / current volume (VSTD20)",
           "zh": "20日成交量标准差相对当前成交量（VSTD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4881,6 +5044,7 @@
           "en": "30-session Volume standard deviation / current volume (VSTD30)",
           "zh": "30日成交量标准差相对当前成交量（VSTD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4913,6 +5077,7 @@
           "en": "60-session Volume standard deviation / current volume (VSTD60)",
           "zh": "60日成交量标准差相对当前成交量（VSTD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4950,6 +5115,7 @@
           "en": "5-session Coefficient of variation of absolute return times volume (WVMA5)",
           "zh": "5日绝对收益乘成交量的变异系数（WVMA5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -4987,6 +5153,7 @@
           "en": "10-session Coefficient of variation of absolute return times volume (WVMA10)",
           "zh": "10日绝对收益乘成交量的变异系数（WVMA10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5024,6 +5191,7 @@
           "en": "20-session Coefficient of variation of absolute return times volume (WVMA20)",
           "zh": "20日绝对收益乘成交量的变异系数（WVMA20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5061,6 +5229,7 @@
           "en": "30-session Coefficient of variation of absolute return times volume (WVMA30)",
           "zh": "30日绝对收益乘成交量的变异系数（WVMA30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5098,6 +5267,7 @@
           "en": "60-session Coefficient of variation of absolute return times volume (WVMA60)",
           "zh": "60日绝对收益乘成交量的变异系数（WVMA60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5130,6 +5300,7 @@
           "en": "5-session Positive volume-change share (VSUMP5)",
           "zh": "5日成交量增加幅度占比（VSUMP5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5162,6 +5333,7 @@
           "en": "10-session Positive volume-change share (VSUMP10)",
           "zh": "10日成交量增加幅度占比（VSUMP10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5194,6 +5366,7 @@
           "en": "20-session Positive volume-change share (VSUMP20)",
           "zh": "20日成交量增加幅度占比（VSUMP20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5226,6 +5399,7 @@
           "en": "30-session Positive volume-change share (VSUMP30)",
           "zh": "30日成交量增加幅度占比（VSUMP30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5258,6 +5432,7 @@
           "en": "60-session Positive volume-change share (VSUMP60)",
           "zh": "60日成交量增加幅度占比（VSUMP60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5290,6 +5465,7 @@
           "en": "5-session Negative volume-change share (VSUMN5)",
           "zh": "5日成交量减少幅度占比（VSUMN5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5322,6 +5498,7 @@
           "en": "10-session Negative volume-change share (VSUMN10)",
           "zh": "10日成交量减少幅度占比（VSUMN10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5354,6 +5531,7 @@
           "en": "20-session Negative volume-change share (VSUMN20)",
           "zh": "20日成交量减少幅度占比（VSUMN20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5386,6 +5564,7 @@
           "en": "30-session Negative volume-change share (VSUMN30)",
           "zh": "30日成交量减少幅度占比（VSUMN30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5418,6 +5597,7 @@
           "en": "60-session Negative volume-change share (VSUMN60)",
           "zh": "60日成交量减少幅度占比（VSUMN60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5450,6 +5630,7 @@
           "en": "5-session Net volume-change intensity (VSUMD5)",
           "zh": "5日净成交量变化强度（VSUMD5）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5482,6 +5663,7 @@
           "en": "10-session Net volume-change intensity (VSUMD10)",
           "zh": "10日净成交量变化强度（VSUMD10）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5514,6 +5696,7 @@
           "en": "20-session Net volume-change intensity (VSUMD20)",
           "zh": "20日净成交量变化强度（VSUMD20）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5546,6 +5729,7 @@
           "en": "30-session Net volume-change intensity (VSUMD30)",
           "zh": "30日净成交量变化强度（VSUMD30）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5578,6 +5762,7 @@
           "en": "60-session Net volume-change intensity (VSUMD60)",
           "zh": "60日净成交量变化强度（VSUMD60）"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5605,6 +5790,7 @@
           "en": "255-session return momentum",
           "zh": "255日累计收益动量"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5632,6 +5818,7 @@
           "en": "Momentum from 252 to 21 sessions ago",
           "zh": "252日至21日前区间动量"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5663,6 +5850,7 @@
           "en": "Momentum from 252 to 126 sessions ago",
           "zh": "252日至126日前区间动量"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5690,6 +5878,7 @@
           "en": "Close / 252-session maximum close",
           "zh": "收盘价相对252日最高收盘价"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5717,6 +5906,7 @@
           "en": "21-session short reversal return",
           "zh": "21日短期反转收益"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5749,6 +5939,7 @@
           "en": "Five-year same-month market-relative return",
           "zh": "过去5年同月相对市场收益"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5781,6 +5972,7 @@
           "en": "Market beta from long-horizon correlation and volatility",
           "zh": "长期相关性与波动率估计的市场贝塔"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5808,6 +6000,7 @@
           "en": "Maximum daily return over 21 sessions",
           "zh": "21日内最大单日收益"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5845,6 +6038,7 @@
           "en": "252-session Amihud illiquidity",
           "zh": "252日Amihud非流动性"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5877,6 +6071,7 @@
           "en": "52-week price delay to market information",
           "zh": "52周市场信息价格反应延迟"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5904,6 +6099,7 @@
           "en": "50-session volume rank",
           "zh": "50日成交量时序排名"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -5931,6 +6127,7 @@
           "en": "SPY 21-session cumulative return",
           "zh": "SPY 21日累计收益率"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -5958,6 +6155,7 @@
           "en": "SPY 21-session daily log-return standard deviation",
           "zh": "SPY 21日日对数收益标准差"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -5985,6 +6183,7 @@
           "en": "SPY 126-session cumulative return",
           "zh": "SPY 126日累计收益率"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6012,6 +6211,7 @@
           "en": "SPY 126-session daily log-return standard deviation",
           "zh": "SPY 126日日对数收益标准差"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6039,6 +6239,7 @@
           "en": "Log of SPY 21-session annualized volatility",
           "zh": "SPY 21日年化波动率的对数"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6066,6 +6267,7 @@
           "en": "SPY 21-to-126-session volatility ratio",
           "zh": "SPY 21日与126日波动率比值"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6093,6 +6295,7 @@
           "en": "SPY 50/200-session moving-average gap",
           "zh": "SPY 50日与200日均线偏离"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6120,6 +6323,7 @@
           "en": "SPY 252-session maximum drawdown",
           "zh": "SPY 252日最大回撤"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6147,6 +6351,7 @@
           "en": "SPY 63-session downside variance share",
           "zh": "SPY 63日下行方差占比"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6174,6 +6379,7 @@
           "en": "SPY 63-session log-return skewness",
           "zh": "SPY 63日对数收益偏度"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6201,6 +6407,7 @@
           "en": "SPY 126-session log-return excess kurtosis",
           "zh": "SPY 126日对数收益超额峰度"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6228,6 +6435,7 @@
           "en": "Log VIX level",
           "zh": "VIX指数水平的对数"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6260,6 +6468,7 @@
           "en": "VIX versus SPY 21-session realized variance gap",
           "zh": "VIX与SPY 21日已实现方差差值"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6297,6 +6506,7 @@
           "en": "SPY 21-session down-day traded-value share",
           "zh": "SPY 21日下跌日成交额占比"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6329,6 +6539,7 @@
           "en": "SPY 21/252-session mean traded-value gap",
           "zh": "SPY 21日与252日均成交额偏离"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6361,6 +6572,7 @@
           "en": "US 10-year minus 3-month Treasury yield",
           "zh": "美国10年与3个月国债收益率差"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "macro",
@@ -6393,6 +6605,7 @@
           "en": "US 10-year minus 2-year Treasury yield",
           "zh": "美国10年与2年国债收益率差"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "macro",
@@ -6430,6 +6643,7 @@
           "en": "RSP/SPY 63-session relative log return",
           "zh": "RSP/SPY 63日相对对数收益"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6457,6 +6671,7 @@
           "en": "S&P 500 historical-member 21-session return dispersion",
           "zh": "标普500历史成员21日收益离散度"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6484,6 +6699,7 @@
           "en": "S&P 500 historical-member 63-session average correlation",
           "zh": "标普500历史成员63日平均相关性"
         },
+        "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6511,6 +6727,7 @@
           "en": "126-session Annualized log-return volatility",
           "zh": "126日年化对数收益波动率"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -6548,6 +6765,7 @@
           "en": "20-session Normalized average true range",
           "zh": "20日标准化平均真实波幅"
         },
+        "native_universe_key": null,
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
@@ -6584,6 +6802,7 @@
           "en": "CSI 300 ETF (510300) 20-session Normalized average true range",
           "zh": "沪深300 ETF（510300） 20日标准化平均真实波幅"
         },
+        "native_universe_key": "cn_etf_style9_plus_star1",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6620,6 +6839,7 @@
           "en": "CSI 300 ETF (510300) 20-session Amihud illiquidity",
           "zh": "沪深300 ETF（510300） 20日Amihud非流动性"
         },
+        "native_universe_key": "cn_etf_style9_plus_star1",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6646,6 +6866,7 @@
           "en": "CSI 300 ETF (510300) 126-session Annualized log-return volatility",
           "zh": "沪深300 ETF（510300） 126日年化对数收益波动率"
         },
+        "native_universe_key": "cn_etf_style9_plus_star1",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
@@ -6672,6 +6893,7 @@
           "en": "SPY 60-session Annualized log-return volatility",
           "zh": "SPY 60日年化对数收益波动率"
         },
+        "native_universe_key": "us_etf_exact20_research",
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",

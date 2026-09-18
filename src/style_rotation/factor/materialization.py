@@ -966,6 +966,7 @@ def _factor_series_semantic_fingerprint(
     return sha256_hexdigest(
         {
             "schema": "migratory_bird.factor_series_population_semantics.v0.24.1",
+            "input_availability_policy": "history_envelope_and_native_missing_close_v2",
             "factor_definition_semantic_fingerprint": definition_semantic_fingerprint,
             "asset_selection_mode": context.asset_selection_mode,
             "selected_security_sids": selected_security_sids,

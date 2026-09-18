@@ -1,0 +1,106 @@
+{
+  "status": "passed",
+  "database_access": "read_only_transactions",
+  "publication": "local_validation_artifacts_only",
+  "compute_release": "0.25.0",
+  "catalog_release": "0.26.0",
+  "plan": "2b9f958f4eab2be55a90eb6c00e728f83a9fb05644ff49e86c085161807213e6",
+  "independent_rsp_spy_check": "passed",
+  "exact_cache_reuse": true,
+  "factors": [
+    {
+      "factor_id": "market.cn_510300.amihud_illiquidity.w20",
+      "rows": 39,
+      "valid": 39,
+      "missing": {},
+      "fingerprint": "80c91d349e01e95430ffb683ec78d93e4de411730a89d2bafb0dc57e7c16681c",
+      "native_channel": "research_cn_etf_style9_plus_star1",
+      "first_value": 1.9764505765685465e-12
+    },
+    {
+      "factor_id": "market.cn_510300.normalized_atr.w20",
+      "rows": 39,
+      "valid": 39,
+      "missing": {},
+      "fingerprint": "e89272518c6c1328e7030e8849d2303419aa75040b554a885cff652ed2e327f0",
+      "native_channel": "research_cn_etf_style9_plus_star1",
+      "first_value": 0.01198854337152211
+    },
+    {
+      "factor_id": "market.cn_510300.realized_volatility.w126",
+      "rows": 39,
+      "valid": 39,
+      "missing": {},
+      "fingerprint": "a6a4f568f7b61f8e215b85fd2f6201d04b2ee274db3081e479270d6893ab3188",
+      "native_channel": "research_cn_etf_style9_plus_star1",
+      "first_value": 0.1483408884778123
+    },
+    {
+      "factor_id": "market.spy.realized_volatility.w60",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "33c66c0f436a33bd5d3e17fbb1a11470a525ce5a122bc5d8eb8036aef5cfd673",
+      "native_channel": "research_us_etf_exact20",
+      "first_value": 0.15066947996352387
+    },
+    {
+      "factor_id": "core.total_return.w5",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "935f5520a187e1061895bf2d66768280b446f9981fa5785feb840ee80c74573f",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": 0.03445312852801918
+    },
+    {
+      "factor_id": "xs.XS008_SAME_MONTH_5Y",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "ff8e312a409e1207e1ca67df2459859057ddbb60ee982849af0a036a87e5398c",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": -0.021846195918323374
+    },
+    {
+      "factor_id": "xs.XS013_LOW_BETA_FP",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "61d051a0f69902190361f96e03534f365d2187a18aaa16e9c93a2f551cdbd9fd",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": 1.3768596976348884
+    },
+    {
+      "factor_id": "xs.XS019_PRICE_DELAY_52W",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "c168e1d966104d23a5c8430f63550b47d9b253144a5bdb61f19456a18b1f720e",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": 0.10134862907578834
+    },
+    {
+      "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "129384303644fb7541cdb1f56e7cd54ec5f1b7dcd1776e0ce05e7f3f4699a063",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": -0.017845084794996358
+    },
+    {
+      "factor_id": "context.SPY_RET_21",
+      "rows": 40,
+      "valid": 40,
+      "missing": {},
+      "fingerprint": "0f7e13e0c739bf4d3edd703ea1053d754a5a32d75b6af1bec9ceed2621df1454",
+      "native_channel": "research_us_stock_sp500_historical",
+      "first_value": 0.09481114169143945
+    }
+  ],
+  "deferred_to_s4_by_user": {
+    "context.VIX_LOG_LEVEL": "factor_input_dataset_unavailable:research_us_stock_sp500_historical:Asset Pool does not bind exactly one Dataset role: implied_volatility",
+    "context.VIX_RV21_VARIANCE_GAP": "factor_input_dataset_unavailable:research_us_stock_sp500_historical:Asset Pool does not bind exactly one Dataset role: implied_volatility"
+  }
+}

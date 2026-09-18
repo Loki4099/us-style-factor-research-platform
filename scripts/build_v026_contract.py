@@ -380,6 +380,7 @@ def catalog(registry):
                 "aliases": list(dict.fromkeys(aliases)),
                 "inputs": inputs,
                 "output": "market_series" if context else "analysis_assets",
+                "native_universe_key": "sp500_historical_free_research" if context else None,
                 "legacy_model_dimension": research_taxonomy(definition).primary_dimension_key,
                 "parameter_policy": "fixed_formula_variant",
             }
@@ -394,6 +395,10 @@ def catalog(registry):
                 "name": label(zh + " " + base["name"]["zh"], en + " " + base["name"]["en"]),
                 "scope": "market_technical",
                 "output": "market_series",
+                "native_universe_key": (
+                    "cn_etf_style9_plus_star1" if subject.startswith("cn:")
+                    else "us_etf_exact20_research"
+                ),
                 "aliases": [key, subject],
                 "inputs": [
                     {**i, "binding": "fixed_security", "subject_key": subject}

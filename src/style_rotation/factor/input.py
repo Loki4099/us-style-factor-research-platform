@@ -43,7 +43,7 @@ class FactorInputWorkspace:
     calendar_sessions: pd.DatetimeIndex
     calendar_close: pd.Series
     valuation_market: pd.DataFrame
-    reference_cache: dict[tuple[str, str, date, date], tuple[pd.Series, pd.Series]]
+    reference_cache: dict[tuple[str, ...], tuple[pd.Series, pd.Series]]
 
 
 def build_factor_input_workspace(
@@ -124,7 +124,14 @@ def build_factor_runtime_inputs(
         role = binding.dataset_role
         if role not in workspace.bundle.roles:
             raise FactorInputError(f"factor_input_role_not_bound:{role}:{key}")
-        reference_key = (role, binding.field_name, calendar[0].date(), calendar[-1].date())
+        revision = workspace.bundle.context.binding(role)
+        reference_key = (
+            role, binding.field_name, binding.subject_security_key or "",
+            binding.dataset_subject_key or "", binding.subject_resolution,
+            str(revision.dataset_revision_id), revision.revision_fingerprint,
+            workspace.bundle.context.market_execution_environment_key,
+            calendar[0].date().isoformat(), calendar[-1].date().isoformat(),
+        )
         cached_reference = workspace.reference_cache.get(reference_key)
         if cached_reference is None:
             cached_reference = _reference_series(
@@ -227,7 +234,21 @@ def maximum_definition_availability(
     sources = tuple(runtime.availability[key] for key in fields)
     result = _maximum_availability(sources, target_index=output_index)
     del asset_pool_known_at
-    return result
+    # Include delayed historical observations used by the formula. The declared
+    # input-history envelope is conservative for sparse lags; EMA uses all history.
+    recursive = any(
+        n.op in _RECURSIVE_HISTORY_OPERATORS for n in walk_expression(definition.raw_expression)
+    )
+    pieces: list[pd.Series] = []
+    for _, group in result.groupby(level=0, sort=False):
+        numeric = pd.Series(pd.DatetimeIndex(group).as_unit("us").asi8, index=group.index)
+        maxima = numeric.cummax() if recursive else numeric.rolling(
+            definition.history.input_history_sessions + 1, min_periods=1
+        ).max()
+        pieces.append(pd.Series(
+            pd.to_datetime(maxima.to_numpy(), unit="us", utc=True), index=group.index
+        ))
+    return pd.concat(pieces).reindex(output_index)
 
 
 def definition_current_input_validity(
@@ -399,7 +420,7 @@ def _reference_series(
         known = pd.to_datetime(local.get("known_at", local["available_date"]), utc=True)
     else:
         effective = local[time_axis]
-        known = None
+        known = pd.to_datetime(local["known_at"], utc=True) if "known_at" in local else None
     mapped_sessions = []
     for value in effective:
         position = calendar_sessions.searchsorted(pd.Timestamp(value), side="left")
@@ -435,6 +456,9 @@ def _reference_series(
             names=index.names,
         ),
     ).reindex(index)
+    # Missingness is observable at native session close, never at midnight.
+    fallback = pd.Series(calendar_close.to_numpy(), index=index)
+    availability = availability.fillna(fallback)
     return values, availability
 
 

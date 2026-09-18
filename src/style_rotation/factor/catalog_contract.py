@@ -54,6 +54,7 @@ class FactorCatalogEntry(StrictModel):
     aliases: tuple[str, ...] = ()
     inputs: tuple[FactorOwnedInput, ...] = Field(min_length=1)
     output: Literal["analysis_assets", "market_series"]
+    native_universe_key: str | None = None
     legacy_model_dimension: str = Field(min_length=1)
     # Fixed windows remain part of the formula ID, not arbitrary user expressions.
     parameter_policy: Literal["fixed_formula_variant"] = "fixed_formula_variant"
@@ -74,6 +75,8 @@ class FactorCatalogEntry(StrictModel):
             i.binding in {"analysis_assets", "environment_benchmark"} for i in self.inputs
         ):
             raise ValueError("market_factor_requires_fixed_reference")
+        if (self.output == "market_series") != bool(self.native_universe_key):
+            raise ValueError("market_factor_requires_native_universe")
         return self
 
 
