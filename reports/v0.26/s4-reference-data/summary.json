@@ -1,0 +1,39 @@
+{
+  "status": "prepared_not_registered_or_activated",
+  "source": {
+    "url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv",
+    "sha256": "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14",
+    "fetched_at": "2026-09-18T11:46:45.400105+00:00",
+    "byte_count": 472768
+  },
+  "coverage_start": "2007-01-03",
+  "coverage_end": "2026-09-17",
+  "rows": 4991,
+  "revision_fingerprint": "e36965ddeffab3e05665d74e3fd5f34f94de8ca563e5a156f90556c7a232007b",
+  "quality": {
+    "revision_fingerprint": "e36965ddeffab3e05665d74e3fd5f34f94de8ca563e5a156f90556c7a232007b",
+    "status": "passed",
+    "blocker_count": 0,
+    "warning_count": 0,
+    "checked_partition_count": 20,
+    "reused_partition_proof_count": 0,
+    "findings": []
+  },
+  "cleaning": {
+    "parser": "cboe_vix_daily_v1",
+    "availability": "next_ny_calendar_day_midnight",
+    "price_unit": "annualized_volatility_percentage_points",
+    "synthetic_fill": false
+  },
+  "binding_recipe": {
+    "native_universe_key": "sp500_historical_free_research",
+    "dataset_role": "implied_volatility",
+    "series_key": "vix",
+    "dataset_key": "reference_market_daily"
+  },
+  "limitations": [
+    "Retrospective snapshot, not vendor historical vintages",
+    "Conservative observation availability is distinct from source download time",
+    "Production dataset registration, pool binding and refresh activation belong to S6"
+  ]
+}

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
+from io import BytesIO
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 
@@ -36,8 +38,7 @@ def parse_yahoo_reference_payload(
     timezone = ZoneInfo(metadata.get("exchangeTimezoneName", "America/New_York"))
     arrays = {name: quote.get(name) for name in ("open", "high", "low", "close", "volume")}
     if not timestamps or any(
-        not isinstance(values, list) or len(values) != len(timestamps)
-        for values in arrays.values()
+        not isinstance(values, list) or len(values) != len(timestamps) for values in arrays.values()
     ):
         raise ValueError("Yahoo reference arrays are empty or have different lengths")
 
@@ -47,8 +48,7 @@ def parse_yahoo_reference_payload(
         if any(values[name] is None for name in ("open", "high", "low", "close")):
             raise ValueError("Yahoo reference OHLC contains a missing value")
         numeric = {
-            name: float(values[name]) if values[name] is not None else None
-            for name in arrays
+            name: float(values[name]) if values[name] is not None else None for name in arrays
         }
         assert numeric["open"] is not None
         assert numeric["high"] is not None
@@ -85,3 +85,58 @@ def parse_yahoo_reference_payload(
     if not frame["session_date"].is_monotonic_increasing:
         raise ValueError("Yahoo reference sessions must be sorted")
     return frame.set_index(["series_key", "session_date"])
+
+
+def parse_cboe_vix_payload(
+    payload: bytes,
+    *,
+    start: date,
+    end: date,
+    source_as_of_at: datetime,
+) -> pd.DataFrame:
+    """Preserve official observations; use explicit conservative research availability.
+
+    The next New York calendar day is a research convention, not a vendor PIT claim.
+    Current downloads cannot reconstruct historical vendor vintages.
+    """
+    if start > end or source_as_of_at.tzinfo is None:
+        raise ValueError("cboe_vix_window_or_source_time_invalid")
+    frame = pd.read_csv(BytesIO(payload))
+    if list(frame.columns) != ["DATE", "OPEN", "HIGH", "LOW", "CLOSE"]:
+        raise ValueError("cboe_vix_schema_invalid")
+    sessions = pd.to_datetime(frame.DATE, format="%m/%d/%Y", errors="raise")
+    if sessions.duplicated().any() or not sessions.is_monotonic_increasing:
+        raise ValueError("cboe_vix_sessions_duplicate_or_unsorted")
+    frame["session_date"] = sessions
+    frame = frame.loc[(sessions.dt.date >= start) & (sessions.dt.date <= end)].copy()
+    if frame.empty:
+        raise ValueError("cboe_vix_requested_window_empty")
+    values = frame[["OPEN", "HIGH", "LOW", "CLOSE"]].apply(pd.to_numeric, errors="raise")
+    if not np.isfinite(values.to_numpy()).all() or (values <= 0).any().any():
+        raise ValueError("cboe_vix_prices_not_finite_positive")
+    if ((values.max(axis=1) > values.HIGH) | (values.min(axis=1) < values.LOW)).any():
+        raise ValueError("cboe_vix_ohlc_inconsistent_in_requested_window")
+    result = values.rename(
+        columns={
+            "OPEN": "open_reference",
+            "HIGH": "high_reference",
+            "LOW": "low_reference",
+            "CLOSE": "close_reference",
+        }
+    )
+    result.insert(0, "session_date", frame.session_date)
+    result.insert(0, "series_key", "vix")
+    result["volume_reference"] = np.nan
+    result["source_as_of_at"] = source_as_of_at
+    result["known_at"] = pd.to_datetime(
+        [
+            datetime.combine(
+                d + timedelta(days=1), datetime.min.time(), ZoneInfo("America/New_York")
+            )
+            for d in frame.session_date.dt.date
+        ],
+        utc=True,
+    )
+    if (result.known_at > pd.Timestamp(source_as_of_at)).any():
+        raise ValueError("cboe_vix_contains_unavailable_sessions")
+    return result.set_index(["series_key", "session_date"])

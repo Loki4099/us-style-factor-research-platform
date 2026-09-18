@@ -6417,7 +6417,12 @@
         "aliases": [
           "context.VIX_LOG_LEVEL",
           "VIX_LOG_LEVEL",
-          "implied_volatility"
+          "implied_volatility",
+          "VIX",
+          "波动率指数",
+          "恐慌指数",
+          "隐含波动率",
+          "implied volatility"
         ],
         "category": "risk",
         "collection": "classic",
@@ -6432,8 +6437,8 @@
         ],
         "legacy_model_dimension": "risk",
         "name": {
-          "en": "Log VIX level",
-          "zh": "VIX指数水平的对数"
+          "en": "Log VIX implied volatility index",
+          "zh": "VIX隐含波动率指数的对数"
         },
         "native_universe_key": "sp500_historical_free_research",
         "output": "market_series",
@@ -6445,7 +6450,12 @@
         "aliases": [
           "context.VIX_RV21_VARIANCE_GAP",
           "VIX_RV21_VARIANCE_GAP",
-          "implied_volatility"
+          "implied_volatility",
+          "VIX",
+          "波动率指数",
+          "恐慌指数",
+          "隐含波动率",
+          "implied volatility"
         ],
         "category": "risk",
         "collection": "classic",

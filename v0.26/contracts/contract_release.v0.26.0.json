@@ -4,7 +4,7 @@
       "depends_on": [],
       "kind": "data_contracts",
       "path": "catalogs/data_contracts.v0.26.0.json",
-      "sha256": "6644592708c78721663d18e7f6ac64703ec2d43650a55880686a3eaca4545c13"
+      "sha256": "a44b3647a180a5fdb0b7b9e905b0a4daa86f01d727ed11578e9bc0e6e7f61cfa"
     },
     {
       "depends_on": [
@@ -21,7 +21,7 @@
       ],
       "kind": "factors",
       "path": "registries/factors.v0.26.0.json",
-      "sha256": "2a6de554263a57b06771b21b5399c93fa0e712c5170180f2522d527c48e8c745"
+      "sha256": "84dceeb950f0a4b2a772a67247d8ab5f7d97612a2a9fc7700d4678ee408bed07"
     },
     {
       "depends_on": [

@@ -1,0 +1,477 @@
+{
+  "schema_version": "v0.24.dataset_revision_manifest.v1",
+  "dataset_key": "reference_market_daily",
+  "domain": "reference_market_daily",
+  "subject_identity": "series_key",
+  "time_axis": "session_date",
+  "availability_axis": null,
+  "generation_fingerprint": "1fab244a5da1d48092dbd4430fc0f7a4bc3ae23e75c55c9ceeb021edfc377490",
+  "parent_revision_fingerprint": null,
+  "schema_fingerprint": "824d25b3700e137227bc90ba4f84848dc552d883346527180e8ef12c944d33a8",
+  "cleaning_version_fingerprint": "163c7433afac9ebdcb35ee57aa3322ac98c08eab6bf98cfc6becf1f6ec4d28c3",
+  "coverage_start": "2007-01-03",
+  "coverage_end": "2026-09-17",
+  "row_count": 4991,
+  "partitions": [
+    {
+      "partition_key": "domain=reference_market_daily/year=2007/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2007,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "3da94ce4f67515f1284d91983d29a9775f1d2017e545d6f744d231eddb3628c9",
+      "relative_object_path": "3d/3da94ce4f67515f1284d91983d29a9775f1d2017e545d6f744d231eddb3628c9.parquet",
+      "row_count": 251,
+      "byte_count": 13776,
+      "coverage_start": "2007-01-03",
+      "coverage_end": "2007-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2008/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2008,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "42b316b3e93007554210134b600c2cc241711053859e290b68a42a23404a2af8",
+      "relative_object_path": "42/42b316b3e93007554210134b600c2cc241711053859e290b68a42a23404a2af8.parquet",
+      "row_count": 253,
+      "byte_count": 14040,
+      "coverage_start": "2008-01-02",
+      "coverage_end": "2008-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2009/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2009,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "1dcb1fb6613c54508b6387a8dbeb65156dd1be821e5ed8a746d902012ff62d32",
+      "relative_object_path": "1d/1dcb1fb6613c54508b6387a8dbeb65156dd1be821e5ed8a746d902012ff62d32.parquet",
+      "row_count": 252,
+      "byte_count": 13933,
+      "coverage_start": "2009-01-02",
+      "coverage_end": "2009-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2010/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2010,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "0aad93bcade6153871c85cc2aad305adec91a1555e09257674cda49696e5c65f",
+      "relative_object_path": "0a/0aad93bcade6153871c85cc2aad305adec91a1555e09257674cda49696e5c65f.parquet",
+      "row_count": 252,
+      "byte_count": 13862,
+      "coverage_start": "2010-01-04",
+      "coverage_end": "2010-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2011/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2011,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "7775b57e114c23d1fb908db105689a4c0978ccef6106c7bd8932cbbfc25decad",
+      "relative_object_path": "77/7775b57e114c23d1fb908db105689a4c0978ccef6106c7bd8932cbbfc25decad.parquet",
+      "row_count": 252,
+      "byte_count": 13868,
+      "coverage_start": "2011-01-03",
+      "coverage_end": "2011-12-30",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2012/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2012,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "99a702b98b436bb412b04cf37b2327ea4dd1cb1fa53ad34732d75c50defbf92a",
+      "relative_object_path": "99/99a702b98b436bb412b04cf37b2327ea4dd1cb1fa53ad34732d75c50defbf92a.parquet",
+      "row_count": 250,
+      "byte_count": 13528,
+      "coverage_start": "2012-01-03",
+      "coverage_end": "2012-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2013/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2013,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "2472f829972296fac6aa4b6bbeee34c405f2b6f6f93192e7ab4cd1709f863f26",
+      "relative_object_path": "24/2472f829972296fac6aa4b6bbeee34c405f2b6f6f93192e7ab4cd1709f863f26.parquet",
+      "row_count": 252,
+      "byte_count": 13220,
+      "coverage_start": "2013-01-02",
+      "coverage_end": "2013-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2014/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2014,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "441cceeb2e8de0de543fd2957e937cd1e85c9de932db2e6d1c6427c48f6c4834",
+      "relative_object_path": "44/441cceeb2e8de0de543fd2957e937cd1e85c9de932db2e6d1c6427c48f6c4834.parquet",
+      "row_count": 252,
+      "byte_count": 13420,
+      "coverage_start": "2014-01-02",
+      "coverage_end": "2014-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2015/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2015,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "99212af9b5b0bb0bde8de06d3ab50d94e4236a0cd858ba33c531a9074c53eb5a",
+      "relative_object_path": "99/99212af9b5b0bb0bde8de06d3ab50d94e4236a0cd858ba33c531a9074c53eb5a.parquet",
+      "row_count": 252,
+      "byte_count": 13653,
+      "coverage_start": "2015-01-02",
+      "coverage_end": "2015-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2016/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2016,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "70c4e964881fb55072d594004618bef6027a88d9aec7a8fcaa8f55a7f764f672",
+      "relative_object_path": "70/70c4e964881fb55072d594004618bef6027a88d9aec7a8fcaa8f55a7f764f672.parquet",
+      "row_count": 252,
+      "byte_count": 13557,
+      "coverage_start": "2016-01-04",
+      "coverage_end": "2016-12-30",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2017/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2017,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "b61649ca3b14a94f470a19e2bd112dc1411c1574df9fbb95b0901e38c57f1d99",
+      "relative_object_path": "b6/b61649ca3b14a94f470a19e2bd112dc1411c1574df9fbb95b0901e38c57f1d99.parquet",
+      "row_count": 251,
+      "byte_count": 12952,
+      "coverage_start": "2017-01-03",
+      "coverage_end": "2017-12-29",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2018/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2018,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "5a33c6106316a1369d917eea773ce6db9316820b2d242559150d202b279a0c04",
+      "relative_object_path": "5a/5a33c6106316a1369d917eea773ce6db9316820b2d242559150d202b279a0c04.parquet",
+      "row_count": 251,
+      "byte_count": 13647,
+      "coverage_start": "2018-01-02",
+      "coverage_end": "2018-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2019/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2019,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "d50e11f30e21871b91e90455463bddb0d8f5e299dbc312c1fa7a24f6956a950f",
+      "relative_object_path": "d5/d50e11f30e21871b91e90455463bddb0d8f5e299dbc312c1fa7a24f6956a950f.parquet",
+      "row_count": 252,
+      "byte_count": 13519,
+      "coverage_start": "2019-01-02",
+      "coverage_end": "2019-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2020/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2020,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "898abf3dd8fbbb73eef40f33a73bc33a8bb4a0e0b8d5e0dda05920598d1f7beb",
+      "relative_object_path": "89/898abf3dd8fbbb73eef40f33a73bc33a8bb4a0e0b8d5e0dda05920598d1f7beb.parquet",
+      "row_count": 253,
+      "byte_count": 14079,
+      "coverage_start": "2020-01-02",
+      "coverage_end": "2020-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2021/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2021,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "aae7e79433aae684343a0901597ae9bf246685c323a971c15e715dd2ad56590f",
+      "relative_object_path": "aa/aae7e79433aae684343a0901597ae9bf246685c323a971c15e715dd2ad56590f.parquet",
+      "row_count": 252,
+      "byte_count": 13672,
+      "coverage_start": "2021-01-04",
+      "coverage_end": "2021-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2022/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2022,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "9f801195c88eb81fed35bebfffcc12668f232ae0e8d77e01595a493b86526038",
+      "relative_object_path": "9f/9f801195c88eb81fed35bebfffcc12668f232ae0e8d77e01595a493b86526038.parquet",
+      "row_count": 256,
+      "byte_count": 13813,
+      "coverage_start": "2022-01-03",
+      "coverage_end": "2022-12-30",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2023/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2023,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "fbdba46bc66ad5a62bf5e4e41c16e76d0d0e6099a9e8b585283c16d7757f06df",
+      "relative_object_path": "fb/fbdba46bc66ad5a62bf5e4e41c16e76d0d0e6099a9e8b585283c16d7757f06df.parquet",
+      "row_count": 257,
+      "byte_count": 13716,
+      "coverage_start": "2023-01-03",
+      "coverage_end": "2023-12-29",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2024/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2024,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "04950394c1b8c611ccab126794100abb98dd4e8d81cadc8e8e4434301a8e0b36",
+      "relative_object_path": "04/04950394c1b8c611ccab126794100abb98dd4e8d81cadc8e8e4434301a8e0b36.parquet",
+      "row_count": 259,
+      "byte_count": 13607,
+      "coverage_start": "2024-01-02",
+      "coverage_end": "2024-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2025/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2025,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "47a7849b27430a4d07a01080037d54333348e65220111b8e1ab4d0ae2bde9cfc",
+      "relative_object_path": "47/47a7849b27430a4d07a01080037d54333348e65220111b8e1ab4d0ae2bde9cfc.parquet",
+      "row_count": 258,
+      "byte_count": 13719,
+      "coverage_start": "2025-01-02",
+      "coverage_end": "2025-12-31",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    },
+    {
+      "partition_key": "domain=reference_market_daily/year=2026/subject_bucket=0000",
+      "domain": "reference_market_daily",
+      "subject_identity": "series_key",
+      "time_axis": "session_date",
+      "availability_axis": null,
+      "year": 2026,
+      "subject_bucket": 0,
+      "subject_keys": [
+        "vix"
+      ],
+      "payload_hash": "65fe8cd64262838f9dbcbc4e2883131da173b7bbb19387cf13a711a62c3c729e",
+      "relative_object_path": "65/65fe8cd64262838f9dbcbc4e2883131da173b7bbb19387cf13a711a62c3c729e.parquet",
+      "row_count": 184,
+      "byte_count": 11813,
+      "coverage_start": "2026-01-02",
+      "coverage_end": "2026-09-17",
+      "source_fingerprints_by_subject": {
+        "vix": [
+          "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14"
+        ]
+      }
+    }
+  ]
+}

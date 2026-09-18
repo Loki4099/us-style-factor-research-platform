@@ -212,7 +212,11 @@ NAMED = {
         "SPY 126-session log-return excess kurtosis",
         "risk",
     ),
-    "context.VIX_LOG_LEVEL": ("VIX指数水平的对数", "Log VIX level", "risk"),
+    "context.VIX_LOG_LEVEL": (
+        "VIX隐含波动率指数的对数",
+        "Log VIX implied volatility index",
+        "risk",
+    ),
     "context.VIX_RV21_VARIANCE_GAP": (
         "VIX与SPY 21日已实现方差差值",
         "VIX versus SPY 21-session realized variance gap",
@@ -362,6 +366,8 @@ def catalog(registry):
         aliases = [definition.definition_id, definition.display_name, definition.family_key]
         if definition.definition_id == "context.RSP_SPY_REL_LOGRET_63":
             aliases += ["rsp/spy", "rsp spy", "rsp-spy", "市场宽度", "market breadth"]
+        if any(i["field_key"] == "vix.close_reference" for i in inputs):
+            aliases += ["VIX", "波动率指数", "恐慌指数", "隐含波动率", "implied volatility"]
         if definition.definition_id == "xs.XS003_MOM_12_7":
             aliases += ["12-7mom", "12-7 mom", "mom12_7", "mom12-7"]
         entries.append(
@@ -396,7 +402,8 @@ def catalog(registry):
                 "scope": "market_technical",
                 "output": "market_series",
                 "native_universe_key": (
-                    "cn_etf_style9_plus_star1" if subject.startswith("cn:")
+                    "cn_etf_style9_plus_star1"
+                    if subject.startswith("cn:")
                     else "us_etf_exact20_research"
                 ),
                 "aliases": [key, subject],
@@ -452,6 +459,78 @@ def main():
                 "this_registry_is_the_only_v0.26_factor_contract_authority"
             )
         if kind == "data_contracts":
+            document["providers"].append(
+                {
+                    "key": "cboe_public_csv",
+                    "name": "Cboe public VIX history",
+                    "provider_type": "official_public_csv",
+                    "homepage": "https://www.cboe.com/tradable-products/vix/vix-historical-data",
+                    "terms_note": (
+                        "Public historical snapshot for internal research; no historical v"
+                        "endor-vintage or point-in-time claim."
+                    ),
+                }
+            )
+            document["series"].append(
+                {
+                    "key": "cboe_vix_daily",
+                    "name": "Cboe VIX daily index observations",
+                    "description": (
+                        "S&P 500 options-implied volatility index; non-tradable reference "
+                        "series, not a futures price."
+                    ),
+                    "subject_type": "reference_series",
+                    "subject_identity": "series_key",
+                    "value_kind": "market_bar",
+                    "price_role": "reference_observation",
+                    "version": {
+                        "version_number": 1,
+                        "provider": "cboe_public_csv",
+                        "provider_series_key": "VIX",
+                        "interval_unit": "day",
+                        "interval_count": 1,
+                        "calendar_key": "XNYS",
+                        "timestamp_semantics": "observation_session_date",
+                        "availability_semantics": (
+                            "known_at is next New York calendar day at 00:00 as a conservative"
+                            " retrospective research convention; source_as_of_at preserves dow"
+                            "nload time; no vendor PIT claim"
+                        ),
+                        "parser_version": (
+                            "style_rotation.data.references.parse_cboe_vix_payload@0.26.0"
+                        ),
+                        "request_template": {
+                            "url": (
+                                "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_Histo"
+                                "ry.csv"
+                            ),
+                            "payload_scope": "full_history",
+                        },
+                        "field_mapping": {
+                            "DATE": "session_date",
+                            "OPEN": "open_reference",
+                            "HIGH": "high_reference",
+                            "LOW": "low_reference",
+                            "CLOSE": "close_reference",
+                        },
+                    },
+                }
+            )
+            reference = next(
+                d for d in document["datasets"] if d["key"] == "reference_market_daily"
+            )
+            reference["source_series"].append("cboe_vix_daily")
+            reference["fields"].append(
+                {
+                    "name": "known_at",
+                    "data_type": "timestamp_utc",
+                    "nullable": True,
+                    "description": (
+                        "Explicit research observation availability when supplied; old ref"
+                        "erence snapshots retain their original calendar-close convention."
+                    ),
+                }
+            )
             document["contract_scope_policy"]["authority"] = (
                 "this_catalog_is_the_only_v0.26_data_contract_authority"
             )

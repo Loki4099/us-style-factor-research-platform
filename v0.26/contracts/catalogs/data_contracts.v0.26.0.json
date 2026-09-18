@@ -703,6 +703,12 @@
           "description": "Snapshot availability cutoff that produced the row.",
           "name": "source_as_of_at",
           "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Explicit research observation availability when supplied; old reference snapshots retain their original calendar-close convention.",
+          "name": "known_at",
+          "nullable": true
         }
       ],
       "grain": "reference_series_session",
@@ -718,7 +724,8 @@
         "no_total_return_semantics_implied"
       ],
       "source_series": [
-        "us_market_reference_daily"
+        "us_market_reference_daily",
+        "cboe_vix_daily"
       ],
       "storage": "dataset_revision_parquet",
       "subject_identity": "series_key",
@@ -2395,6 +2402,13 @@
       "name": "exchange_calendars",
       "provider_type": "software_calendar",
       "terms_note": "Generated calendar output is frozen with the exact library version and coverage."
+    },
+    {
+      "homepage": "https://www.cboe.com/tradable-products/vix/vix-historical-data",
+      "key": "cboe_public_csv",
+      "name": "Cboe public VIX history",
+      "provider_type": "official_public_csv",
+      "terms_note": "Public historical snapshot for internal research; no historical vendor-vintage or point-in-time claim."
     }
   ],
   "qualified_import_schema": {
@@ -2701,6 +2715,37 @@
           "calendar": "XNYS"
         },
         "timestamp_semantics": "session_date_with_utc_open_close",
+        "version_number": 1
+      }
+    },
+    {
+      "description": "S&P 500 options-implied volatility index; non-tradable reference series, not a futures price.",
+      "key": "cboe_vix_daily",
+      "name": "Cboe VIX daily index observations",
+      "price_role": "reference_observation",
+      "subject_identity": "series_key",
+      "subject_type": "reference_series",
+      "value_kind": "market_bar",
+      "version": {
+        "availability_semantics": "known_at is next New York calendar day at 00:00 as a conservative retrospective research convention; source_as_of_at preserves download time; no vendor PIT claim",
+        "calendar_key": "XNYS",
+        "field_mapping": {
+          "CLOSE": "close_reference",
+          "DATE": "session_date",
+          "HIGH": "high_reference",
+          "LOW": "low_reference",
+          "OPEN": "open_reference"
+        },
+        "interval_count": 1,
+        "interval_unit": "day",
+        "parser_version": "style_rotation.data.references.parse_cboe_vix_payload@0.26.0",
+        "provider": "cboe_public_csv",
+        "provider_series_key": "VIX",
+        "request_template": {
+          "payload_scope": "full_history",
+          "url": "https://cdn.cboe.com/api/global/us_indices/daily_prices/VIX_History.csv"
+        },
+        "timestamp_semantics": "observation_session_date",
         "version_number": 1
       }
     }
