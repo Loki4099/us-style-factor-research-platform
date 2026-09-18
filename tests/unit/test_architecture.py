@@ -30,7 +30,7 @@ class ArchitectureTests(unittest.TestCase):
         project_root = Path(__file__).resolve().parents[2]
         with (project_root / "pyproject.toml").open("rb") as handle:
             pyproject = tomllib.load(handle)
-        self.assertEqual(style_rotation.__version__, "0.24.0")
+        self.assertEqual(style_rotation.__version__, "0.25.0")
         self.assertEqual(pyproject["project"]["version"], style_rotation.__version__)
 
     def test_current_release_manifest_is_the_validated_version_source(self) -> None:
@@ -38,9 +38,9 @@ class ArchitectureTests(unittest.TestCase):
         manifest = current_release_manifest()
         release = validate_current_release_repository(project_root)
         self.assertEqual(manifest.system_version, style_rotation.__version__)
-        self.assertEqual(manifest.release_key, "MigratoryBird-v0.24")
-        self.assertEqual(manifest.workspace_epoch, "MigratoryBird-v0.24")
-        self.assertEqual(manifest.database_transition, "v024_database_baseline_active")
+        self.assertEqual(manifest.release_key, "MigratoryBird-v0.25")
+        self.assertEqual(manifest.workspace_epoch, "MigratoryBird-v0.25")
+        self.assertEqual(manifest.database_transition, "v025_verified_database_active")
         self.assertEqual(
             tuple(component.kind for component in release.components),
             ("data_contracts", "assets", "factors", "research_methods", "products"),

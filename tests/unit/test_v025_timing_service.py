@@ -211,7 +211,9 @@ def _client(service=None, *, mode="active", operator=True):
     )
 
 
-def test_timing_api_run_and_compact_read_do_not_expose_checkpoint_history(tmp_path):
+def test_timing_api_run_and_compact_read_do_not_expose_checkpoint_history(
+    tmp_path, frozen_v024_runtime
+):
     service, _, _, _, _, source, _ = _service_fixture(tmp_path)
     with _client(service) as client:
         capability = client.get("/api/v2/current/product-timing")
@@ -237,7 +239,9 @@ def test_timing_api_run_and_compact_read_do_not_expose_checkpoint_history(tmp_pa
 @pytest.mark.parametrize(
     "mode,operator,status", [("maintenance_read_only", True, 423), ("active", False, 403)]
 )
-def test_timing_api_respects_existing_mutation_controls(tmp_path, mode, operator, status):
+def test_timing_api_respects_existing_mutation_controls(
+    tmp_path, mode, operator, status, frozen_v024_runtime
+):
     service, store, config, _, _, _, refresh = _service_fixture(tmp_path)
     with _client(service, mode=mode, operator=operator) as client:
         assert not client.get("/api/v2/current/product-timing").json()[0]["can_run"]

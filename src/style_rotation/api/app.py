@@ -311,14 +311,14 @@ def create_app(
     product_timing: ProductTimingService | None = None,
     enable_product_timing_scheduler: bool = False,
 ) -> FastAPI:
-    """Build the only executable MigratoryBird v0.24 HTTP application."""
+    """Build the active application or an explicitly injected test composition."""
+    if enable_product_timing_scheduler and product_timing is None:
+        raise ValueError("timing_scheduler_requires_an_explicit_service")
     if reader is None:
         from style_rotation.config.current_release import current_release_manifest
         if current_release_manifest().system_version == "0.25.0":
             from style_rotation.runtime.application import compose_active
             return compose_active()
-    if enable_product_timing_scheduler and product_timing is None:
-        raise ValueError("timing_scheduler_requires_an_explicit_service")
 
     project_root = Path(__file__).resolve().parents[3]
     production_bootstrap = reader is None
@@ -1487,6 +1487,7 @@ def create_app(
             product_timing,
             require_read=require_timing_read,
             require_write=require_timing_write,
+            write_enabled=runtime_release.manifest.contract_version != "0.25.0",
         )
     )
 

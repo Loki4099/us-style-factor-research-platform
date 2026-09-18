@@ -1,0 +1,190 @@
+{
+  "preserve_during_cleanup": true,
+  "files": [
+    {
+      "path": "formal-regression-89438d24-6d78-472b-8d5e-05a081c3eb56.json",
+      "bytes": 3998,
+      "sha256": "9294910ff9dbaa8217ad160e48a8b02de8977e1431aa7513db1c7fb99dd083d1"
+    },
+    {
+      "path": "formal-regression-89438d24-6d78-472b-8d5e-05a081c3eb56.zip",
+      "bytes": 2077602,
+      "sha256": "a59115105b713a5abe204e95462621fbf8ceeecf30390e497420c281d091db35"
+    },
+    {
+      "path": "formal-regression-ab3f5574-8a74-4199-ab49-6e26e7528f81.json",
+      "bytes": 3989,
+      "sha256": "476a57ce60314af45d77762ab5b86f58ea306b555f801bd58a8d438dfea122eb"
+    },
+    {
+      "path": "formal-regression-ab3f5574-8a74-4199-ab49-6e26e7528f81.zip",
+      "bytes": 3630358,
+      "sha256": "af466aafc5426b8293f9f697e74d2f86cfb0f29cafd03f81cecacafbb22e10ab"
+    },
+    {
+      "path": "formal-regression-api.json",
+      "bytes": 2564,
+      "sha256": "4e9e3dca33efe927da9f02790a9c67c05e7f9d2c2bc7f73c329dfe5a2b9b5b4b"
+    },
+    {
+      "path": "formal-regression-combined-evidence.log",
+      "bytes": 61,
+      "sha256": "cc057d0ee9fefc9b51f626534805f0ab7a5388f5f5fd55e3c31080a0798c850d"
+    },
+    {
+      "path": "formal-regression-contract.json",
+      "bytes": 1044,
+      "sha256": "844f59170c6b85690f5d169819ec85363d068237bfe743d70f6f43d431b19437"
+    },
+    {
+      "path": "formal-regression-cross-evidence.log",
+      "bytes": 60,
+      "sha256": "701c400ebd7ab1c489d7a1da6fd28ab77a45711fed2eb16343c335fb405879a0"
+    },
+    {
+      "path": "formal-regression-d4dac280-a693-4f98-a717-6f6727a6c580.json",
+      "bytes": 11653,
+      "sha256": "638d824d122d7af75f6e67d97b02867238742276966373b5eaa4cbb9f7eb715a"
+    },
+    {
+      "path": "formal-regression-d4dac280-a693-4f98-a717-6f6727a6c580.zip",
+      "bytes": 6645476,
+      "sha256": "83cce6467778bc4a3244717f79a475517537bcc319fdbccd48debd1d899c250b"
+    },
+    {
+      "path": "formal-regression-frontend-build-final.log",
+      "bytes": 390,
+      "sha256": "0377f94d0c520480cb4b77acc2c787aa6c243d74c76b72ef44b4bfe906ae1317"
+    },
+    {
+      "path": "formal-regression-frontend-build.log",
+      "bytes": 390,
+      "sha256": "52af25f4c7a378ba80d7216b572644756e47b6d750e8138fd5c0a897b9c60441"
+    },
+    {
+      "path": "formal-regression-frontend-final.log",
+      "bytes": 2493,
+      "sha256": "03102f7428e5f78a8ab0c5739d7584ce70522123a2e69c174061ae51a56e2677"
+    },
+    {
+      "path": "formal-regression-frontend-final.xml",
+      "bytes": 17441,
+      "sha256": "18c5aa623c8b79d0296c408a48c6342dfef3ecbd556b8db3ab3007b7369c8565"
+    },
+    {
+      "path": "formal-regression-frontend-lint-final.log",
+      "bytes": 12,
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc"
+    },
+    {
+      "path": "formal-regression-frontend-lint.log",
+      "bytes": 12,
+      "sha256": "cc5a0b39c7052d24c24888403c48018b4fcccc9d799f81be6c9c30c9e19c85fc"
+    },
+    {
+      "path": "formal-regression-frontend.log",
+      "bytes": 2369,
+      "sha256": "13abf89ca8ee021f8493702fba1aa782bcdcba51fbee6a23e1d39254e371c55a"
+    },
+    {
+      "path": "formal-regression-frontend.xml",
+      "bytes": 17451,
+      "sha256": "a6ef93142d4f4d082d822af88d2ba0ac6bd7f468707a098c6ac9c32c4675872b"
+    },
+    {
+      "path": "formal-regression-independent-metrics.json",
+      "bytes": 5983,
+      "sha256": "3057962e7c255029b34132b6e95386c4fe71f517ecf790f02e13f86a68774f13"
+    },
+    {
+      "path": "formal-regression-legacy-integration.log",
+      "bytes": 707,
+      "sha256": "aacca077469d807497006539a64ef42240571b9ec3685a1699de6e85fc780d92"
+    },
+    {
+      "path": "formal-regression-legacy-integration.xml",
+      "bytes": 404,
+      "sha256": "650a0b1da86c0f6f6a8730f4b0a999cef029253527ef5b26eaf069709f3eff3a"
+    },
+    {
+      "path": "formal-regression-mypy-final.log",
+      "bytes": 46,
+      "sha256": "60086ef1969270670dbb5f6b34c641a6368191995702cb20444c2a0e516c26e6"
+    },
+    {
+      "path": "formal-regression-mypy.log",
+      "bytes": 46,
+      "sha256": "60086ef1969270670dbb5f6b34c641a6368191995702cb20444c2a0e516c26e6"
+    },
+    {
+      "path": "formal-regression-product-identity.log",
+      "bytes": 994,
+      "sha256": "2b6803999bf3694672344a83a4021d580070f24c83bbde2d8ec970b777c688e6"
+    },
+    {
+      "path": "formal-regression-route-fix.log",
+      "bytes": 1416,
+      "sha256": "2aedce3817361903c179da9a82fc06a8c9eb50088922212d684d2b4e13f507eb"
+    },
+    {
+      "path": "formal-regression-route-fix.xml",
+      "bytes": 4938,
+      "sha256": "9942d596bac6dd947e72bb80c09bc09f8e38a369550ce5c442bdc804c70a5ed0"
+    },
+    {
+      "path": "formal-regression-ruff-final.log",
+      "bytes": 20,
+      "sha256": "a4443afdcfb6d7363adb285762515ccf7cf50473b1a05c20c1a50f6bed4d26b0"
+    },
+    {
+      "path": "formal-regression-ruff-retry.log",
+      "bytes": 10112,
+      "sha256": "050bed502be115c92b9b3580a2b0a94a22a1903cb881bbb03fefac0a2ec421f9"
+    },
+    {
+      "path": "formal-regression-ruff.log",
+      "bytes": 8070,
+      "sha256": "deb26d724d1eacae9e128f8d4b934bf173a307e4fb0adb85c8344e42b8145332"
+    },
+    {
+      "path": "formal-regression-summary.md",
+      "bytes": 5199,
+      "sha256": "d118e97309fb02dd5a0dc0bf5c37f16669e08439c4b8a4514d345e0a6c2cc5a2"
+    },
+    {
+      "path": "formal-regression-timing-evidence.log",
+      "bytes": 60,
+      "sha256": "f94268965a2ece6de4b78a6cbf9bc20a8235ef766a1bd941ab9201c8ce3c13ad"
+    },
+    {
+      "path": "formal-regression-unit-final.log",
+      "bytes": 7331,
+      "sha256": "475bc04a417770867b2df682a6b486f915a44ec770defe4adf3bd23c8e257af7"
+    },
+    {
+      "path": "formal-regression-unit-final.xml",
+      "bytes": 96837,
+      "sha256": "c521e249ddaf45cd7efce58db6b818a359364efb2f0d55e29ae280166537d78b"
+    },
+    {
+      "path": "formal-regression-unit-retry.log",
+      "bytes": 7331,
+      "sha256": "e06444f944ff0f935426159be2486d9faba5d493cb7f18a045e7add117f516f8"
+    },
+    {
+      "path": "formal-regression-unit-retry.xml",
+      "bytes": 96691,
+      "sha256": "7083f6dfd1e83f6eb363d14e03a6b03b74d01aca3e04363dd5f3e03c28f9d0f3"
+    },
+    {
+      "path": "formal-regression-unit.log",
+      "bytes": 59053,
+      "sha256": "a91d38c5123f62ca469398f4b84eb54206da0622c97130246884011fc8c27624"
+    },
+    {
+      "path": "formal-regression-unit.xml",
+      "bytes": 149058,
+      "sha256": "24200c1c55a8865e5940cae2b3d31b7c3b8a3d4bb04338f3b705fdcdedf243de"
+    }
+  ]
+}

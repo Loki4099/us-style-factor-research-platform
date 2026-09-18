@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from style_rotation.api.app import create_app
@@ -27,6 +28,8 @@ from style_rotation.product.promotion import (
     ProductPromotionResult,
 )
 from style_rotation.runtime.current_state import ConfiguredCurrentRuntimeState
+
+pytestmark = pytest.mark.usefixtures("frozen_v024_runtime")
 
 
 class _Reader:

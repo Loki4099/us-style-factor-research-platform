@@ -1,0 +1,98 @@
+{
+  "status": "passed",
+  "active_product_pages": [
+    {
+      "key": "cn_etf_industry_m_ew3_k1_base",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "sp500_mom12_7_raw_defense",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "sp500_mom12_7_ridge_h5_defense",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    },
+    {
+      "key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "cagr": true,
+      "sharpe": true,
+      "nav_chart": true,
+      "recommendation": true,
+      "run_button_enabled": true
+    }
+  ],
+  "us_filter_count": 3,
+  "us_lightgbm_20bps_cagr": "11.44%",
+  "reset_retained_task_references": 3,
+  "restart_shows_session_expired": true,
+  "frontend_paths_passed": 30
+}

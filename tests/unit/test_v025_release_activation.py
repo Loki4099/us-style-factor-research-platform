@@ -9,6 +9,22 @@ from style_rotation.config import current_release as module
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_formal_application_retires_included_timing_router_writes():
+    from fastapi.testclient import TestClient
+
+    from style_rotation.api.app import create_app
+
+    class Reader:
+        def database_revision(self):
+            return "test-no-database"
+
+    with TestClient(create_app(Reader())) as client:
+        paths = client.get("/api/v2/openapi.json").json()["paths"]
+        assert "/api/v2/current/products/{product_key}/timing/run" not in paths
+        assert "/api/v2/current/products/{product_key}/timing" in paths
+        assert client.post("/api/v2/current/products/test/timing/run").status_code == 410
+
+
 @pytest.fixture
 def activation(monkeypatch, tmp_path):
     document = json.loads((ROOT / "src/style_rotation/config/current_release.json").read_bytes())
@@ -75,6 +91,7 @@ def test_mixed_activation_rejected(activation, field, value):
 def test_retirement_blocks_old_mutations_before_handlers_and_keeps_reads():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from style_rotation.api.release_routes import retire_legacy_writes
 
     app = FastAPI()

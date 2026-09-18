@@ -18,8 +18,10 @@ five-minute scheduler. Experiment tasks remain process-local across server resta
 
 Data and product evidence still reference the accepted worktree's data directory. Do not delete that
 directory during cleanup until those dependencies have been migrated and verified. See
-[formal switch record](reports/v0.25/d6-switch-progress.md). Full final regression and cleanup are separate
-follow-up stages. The sections below describe the historical v0.24 baseline, not current startup authority.
+[formal switch record](reports/v0.25/d6-switch-progress.md). The
+[formal regression](reports/v0.25/formal-regression-summary.md) passed on 2026-09-18; dependency-aware
+cleanup remains a separate stage. The sections below describe the historical v0.24 baseline,
+not current startup authority.
 
 ## Historical v0.24 reference
 

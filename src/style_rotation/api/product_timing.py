@@ -80,6 +80,7 @@ def product_timing_router(
     *,
     require_read: Callable[[], None],
     require_write: Callable[[], None],
+    write_enabled: bool = True,
 ) -> APIRouter:
     """Stable API shape; optional runtime availability is checked at request time."""
     router = APIRouter(tags=["product-timing"])
@@ -92,7 +93,7 @@ def product_timing_router(
     @router.get("/api/v2/current/product-timing", response_model=list[ProductTimingAvailability])
     def availability() -> list[ProductTimingAvailability]:
         require_read()
-        can_run = True
+        can_run = write_enabled
         try:
             require_write()
         except ActorRoleDenied as error:
@@ -133,4 +134,6 @@ def product_timing_router(
             }
         )
 
+    if not write_enabled:
+        router.routes[:] = [r for r in router.routes if "POST" not in getattr(r, "methods", ())]
     return router

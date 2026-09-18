@@ -295,7 +295,9 @@ def test_repromotion_cannot_silently_recreate_missing_timing_state(storage, comp
         assert connection.execute(select(table)).first() is None
 
 
-def test_candidate_entry_rejects_old_release_before_any_write(completed, tmp_path):  # noqa: F811
+def test_candidate_entry_rejects_old_release_before_any_write(
+    frozen_v024_runtime, completed, tmp_path  # noqa: F811
+):
     snapshot, inputs = completed
     root = tmp_path / "not_created"
     with pytest.raises(ProductPromotionError, match="exact_candidate_run_context"):

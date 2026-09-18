@@ -15,7 +15,6 @@ from style_rotation.catalog.research_contract_types import (
     ScalarRiskOverlayRuleSeed,
 )
 from style_rotation.factor.expression_runtime import ExpressionRuntime
-from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import FactorRegistry, walk_expression
 from style_rotation.strategy.market_timing import (
     ExpandingPercentileStateMachine,
@@ -71,7 +70,9 @@ def test_candidate_factors_preserve_all_existing_definitions_and_have_no_asset_b
     candidate = FactorRegistry.model_validate_json(
         (ROOT / "v0.25/registries/factors.v0.25.0.json").read_text(encoding="utf-8")
     )
-    old = load_factor_registry()
+    old = FactorRegistry.model_validate_json(
+        (ROOT / "v0.24/registries/factors.v0.24.0.json").read_bytes()
+    )
     definitions = {d.definition_id: d for d in candidate.definitions}
     assert len(definitions) == len(old.definitions) + 2
     for original in old.definitions:

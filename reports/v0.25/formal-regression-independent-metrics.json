@@ -1,0 +1,186 @@
+{
+  "status": "passed",
+  "count": 30,
+  "records": [
+    {
+      "result_id": "07a2adbc-348b-517e-b847-9a21592badf7",
+      "sharpe": 0.47006706787525426,
+      "maximum_drawdown": -0.5915289768997831,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "c7406609-30aa-5ae9-aa9d-0ba3e4765ff5",
+      "sharpe": 0.32120384274044933,
+      "maximum_drawdown": -0.6139732339202433,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "3f834acd-1c7b-58c6-a307-b1780b69028b",
+      "sharpe": 0.5298371209424412,
+      "maximum_drawdown": -0.5836225159706944,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "7890f464-7e5a-5825-83a7-b8d299ef1a42",
+      "sharpe": 0.4434363221734608,
+      "maximum_drawdown": -0.5961540795143291,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "79ca8c02-1d3c-56b7-9f3c-02281cfe9949",
+      "sharpe": 0.4506419895534984,
+      "maximum_drawdown": -0.5697938471867916,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "ed2f440b-c11b-50bd-be3e-56e0ec366ba0",
+      "sharpe": 0.40251057076876345,
+      "maximum_drawdown": -0.5745123439932467,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "84931df1-0e86-58ac-8c80-58bd0d82ac09",
+      "sharpe": 0.6473397489722281,
+      "maximum_drawdown": -0.3209301990206538,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "386309d3-cbe2-5286-b22c-32eaf2663404",
+      "sharpe": 0.6095541189525348,
+      "maximum_drawdown": -0.34422507184051054,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "b7a5be39-fb9f-5cb1-bcd2-69b28e122af9",
+      "sharpe": 0.6416085117739249,
+      "maximum_drawdown": -0.28499077649128435,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "6232615c-67a3-555f-a0ef-cf3e8e1b3cb4",
+      "sharpe": 0.6254723180236794,
+      "maximum_drawdown": -0.2860895823752756,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "9e30efce-4c31-5141-b5aa-f42ccdb2f4fe",
+      "sharpe": 0.6128898277852088,
+      "maximum_drawdown": -0.35860822487888844,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "86d7c19a-874a-5a0a-af1a-4d9325f4b931",
+      "sharpe": 0.6058154472629369,
+      "maximum_drawdown": -0.35901688916537533,
+      "equal_weight_checked": true
+    },
+    {
+      "result_id": "f63639a1-d6f3-5d78-b81e-2d9ad60d76ad",
+      "sharpe": 0.5602445041564116,
+      "maximum_drawdown": -0.39286221137950084,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "4e1bace8-abaa-57d2-9086-3badc0874dfd",
+      "sharpe": 0.3942687798754725,
+      "maximum_drawdown": -0.4356220386839468,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "85c5a0a0-a642-51c7-911c-3d5a3bc12278",
+      "sharpe": 0.5644786313396492,
+      "maximum_drawdown": -0.3895788315096541,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "8fb15112-c24e-52ad-ad8e-c1f491559e72",
+      "sharpe": 0.40198895428757475,
+      "maximum_drawdown": -0.42257587174483324,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "f63e5a8a-4436-581c-98d6-46009acf7eac",
+      "sharpe": 0.5646231780923795,
+      "maximum_drawdown": -0.43565142592489325,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "18565eb5-19bd-539a-84f6-478f1d525c81",
+      "sharpe": 0.40697469493304156,
+      "maximum_drawdown": -0.4502784055233896,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "988930b5-77d4-5512-bda7-b120b05ed527",
+      "sharpe": 0.6246260518102741,
+      "maximum_drawdown": -0.46381359835521974,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "4854cadc-e44f-5bff-b507-980e95332f00",
+      "sharpe": 0.5256114882801426,
+      "maximum_drawdown": -0.49125323249199826,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "4cb4ecf5-181d-5bd2-8976-d3ff43381a34",
+      "sharpe": 0.634679004647535,
+      "maximum_drawdown": -0.45165769512689125,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "cee242b1-4693-552d-bdad-3dc222c06d46",
+      "sharpe": 0.538170564556612,
+      "maximum_drawdown": -0.47970916604367375,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "3be79fa1-c679-5b98-bfa2-2f690030a725",
+      "sharpe": 0.6211830541283265,
+      "maximum_drawdown": -0.46288765744871996,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "3562c7df-0d75-5489-8753-97058734a8ae",
+      "sharpe": 0.528290998593886,
+      "maximum_drawdown": -0.4729252212472501,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "604c54f5-a7f7-518f-a960-bd8ec7e852a8",
+      "sharpe": 0.5380406843638516,
+      "maximum_drawdown": -0.41308214712645064,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "413e830e-b9e9-585c-b18b-ca69be3dfa65",
+      "sharpe": 0.4800969139079517,
+      "maximum_drawdown": -0.4299645833726272,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "a12ae67b-d8a9-5115-8341-c939ae066000",
+      "sharpe": 0.5371740480960852,
+      "maximum_drawdown": -0.40490041397160104,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "c5c890b4-ac7d-590d-9037-b5d4b4724f91",
+      "sharpe": 0.48045987762500847,
+      "maximum_drawdown": -0.4220109414725839,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "c14d5f31-a5bb-5c22-9fa3-10b38858171f",
+      "sharpe": 0.5243318234240059,
+      "maximum_drawdown": -0.4296761580135252,
+      "equal_weight_checked": false
+    },
+    {
+      "result_id": "9730291c-34cb-5f5b-9af6-f7ee6496d495",
+      "sharpe": 0.471884037044956,
+      "maximum_drawdown": -0.4330300069136235,
+      "equal_weight_checked": false
+    }
+  ]
+}

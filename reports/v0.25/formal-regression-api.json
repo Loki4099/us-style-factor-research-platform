@@ -1,0 +1,93 @@
+{
+  "health": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.25.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "ok",
+      "codes": []
+    },
+    "database_revision": "v025_p1_candidate_001"
+  },
+  "framework_routes": [
+    "/api/v2/current/framework/asset-market/{channel}/{security_sid}",
+    "/api/v2/current/framework/source-readiness/{channel}",
+    "/api/v2/current/framework/configuration-check",
+    "/api/v2/current/framework/window",
+    "/api/v2/current/framework/compilations",
+    "/api/v2/current/framework/tasks",
+    "/api/v2/current/framework/tasks/{task_id}",
+    "/api/v2/current/framework/tasks/{task_id}/detail",
+    "/api/v2/current/framework/tasks/{task_id}/retry",
+    "/api/v2/current/framework/compilations/{compiled_id}",
+    "/api/v2/current/framework/tasks/{task_id}/cancel",
+    "/api/v2/current/framework/tasks/{task_id}/result",
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}",
+    "/api/v2/current/framework/tasks/{task_id}/result/{result_id}/detail",
+    "/api/v2/current/framework/tasks/{task_id}/promote-product"
+  ],
+  "retired_writes_absent": true,
+  "products": [
+    {
+      "key": "cn_etf_industry_m_ew3_k1_base",
+      "status": 200,
+      "bytes": 215440
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "status": 200,
+      "bytes": 222754
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "status": 200,
+      "bytes": 216958
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "status": 200,
+      "bytes": 215055
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "status": 200,
+      "bytes": 221240
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "status": 200,
+      "bytes": 221461
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "status": 200,
+      "bytes": 222052
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "status": 200,
+      "bytes": 222296
+    },
+    {
+      "key": "sp500_mom12_7_raw_defense",
+      "status": 200,
+      "bytes": 853831
+    },
+    {
+      "key": "sp500_mom12_7_ridge_h5_defense",
+      "status": 200,
+      "bytes": 854499
+    },
+    {
+      "key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "status": 200,
+      "bytes": 855326
+    }
+  ],
+  "retired_statuses": {
+    "/api/v2/current/experiment-tasks": 410,
+    "/api/v2/current/products/regression-invalid/timing/run": 410
+  }
+}

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="78" failures="0" errors="0" time="12.630203">
+    <testsuite name="src/test/CurrentExperimentDraft.test.ts" timestamp="2026-09-18T02:36:43.389Z" hostname="ltq" tests="8" failures="0" errors="0" skipped="0" time="0.0058168">
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="Ridge uses one daily model and shares it across weekly and monthly schedules" time="0.0031173">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="unknown factor identity fails closed" time="0.000622">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="a custom asset subset is canonicalized into the server draft" time="0.0002593">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="stale downstream selection fails closed: { targetKey: &apos;unknown_target&apos; }" time="0.000256">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="stale downstream selection fails closed: { trainingPresetKey: &apos;unknown_training&apos; }" time="0.0001835">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="stale downstream selection fails closed: { strategyPresetKey: &apos;unknown_preset&apos; }" time="0.0001665">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="stale downstream selection fails closed: { activationChannel: &apos;research_us_etf_exact20&apos; }" time="0.0001122">
+        </testcase>
+        <testcase classname="src/test/CurrentExperimentDraft.test.ts" name="unknown defense fails closed" time="0.0001877">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ExperimentResults.test.tsx" timestamp="2026-09-18T02:36:43.395Z" hostname="ltq" tests="2" failures="0" errors="0" skipped="0" time="0.4494563">
+        <testcase classname="src/test/ExperimentResults.test.tsx" name="incomplete task renders successful result, sanitized failure, and Product prohibition together" time="0.3390096">
+        </testcase>
+        <testcase classname="src/test/ExperimentResults.test.tsx" name="complete task can be explicitly promoted into durable Product evidence" time="0.1094596">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ExperimentSession.test.ts" timestamp="2026-09-18T02:36:43.396Z" hostname="ltq" tests="6" failures="0" errors="0" skipped="0" time="0.0080547">
+        <testcase classname="src/test/ExperimentSession.test.ts" name="experiment draft stays in the current browser session with server identities" time="0.0034987">
+        </testcase>
+        <testcase classname="src/test/ExperimentSession.test.ts" name="invalid or obsolete session draft is discarded fail-closed" time="0.0003617">
+        </testcase>
+        <testcase classname="src/test/ExperimentSession.test.ts" name="a compiled experiment reuses one submission idempotency key in the session" time="0.0010763">
+        </testcase>
+        <testcase classname="src/test/ExperimentSession.test.ts" name="experiment navigation restores the same backend task after visiting another page" time="0.0007099">
+        </testcase>
+        <testcase classname="src/test/ExperimentSession.test.ts" name="a new submission preserves prior tasks and removing one preserves the rest" time="0.0009254">
+        </testcase>
+        <testcase classname="src/test/ExperimentSession.test.ts" name="workspace epoch invalidates an incompatible browser session" time="0.0005183">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ExperimentTaskRecovery.test.tsx" timestamp="2026-09-18T02:36:43.397Z" hostname="ltq" tests="2" failures="0" errors="0" skipped="0" time="1.2983582">
+        <testcase classname="src/test/ExperimentTaskRecovery.test.tsx" name="mounted navigation round trip restores the same advancing task" time="1.2126798">
+        </testcase>
+        <testcase classname="src/test/ExperimentTaskRecovery.test.tsx" name="browser remount restores the session task without submitting another run" time="0.0847646">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/FactorCatalogFlow.test.tsx" timestamp="2026-09-18T02:36:43.398Z" hostname="ltq" tests="3" failures="0" errors="0" skipped="0" time="1.4365574">
+        <testcase classname="src/test/FactorCatalogFlow.test.tsx" name="mounted Factor catalog reaches every unique definition across pages" time="0.8861732">
+        </testcase>
+        <testcase classname="src/test/FactorCatalogFlow.test.tsx" name="Factor information exposes semantics, formula, provenance, and construction without changing selection" time="0.5101689">
+        </testcase>
+        <testcase classname="src/test/FactorCatalogFlow.test.tsx" name="Asset Pool route does not eagerly fetch method or Factor catalogs" time="0.039201">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/FrameworkProductPromotion.test.tsx" timestamp="2026-09-18T02:36:43.399Z" hostname="ltq" tests="1" failures="0" errors="0" skipped="0" time="0.1788421">
+        <testcase classname="src/test/FrameworkProductPromotion.test.tsx" name="promotion requires confirmation and preserves the selected result identity" time="0.1779195">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/FrameworkResults.test.tsx" timestamp="2026-09-18T02:36:43.399Z" hostname="ltq" tests="2" failures="0" errors="0" skipped="0" time="0.4611856">
+        <testcase classname="src/test/FrameworkResults.test.tsx" name="comparison and deep-linked detail use server metrics and only download full evidence on demand" time="0.2634365">
+        </testcase>
+        <testcase classname="src/test/FrameworkResults.test.tsx" name="switching promotable paths removes previous evidence and resets promotion form" time="0.1966668">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/FrameworkTaskManagement.test.tsx" timestamp="2026-09-18T02:36:43.399Z" hostname="ltq" tests="4" failures="0" errors="0" skipped="0" time="0.2358761">
+        <testcase classname="src/test/FrameworkTaskManagement.test.tsx" name="conditional task polling reuses the same snapshot on304" time="0.0025815">
+        </testcase>
+        <testcase classname="src/test/FrameworkTaskManagement.test.tsx" name="epoch change invalidates preflight but preserves upstream draft and historical task reference" time="0.0013424">
+        </testcase>
+        <testcase classname="src/test/FrameworkTaskManagement.test.tsx" name="incomplete task displays original server snapshot and successful results, never current draft" time="0.1912464">
+        </testcase>
+        <testcase classname="src/test/FrameworkTaskManagement.test.tsx" name="expired task hides cached results and actions after a server restart" time="0.039829">
+            <system-err>
+Received NaN for the `max` attribute. If this is expected, cast the value to a string.
+
+            </system-err>
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/FrameworkWorkspaceState.test.ts" timestamp="2026-09-18T02:36:43.401Z" hostname="ltq" tests="6" failures="0" errors="0" skipped="0" time="0.0058757">
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="investment selection never infers a signal source" time="0.0019663">
+        </testcase>
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="editing and enabling are independent and disabled configuration is retained" time="0.0003694">
+        </testcase>
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="two three-frequency frameworks expand to eighteen independent cost paths" time="0.0004327">
+        </testcase>
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="model input keys are built from each branch&apos;s own factors" time="0.0004541">
+        </testcase>
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="zero exposure is allowed and invalid manual numbers block submission" time="0.0004636">
+        </testcase>
+        <testcase classname="src/test/FrameworkWorkspaceState.test.ts" name="manual buffer validates immediately and disabled buffer is omitted from execution" time="0.0012135">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ProductsPage.test.tsx" timestamp="2026-09-18T02:36:43.402Z" hostname="ltq" tests="8" failures="0" errors="0" skipped="0" time="1.22827">
+        <testcase classname="src/test/ProductsPage.test.tsx" name="Product page closes the method, evidence, allocation, and run-management loop" time="0.3712292">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="registered timing uses the version-bound timing action and hides the unscaled target" time="0.1684195">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="Product retirement submits the exact confirmation and clears stale detail" time="0.1369209">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="Product catalog opens one independent complete detail page" time="0.1252219">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="market and asset dropdowns filter locally and preserve selection on detail return" time="0.203048">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="an active product can activate a different selected version without running it early" time="0.0960856">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="framework version is independent of legacy timing availability failure=false" time="0.0725667">
+        </testcase>
+        <testcase classname="src/test/ProductsPage.test.tsx" name="framework version is independent of legacy timing availability failure=true" time="0.053537">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ProductTimingPanel.test.tsx" timestamp="2026-09-18T02:36:43.404Z" hostname="ltq" tests="5" failures="0" errors="0" skipped="0" time="0.2959371">
+        <testcase classname="src/test/ProductTimingPanel.test.tsx" name="timing view uses target exposure and the retained parent date" time="0.1682241">
+        </testcase>
+        <testcase classname="src/test/ProductTimingPanel.test.tsx" name="a failed update preserves the last successful recommendation" time="0.0468314">
+        </testcase>
+        <testcase classname="src/test/ProductTimingPanel.test.tsx" name="read-only timing can be viewed but not run" time="0.0328649">
+        </testcase>
+        <testcase classname="src/test/ProductTimingPanel.test.tsx" name="a different bound version cannot appear as the selected version&apos;s allocation" time="0.0295431">
+        </testcase>
+        <testcase classname="src/test/ProductTimingPanel.test.tsx" name="missing percentile is readiness, not a zero-percentile signal" time="0.0174633">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ResearchLaunchFlow.test.tsx" timestamp="2026-09-18T02:36:43.405Z" hostname="ltq" tests="24" failures="0" errors="0" skipped="0" time="6.8413935">
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="earliest window resolves automatically but launch remains explicit" time="0.3956435">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="investment changes never overwrite either branch&apos;s explicit source selection" time="0.1153252">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="framework enable and edit controls preserve manual parameters across routes" time="0.168637">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="editing dates invalidates a prepared launch and preserves the typed date" time="0.1795721">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="old draft is retained until explicit acknowledgement without inferring sources" time="0.0638249">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="asset information remains readable without changing investment membership" time="0.1415693">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="expired task becomes a terminal recovery state and stops polling" time="1.7617271">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="unreadable saved framework is preserved until explicit recovery" time="0.0638828">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="invalid custom dates show the allowed range and all-history restores automatic dates" time="0.1139158">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="asset card selection and search survive a profile round trip" time="0.2040846">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="stale end date cannot block discovering the automatic window" time="0.1017641">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="missing source dependency is reported before leaving investments" time="0.06568">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="invalid timing percentiles block strategy step immediately" time="0.0546082">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="pending compilation survives visiting experiment results and returning" time="0.197172">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="completed compilation survives remount without compiling again" time="0.2008445">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="late compilation result never replaces edits made in another layer" time="0.2591514">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="late task submission preserves the latest draft and task link" time="0.2510056">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="sidebar and former launch URL open the same configuration workspace" time="0.1251751">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="submitted experiment switches configuration to progress then results and survives navigation" time="1.8606962">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="hierarchical aggregation is selectable and persists separately for each branch" time="0.081454">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="model options reject insufficient factor counts before launch" time="0.0486082">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="configuration navigation 下一步 → opens the new draft even when an earlier task exists" time="0.1248089">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="configuration navigation 6 · 实验 opens the new draft even when an earlier task exists" time="0.0920695">
+        </testcase>
+        <testcase classname="src/test/ResearchLaunchFlow.test.tsx" name="buffer errors stay beside the field and prevent advancing after K changes" time="0.1687243">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ResearchWorkspaceState.test.ts" timestamp="2026-09-18T02:36:43.410Z" hostname="ltq" tests="5" failures="0" errors="0" skipped="0" time="0.0052927">
+        <testcase classname="src/test/ResearchWorkspaceState.test.ts" name="a compatible Model change preserves upstream Factors and Strategy while clearing invalid axes" time="0.0022884">
+        </testcase>
+        <testcase classname="src/test/ResearchWorkspaceState.test.ts" name="an Asset Pool change preserves shared factors and clears incompatible downstream state" time="0.0005097">
+        </testcase>
+        <testcase classname="src/test/ResearchWorkspaceState.test.ts" name="a custom subset smaller than Top-K is an explicit blocker" time="0.0008073">
+        </testcase>
+        <testcase classname="src/test/ResearchWorkspaceState.test.ts" name="an incompatible input count remains explicit and cannot produce a runnable state" time="0.000364">
+        </testcase>
+        <testcase classname="src/test/ResearchWorkspaceState.test.ts" name="timing and legacy defense are mutually exclusive and pool changes clear the anchor" time="0.000302">
+        </testcase>
+    </testsuite>
+    <testsuite name="src/test/ResetExperiment.test.tsx" timestamp="2026-09-18T02:36:43.411Z" hostname="ltq" tests="2" failures="0" errors="0" skipped="0" time="0.1792868">
+        <testcase classname="src/test/ResetExperiment.test.tsx" name="cancel retains draft; confirmed reset retains tasks and returns to investment selection" time="0.1477976">
+        </testcase>
+        <testcase classname="src/test/ResetExperiment.test.tsx" name="release failure preserves draft and preparation for retry" time="0.0303905">
+        </testcase>
+    </testsuite>
+</testsuites>

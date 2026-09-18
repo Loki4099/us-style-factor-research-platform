@@ -18,7 +18,7 @@ from style_rotation.factor.library_contracts import FactorRegistry, HistoryContr
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_candidate_process_uses_one_release_without_activating_current():
+def test_formal_process_rejects_candidate_override_before_database_access():
     code = """
 from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.config.current_release import current_release_manifest
@@ -27,14 +27,14 @@ from style_rotation.catalog.products import current_product_registry
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.api.app import create_app
 assert runtime_contract_release().manifest.contract_version == '0.25.0'
-assert current_release_manifest().system_version == '0.24.0'
+assert current_release_manifest().system_version == '0.25.0'
 assert load_factor_registry().contract_version == '0.25.0'
 assert current_product_registry().contract_version == '0.25.0'
 assert current_research_method_registry().contract_version == '0.25.0'
 try:
     create_app()
 except ValueError as error:
-    assert str(error) == 'candidate_api_requires_explicit_isolated_composition'
+    assert str(error) == 'active_runtime_rejects_candidate_override'
 else:
     raise AssertionError('candidate reached default live database composition')
 """

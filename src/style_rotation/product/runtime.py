@@ -175,8 +175,11 @@ class ProductRecommendationService:
 
                 return run_framework_due(self, binding)
             from style_rotation.config.runtime_release import runtime_contract_release
+
             if runtime_contract_release().manifest.contract_version == "0.25.0":
-                raise ProductRecommendationError("historical_product_requires_framework_redeployment")
+                raise ProductRecommendationError(
+                    "historical_product_requires_framework_redeployment"
+                )
             selection = _draft_from_configuration(binding.configuration)
             if self._production_refresh is not None:
                 try:

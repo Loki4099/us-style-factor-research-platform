@@ -297,14 +297,14 @@ def test_current_runtime_does_not_restore_exact_four_assumptions() -> None:
     assert violations == []
 
 
-def test_public_api_declares_only_the_v024_current_contract_identity() -> None:
+def test_public_api_declares_the_active_contract_and_keeps_historical_read_schemas() -> None:
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     api_source = (SOURCE / "api" / "app.py").read_text(encoding="utf-8")
     schema_source = (SOURCE / "api" / "schemas.py").read_text(encoding="utf-8")
     openapi_path = ROOT / "frontend" / "src" / "api" / "openapi.generated.json"
     openapi_source = openapi_path.read_text(encoding="utf-8")
 
-    assert "**Current development release:** MigratoryBird v0.24." in readme
+    assert "## Current formal release: v0.25" in readme
     for content in (readme, api_source, schema_source, openapi_source):
         assert "v0.23.0" not in content
 

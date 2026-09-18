@@ -25,6 +25,8 @@ from style_rotation.experiment.run_context import (
     RunContextService,
 )
 
+pytestmark = pytest.mark.usefixtures("frozen_v024_runtime")
+
 ROOT = Path(__file__).resolve().parents[2]
 
 

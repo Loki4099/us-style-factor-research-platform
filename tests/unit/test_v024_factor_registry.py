@@ -24,6 +24,8 @@ from style_rotation.factor.library_contracts import (
     walk_expression,
 )
 
+pytestmark = pytest.mark.usefixtures("frozen_v024_runtime")
+
 
 def test_registry_is_the_single_active_factor_and_pack_contract() -> None:
     registry = load_factor_registry()

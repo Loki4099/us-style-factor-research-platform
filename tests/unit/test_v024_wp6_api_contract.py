@@ -268,7 +268,7 @@ def test_openapi_is_current_and_is_the_only_frontend_server_type_source() -> Non
         }
 
 
-def test_experiment_mutations_use_only_the_server_owned_actor() -> None:
+def test_experiment_mutations_use_only_the_server_owned_actor(frozen_v024_runtime) -> None:
     app = create_app(_Reader())
     with TestClient(app) as client:
         forged = client.post(
