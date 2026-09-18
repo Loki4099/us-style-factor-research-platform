@@ -142,8 +142,6 @@ class CatalogFactorDataService:
             raise FactorDataError("factor_owned_catalog_required")
         self._catalog = resolved_catalog
         self._definitions = {d.definition_id: d for d in self._registry.definitions}
-        if any(e.formula_definition_id not in self._definitions for e in self._catalog.entries):
-            raise FactorDataError("catalog_formula_not_in_compute_release")
 
     @property
     def catalog(self) -> FactorCatalogContract:
@@ -164,6 +162,8 @@ class CatalogFactorDataService:
         entries = {entry.factor_id: entry for entry in self._catalog.entries}
         if any(key not in entries or entries[key].visibility != "selectable" for key in factor_ids):
             raise FactorDataError("factor_not_selectable")
+        if any(entries[key].formula_definition_id not in self._definitions for key in factor_ids):
+            raise FactorDataError("catalog_formula_not_in_compute_release")
         # Pin each head once within a request. Never infer a reference from the investment market.
         pinned: dict[str, ResolvedAssetPool] = {}
         active: tuple[ActiveAssetPool, ...] | None = None

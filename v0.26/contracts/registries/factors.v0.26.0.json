@@ -6482,7 +6482,7 @@
         "output": "market_series",
         "parameter_policy": "fixed_formula_variant",
         "scope": "market_technical",
-        "visibility": "selectable"
+        "visibility": "historical_only"
       },
       {
         "aliases": [
@@ -6779,6 +6779,44 @@
         "output": "analysis_assets",
         "parameter_policy": "fixed_formula_variant",
         "scope": "asset_technical",
+        "visibility": "selectable"
+      },
+      {
+        "aliases": [
+          "context.vix_spy_annualized_variance_gap.w21",
+          "VIX minus SPY 21-session annualized variance",
+          "implied_volatility",
+          "VIX",
+          "波动率指数",
+          "恐慌指数",
+          "隐含波动率",
+          "implied volatility"
+        ],
+        "category": "risk",
+        "collection": "classic",
+        "factor_id": "context.vix_spy_annualized_variance_gap.w21",
+        "formula_definition_id": "context.vix_spy_annualized_variance_gap.w21",
+        "inputs": [
+          {
+            "binding": "fixed_security",
+            "field_key": "SPY.close_adj",
+            "subject_key": "v024:spy"
+          },
+          {
+            "binding": "fixed_series",
+            "field_key": "vix.close_reference",
+            "subject_key": "vix_daily"
+          }
+        ],
+        "legacy_model_dimension": "risk",
+        "name": {
+          "en": "VIX minus SPY 21-session annualized variance",
+          "zh": "VIX与SPY 21日年化方差差值"
+        },
+        "native_universe_key": "sp500_historical_free_research",
+        "output": "market_series",
+        "parameter_policy": "fixed_formula_variant",
+        "scope": "market_technical",
         "visibility": "selectable"
       },
       {
@@ -34592,6 +34630,166 @@
       },
       "stored_terminal": "raw",
       "value_equivalence": "none"
+    },
+    {
+      "applicable_asset_types": [
+        "global_context"
+      ],
+      "definition_id": "context.vix_spy_annualized_variance_gap.w21",
+      "direction": "neutral",
+      "display_name": "VIX minus SPY 21-session annualized variance",
+      "entity_axis": "reference_series",
+      "evidence_source": [
+        "migratorybird.annualized_variance_gap@0.26.0"
+      ],
+      "expression_fingerprint": "ed862f168e6ecff53bd5b29db1b53840f75eb2fa583251453c2d9c276fb8bad5",
+      "family_key": "implied_volatility",
+      "history": {
+        "required_calendar_history": null,
+        "required_history_sessions": 21
+      },
+      "known_at": "session_close",
+      "namespace": "context",
+      "numeric_contract": "nullable_float64",
+      "raw_expression": {
+        "args": [
+          {
+            "args": [
+              {
+                "args": [
+                  {
+                    "args": [],
+                    "axis": "reference_series",
+                    "dtype": "float64",
+                    "op": "Field",
+                    "params": {
+                      "field_key": "vix.close_reference"
+                    },
+                    "unit": "index_points"
+                  },
+                  {
+                    "args": [],
+                    "axis": "scalar",
+                    "dtype": "float64",
+                    "op": "Constant",
+                    "params": {
+                      "value": 100.0
+                    },
+                    "unit": "dimensionless"
+                  }
+                ],
+                "axis": "reference_series",
+                "dtype": "float64",
+                "op": "Div",
+                "params": {},
+                "unit": "dimensionless"
+              },
+              {
+                "args": [],
+                "axis": "scalar",
+                "dtype": "float64",
+                "op": "Constant",
+                "params": {
+                  "value": 2.0
+                },
+                "unit": "dimensionless"
+              }
+            ],
+            "axis": "reference_series",
+            "dtype": "float64",
+            "op": "Pow",
+            "params": {},
+            "unit": "dimensionless"
+          },
+          {
+            "args": [
+              {
+                "args": [],
+                "axis": "scalar",
+                "dtype": "float64",
+                "op": "Constant",
+                "params": {
+                  "value": 252.0
+                },
+                "unit": "dimensionless"
+              },
+              {
+                "args": [
+                  {
+                    "args": [
+                      {
+                        "args": [
+                          {
+                            "args": [],
+                            "axis": "reference_series",
+                            "dtype": "float64",
+                            "op": "Field",
+                            "params": {
+                              "field_key": "SPY.close_adj"
+                            },
+                            "unit": "price"
+                          }
+                        ],
+                        "axis": "reference_series",
+                        "dtype": "float64",
+                        "op": "LogReturn",
+                        "params": {
+                          "sessions": 1
+                        },
+                        "unit": "log_return"
+                      },
+                      {
+                        "args": [],
+                        "axis": "scalar",
+                        "dtype": "float64",
+                        "op": "Constant",
+                        "params": {
+                          "value": 2.0
+                        },
+                        "unit": "dimensionless"
+                      }
+                    ],
+                    "axis": "reference_series",
+                    "dtype": "float64",
+                    "op": "Pow",
+                    "params": {},
+                    "unit": "dimensionless"
+                  }
+                ],
+                "axis": "reference_series",
+                "dtype": "float64",
+                "op": "TsMean",
+                "params": {
+                  "min_periods": 21,
+                  "window": 21
+                },
+                "unit": "dimensionless"
+              }
+            ],
+            "axis": "reference_series",
+            "dtype": "float64",
+            "op": "Mul",
+            "params": {},
+            "unit": "dimensionless"
+          }
+        ],
+        "axis": "reference_series",
+        "dtype": "float64",
+        "op": "Sub",
+        "params": {},
+        "unit": "dimensionless"
+      },
+      "score_transform": null,
+      "source_formula": "(vix.close_reference / 100)^2 - 252 * Mean(Log(SPY.close_adj / Ref(SPY.close_adj,1))^2,21)",
+      "source_identity": "migratorybird.annualized_variance_gap@0.26.0",
+      "stage": 2,
+      "status": {
+        "computability_status": "materializable",
+        "definition_status": "active",
+        "research_status": "exploratory"
+      },
+      "stored_terminal": "raw",
+      "value_equivalence": "none"
     }
   ],
   "feature_packs": [
@@ -35292,6 +35490,21 @@
       ],
       "pack_fingerprint": "4014a33fa10944ed9d4b3747c5e936d8762f36cc80a2087773e883c9e302cdc5",
       "pack_key": "core_ohlcv_risk_v1"
+    },
+    {
+      "applicable_asset_types": [
+        "stock",
+        "adr",
+        "etf",
+        "etp"
+      ],
+      "description": "Annualized decimal variance comparison; not an exact variance risk premium",
+      "name": "Annualized market variance",
+      "ordered_definition_ids": [
+        "context.vix_spy_annualized_variance_gap.w21"
+      ],
+      "pack_fingerprint": "6c34ffce370fb4ca5399a3d2c3837e025f6688b62c11c161a9a8db4eab1b45c0",
+      "pack_key": "market_variance_v026"
     }
   ],
   "framework_inputs": {
@@ -36540,6 +36753,14 @@
       "revision": null,
       "role": "formula_specification",
       "title": "Asset-neutral NATR20 and sample RV126 formula specification",
+      "upstream_url": null,
+      "version": "1"
+    },
+    {
+      "provenance_id": "migratorybird.annualized_variance_gap@0.26.0",
+      "revision": null,
+      "role": "formula_specification",
+      "title": "MigratoryBird annualized implied-minus-realized variance specification",
       "upstream_url": null,
       "version": "1"
     }

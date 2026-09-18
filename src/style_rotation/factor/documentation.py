@@ -160,6 +160,11 @@ def research_taxonomy(definition: FactorDefinition) -> FactorResearchTaxonomy:
     else:
         primary, sub = _non_qlib_taxonomy(definition)
     caveat = _MISUNDERSTANDINGS.get(family)
+    if definition.definition_id == "context.vix_spy_annualized_variance_gap.w21":
+        caveat = (
+            "VIX先除以100再平方；SPY复权收盘价的21日对数收益平方均值乘252。单位为小数年化方差。VIX反映未来30个日历日，SPY使用过去21个交易日，期限与标的口径仍有差异，不等同于严格的方差风险溢价。VIX以参考序列vix存储，SPY通过证券索引v024:spy关联。",
+            "Square VIX after dividing by 100; multiply the 21-session mean squared SPY adjusted-close log return by 252. Units are annualized decimal variance. Forward 30-calendar-day implied volatility and trailing 21-session ETF returns differ in horizon and underlying; this is not an exact variance risk premium. VIX uses reference series vix; SPY resolves through security key v024:spy.",
+        )
     summary_zh = f"以{primary[1]}视角度量{definition.display_name}，输出用于日线中低频研究。"
     summary_en = f"Measures {definition.display_name} from a {primary[2].lower()} perspective for daily, low-to-medium-frequency research."
     payload = {

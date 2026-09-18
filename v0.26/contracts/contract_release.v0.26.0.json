@@ -21,7 +21,7 @@
       ],
       "kind": "factors",
       "path": "registries/factors.v0.26.0.json",
-      "sha256": "84dceeb950f0a4b2a772a67247d8ab5f7d97612a2a9fc7700d4678ee408bed07"
+      "sha256": "4e82588ffd2087f00eb0573e19b27efc59ffc14f2861b06e421feb68e672f17b"
     },
     {
       "depends_on": [

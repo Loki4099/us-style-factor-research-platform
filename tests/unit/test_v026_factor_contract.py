@@ -41,14 +41,14 @@ def test_candidate_is_self_contained_and_current_release_unchanged(registry):
     old = json.loads((ROOT / "v0.25/registries/factors.v0.25.0.json").read_text(encoding="utf-8"))
     new = json.loads((CANDIDATE / "registries/factors.v0.26.0.json").read_text(encoding="utf-8"))
     for key in (
-        "definitions",
         "operator_registry",
         "input_contract",
-        "feature_packs",
         "materialization_contract",
     ):
         assert new[key] == old[key], key
-    assert len(registry.catalog.entries) == 222
+    assert new["definitions"][:-1] == old["definitions"]
+    assert new["feature_packs"][:-1] == old["feature_packs"]
+    assert len(registry.catalog.entries) == 223
     assert len(search_catalog(registry.catalog)) == 220
 
 

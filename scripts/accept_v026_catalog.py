@@ -29,6 +29,8 @@ from style_rotation.experiment.run_context import RunContextService
 from style_rotation.factor.catalog_details import factor_catalog_detail
 from style_rotation.factor.catalog_queries import search_catalog
 from style_rotation.factor.data_access import CatalogFactorDataService
+from style_rotation.factor.input import build_factor_runtime_inputs
+from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.library_contracts import FactorRegistry
 from style_rotation.factor.materialization import FactorMaterializationService
 
@@ -153,7 +155,12 @@ def main():
     )
     if len(chosen) != 3:
         raise ValueError("catalog_smoke_requires_three_declared_assets")
-    ids = tuple(e.factor_id for e in registry.catalog.entries if e.visibility == "selectable")
+    active_ids = {d.definition_id for d in load_factor_registry().definitions}
+    ids = tuple(
+        e.factor_id
+        for e in registry.catalog.entries
+        if e.visibility == "selectable" and e.formula_definition_id in active_ids
+    )
     plan = service.resolve(
         ids,
         investment=InvestmentSelection(
@@ -190,12 +197,8 @@ def main():
                 "first_valid_session": str(rows.loc[rows.value.notna(), "session_date"].min()),
                 "observed_start": str(rows.session_date.min()),
                 "observed_end": str(rows.session_date.max()),
-                "bound_data_coverage_start": str(
-                    max(b.coverage_start for b in bound_inputs)
-                ),
-                "bound_data_coverage_end": str(
-                    min(b.coverage_end for b in bound_inputs)
-                ),
+                "bound_data_coverage_start": str(max(b.coverage_start for b in bound_inputs)),
+                "bound_data_coverage_end": str(min(b.coverage_end for b in bound_inputs)),
                 "input_history_start": str(item.materialization.context.window.input_history_start),
                 "dependency_roles": detail.dependency_roles,
                 "formula_review_status": "unit_mismatch_requires_decision"
@@ -205,6 +208,7 @@ def main():
                 "full_history_required": detail.full_history_required,
                 "native_pool": item.materialization.context.activation_channel,
                 "factor_fingerprint": item.fingerprint,
+                "validation_method": "active_release_materialization",
             }
         )
         print(item.entry.factor_id, results[-1]["valid"], "/", len(rows), flush=True)
@@ -217,6 +221,39 @@ def main():
         rows.value, np.log(raw.close_reference.reindex(rows.index)), atol=1e-12
     )
     assert (pd.to_datetime(rows.known_at, utc=True) >= raw.known_at.reindex(rows.index)).all()
+    # Evaluate the new AST with explicit candidate metadata against the same verified
+    # input bundle. This is not a candidate materialization or a data re-attestation.
+    key = "context.vix_spy_annualized_variance_gap.w21"
+    definition = next(d for d in registry.definitions if d.definition_id == key)
+    bundle = contexts.load_required_inputs(vix.materialization.context)
+    inputs = build_factor_runtime_inputs(
+        bundle, registry=registry, definitions=(definition,), applicable_asset_types=None
+    )
+    actual = inputs.evaluator.evaluate_definitions((definition,)).outputs[key]
+    spy = inputs.values["SPY.close_adj"]
+    vix_values = inputs.values["vix.close_reference"]
+    expected = (vix_values / 100).pow(2) - 252 * np.log(spy / spy.shift(1)).pow(2).rolling(
+        21
+    ).mean()
+    np.testing.assert_allclose(actual, expected, atol=1e-12, equal_nan=True)
+    dates = pd.DatetimeIndex(actual.index.get_level_values(-1))
+    sample = actual.loc[(dates >= "2026-05-04") & (dates <= "2026-06-30")]
+    assert len(sample) == 40 and sample.notna().all()
+    detail = factor_catalog_detail(registry, key)
+    receipt = next(r for r in results if r["factor_id"] == "context.VIX_LOG_LEVEL").copy()
+    receipt.update(
+        factor_id=key,
+        name_zh=detail.entry.name.zh,
+        name_en=detail.entry.name.en,
+        rows=len(sample),
+        valid=int(sample.notna().sum()),
+        formula_review_status="reviewed",
+        input_history_sessions=detail.input_history_sessions,
+        dependency_roles=detail.dependency_roles,
+        factor_fingerprint=detail.formula_fingerprint,
+        validation_method="candidate_ast_on_verified_inputs_independent_numeric_oracle",
+    )
+    results.append(receipt)
     for entry in registry.catalog.entries:
         if entry.visibility == "selectable":
             for query in (entry.name.zh, entry.name.en, entry.factor_id):
@@ -255,6 +292,10 @@ def main():
         "database_access": "read_only_transactions",
         "publication": "local_validation_only",
         "compute_release": "0.25.0",
+        "candidate_formula_validation": (
+            "explicit candidate AST; isolated candidate materialization "
+            "covered separately by unit subprocess"
+        ),
         "catalog_release": "0.26.0",
         "factors": results,
     }

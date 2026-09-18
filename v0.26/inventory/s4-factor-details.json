@@ -11774,7 +11774,7 @@
       "scope": "market_technical",
       "collection": "classic",
       "category": "risk",
-      "visibility": "selectable",
+      "visibility": "historical_only",
       "aliases": [
         "context.VIX_RV21_VARIANCE_GAP",
         "VIX_RV21_VARIANCE_GAP",
@@ -12348,6 +12348,78 @@
       {
         "zh": "窗口按原生交易日历计算；预热、数据质量和决策时点可用性需另行核验。",
         "en": "Windows use native trading sessions; warm-up, data quality and decision-time availability require separate validation."
+      }
+    ],
+    "same_expression_factor_ids": []
+  },
+  {
+    "entry": {
+      "factor_id": "context.vix_spy_annualized_variance_gap.w21",
+      "formula_definition_id": "context.vix_spy_annualized_variance_gap.w21",
+      "name": {
+        "zh": "VIX与SPY 21日年化方差差值",
+        "en": "VIX minus SPY 21-session annualized variance"
+      },
+      "scope": "market_technical",
+      "collection": "classic",
+      "category": "risk",
+      "visibility": "selectable",
+      "aliases": [
+        "context.vix_spy_annualized_variance_gap.w21",
+        "VIX minus SPY 21-session annualized variance",
+        "implied_volatility",
+        "VIX",
+        "波动率指数",
+        "恐慌指数",
+        "隐含波动率",
+        "implied volatility"
+      ],
+      "inputs": [
+        {
+          "field_key": "SPY.close_adj",
+          "binding": "fixed_security",
+          "subject_key": "v024:spy"
+        },
+        {
+          "field_key": "vix.close_reference",
+          "binding": "fixed_series",
+          "subject_key": "vix_daily"
+        }
+      ],
+      "output": "market_series",
+      "native_universe_key": "sp500_historical_free_research",
+      "legacy_model_dimension": "risk",
+      "parameter_policy": "fixed_formula_variant"
+    },
+    "formula": "(vix.close_reference / 100)^2 - 252 * Mean(Log(SPY.close_adj / Ref(SPY.close_adj,1))^2,21)",
+    "formula_fingerprint": "ed862f168e6ecff53bd5b29db1b53840f75eb2fa583251453c2d9c276fb8bad5",
+    "unit": "dimensionless",
+    "required_history_sessions": 21,
+    "input_history_sessions": 21,
+    "full_history_required": false,
+    "dependency_roles": [
+      "benchmark_market",
+      "calendar",
+      "implied_volatility"
+    ],
+    "source_identity": "migratorybird.annualized_variance_gap@0.26.0",
+    "source_urls": [],
+    "notes": [
+      {
+        "zh": "窗口按原生交易日历计算；预热、数据质量和决策时点可用性需另行核验。",
+        "en": "Windows use native trading sessions; warm-up, data quality and decision-time availability require separate validation."
+      },
+      {
+        "zh": "固定市场参考序列；先按可用时间对齐，再用于择时或广播到资产模型。",
+        "en": "Fixed market reference series; align by availability before timing or model broadcast."
+      },
+      {
+        "zh": "VIX来自标普500期权隐含波动率，单位为年化百分数点；不是个股历史波动率，也不是VIX期货价格。官方历史快照不等于历史时点版本数据。",
+        "en": "VIX is S&P 500 options-implied annualized volatility in percentage points, not single-stock realized volatility or a futures price. Historical snapshots are not vendor vintages."
+      },
+      {
+        "zh": "VIX先除以100再平方；SPY复权收盘价的21日对数收益平方均值乘252。单位为小数年化方差。VIX反映未来30个日历日，SPY使用过去21个交易日，期限与标的口径仍有差异，不等同于严格的方差风险溢价。VIX以参考序列vix存储，SPY通过证券索引v024:spy关联。",
+        "en": "Square VIX after dividing by 100; multiply the 21-session mean squared SPY adjusted-close log return by 252. Units are annualized decimal variance. Forward 30-calendar-day implied volatility and trailing 21-session ETF returns differ in horizon and underlying; this is not an exact variance risk premium. VIX uses reference series vix; SPY resolves through security key v024:spy."
       }
     ],
     "same_expression_factor_ids": []

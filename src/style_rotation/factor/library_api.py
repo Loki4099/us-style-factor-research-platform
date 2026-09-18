@@ -26,6 +26,7 @@ from style_rotation.factor.library_contracts import (
     DefinitionStatus,
     ExpressionNode,
     FactorDefinition,
+    FactorRegistry,
     FeaturePack,
     HistoryContract,
     OperatorSpec,
@@ -34,6 +35,13 @@ from style_rotation.factor.library_contracts import (
 
 Namespace = Literal["core", "qlib_alpha158_no_vwap_v0_9_7", "xs", "context"]
 FactorScope = Literal["asset", "context"]
+
+
+def _selectable_definition(manifest: FactorRegistry, definition_id: str) -> bool:
+    return manifest.catalog is None or any(
+        e.formula_definition_id == definition_id and e.visibility == "selectable"
+        for e in manifest.catalog.entries
+    )
 
 
 class FactorDefinitionSummary(StrictModel):
@@ -237,7 +245,8 @@ def factor_library_page(
     definitions = tuple(
         item
         for item in manifest.definitions
-        if (namespace is None or item.namespace == namespace)
+        if _selectable_definition(manifest, item.definition_id)
+        and (namespace is None or item.namespace == namespace)
         and ((scope == "context") == (item.namespace == "context"))
         and (scope == "context" or asset_type is None or asset_type in item.applicable_asset_types)
         and (not query or _definition_matches_query(item, query))
@@ -368,9 +377,12 @@ def factor_library_facets(*, asset_type: AssetType | None = None) -> FactorLibra
     visible = tuple(
         item
         for item in manifest.definitions
-        if item.namespace == "context"
-        or asset_type is None
-        or asset_type in item.applicable_asset_types
+        if _selectable_definition(manifest, item.definition_id)
+        and (
+            item.namespace == "context"
+            or asset_type is None
+            or asset_type in item.applicable_asset_types
+        )
     )
     packs = tuple(
         pack

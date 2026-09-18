@@ -285,5 +285,12 @@ def test_duplicate_reference_dates_rejected(system):
 
 
 def test_vix_multisource_formula_path_with_governed_fixture(system):
-    _, result = compute(system, ["context.VIX_LOG_LEVEL", "context.VIX_RV21_VARIANCE_GAP"])
+    _, result = compute(system, ["context.VIX_LOG_LEVEL"])
     assert all(r.rows().value.notna().all() for r in result.values())
+
+
+def test_new_formula_requires_matching_compute_release(system):
+    with pytest.raises(FactorDataError, match="catalog_formula_not_in_compute_release"):
+        compute(system, ["context.vix_spy_annualized_variance_gap.w21"])
+    with pytest.raises(FactorDataError, match="factor_not_selectable"):
+        compute(system, ["context.VIX_RV21_VARIANCE_GAP"])

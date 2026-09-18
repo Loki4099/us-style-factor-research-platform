@@ -8,12 +8,19 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from copy import deepcopy
 from pathlib import Path
 
 from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.config.contract_release import load_contract_release
 from style_rotation.factor.documentation import research_taxonomy
-from style_rotation.factor.library_contracts import FactorRegistry
+from style_rotation.factor.library_contracts import (
+    FactorDefinition,
+    FactorRegistry,
+    FeaturePack,
+    factor_expression_fingerprint,
+    feature_pack_fingerprint,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "v0.26" / "contracts"
@@ -118,6 +125,11 @@ CORE = {
 }
 
 NAMED = {
+    "context.vix_spy_annualized_variance_gap.w21": (
+        "VIX与SPY 21日年化方差差值",
+        "VIX minus SPY 21-session annualized variance",
+        "risk",
+    ),
     "xs.XS001_MOM_255_0": ("255日累计收益动量", "255-session return momentum", "trend_momentum"),
     "xs.XS002_MOM_12_1": (
         "252日至21日前区间动量",
@@ -382,7 +394,9 @@ def catalog(registry):
                 if macro
                 else ("qlib_alpha158" if definition.namespace.startswith("qlib") else "classic"),
                 "category": category,
-                "visibility": "historical_only" if macro else "selectable",
+                "visibility": "historical_only"
+                if macro or definition.definition_id == "context.VIX_RV21_VARIANCE_GAP"
+                else "selectable",
                 "aliases": list(dict.fromkeys(aliases)),
                 "inputs": inputs,
                 "output": "market_series" if context else "analysis_assets",
@@ -436,6 +450,78 @@ def catalog(registry):
     }
 
 
+def add_annualized_variance_gap(document):
+    """Append a new identity; never rewrite historical formulas or packs."""
+    registry = FactorRegistry.model_validate(document)
+    old = next(
+        d for d in document["definitions"] if d["definition_id"] == "context.VIX_RV21_VARIANCE_GAP"
+    )
+    new = deepcopy(old)
+    key = "context.vix_spy_annualized_variance_gap.w21"
+
+    def node(op, args=(), params=None, axis="reference_series"):
+        return dict(
+            op=op,
+            args=list(args),
+            params=params or {},
+            axis=axis,
+            dtype="float64",
+            unit="dimensionless",
+        )
+
+    def constant(value):
+        return node("Constant", params={"value": float(value)}, axis="scalar")
+
+    vix = deepcopy(old["raw_expression"]["args"][0]["args"][0]["args"][0])
+    squared_return = deepcopy(old["raw_expression"]["args"][1]["args"][0])
+    new.update(
+        definition_id=key,
+        display_name="VIX minus SPY 21-session annualized variance",
+        raw_expression=node(
+            "Sub",
+            (
+                node("Pow", (node("Div", (vix, constant(100))), constant(2))),
+                node(
+                    "Mul",
+                    (
+                        constant(252),
+                        node("TsMean", (squared_return,), {"window": 21, "min_periods": 21}),
+                    ),
+                ),
+            ),
+        ),
+        source_formula=("(vix.close_reference / 100)^2 - 252 * "
+                        "Mean(Log(SPY.close_adj / Ref(SPY.close_adj,1))^2,21)"),
+        source_identity="migratorybird.annualized_variance_gap@0.26.0",
+        evidence_source=["migratorybird.annualized_variance_gap@0.26.0"],
+    )
+    new["expression_fingerprint"] = factor_expression_fingerprint(
+        FactorDefinition.model_validate(new),
+        {o.operator_key: o for o in registry.operator_registry},
+    )
+    document["definitions"].append(new)
+    document["provenance_sources"].append(
+        dict(
+            provenance_id=new["source_identity"],
+            revision=None,
+            role="formula_specification",
+            title="MigratoryBird annualized implied-minus-realized variance specification",
+            upstream_url=None,
+            version="1",
+        )
+    )
+    pack = dict(
+        pack_key="market_variance_v026",
+        name="Annualized market variance",
+        description="Annualized decimal variance comparison; not an exact variance risk premium",
+        ordered_definition_ids=[key],
+        applicable_asset_types=["stock", "adr", "etf", "etp"],
+        pack_fingerprint="0" * 64,
+    )
+    pack["pack_fingerprint"] = feature_pack_fingerprint(FeaturePack.model_validate(pack))
+    document["feature_packs"].append(pack)
+
+
 def main():
     source = ROOT / "v0.25"
     manifest = json.loads((source / "contract_release.v0.25.0.json").read_text(encoding="utf-8"))
@@ -454,6 +540,7 @@ def main():
         document = json.loads((source / component["path"]).read_text(encoding="utf-8"))
         kind = component["kind"]
         if kind == "factors":
+            add_annualized_variance_gap(document)
             document["catalog"] = catalog(FactorRegistry.model_validate(document))
             document["governance"]["authority"] = (
                 "this_registry_is_the_only_v0.26_factor_contract_authority"
@@ -567,7 +654,7 @@ def main():
     load_contract_release(target)
     print(
         "Validated inactive v0.26 contract: 218 unchanged formulas, "
-        "222 catalog entries (220 selectable)."
+        "1 new formula; 223 catalog entries (220 selectable)."
     )
 
 

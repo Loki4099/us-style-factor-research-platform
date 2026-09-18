@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from style_rotation.core.contract_types import StrictModel
 from style_rotation.factor.catalog_contract import CatalogLabel, FactorCatalogEntry
+from style_rotation.factor.documentation import research_taxonomy
 from style_rotation.factor.input import definition_requires_full_history
 from style_rotation.factor.library_contracts import FactorRegistry
 from style_rotation.factor.series import factor_dependency_roles
@@ -74,6 +75,12 @@ def factor_catalog_detail(registry: FactorRegistry, factor_id: str) -> FactorCat
                     "rpret as a standard variance risk premium."
                 ),
             )
+        )
+    if factor_id == "context.vix_spy_annualized_variance_gap.w21":
+        taxonomy = research_taxonomy(definition)
+        notes.extend(
+            CatalogLabel(zh=zh, en=en)
+            for zh, en in zip(taxonomy.caveats_zh, taxonomy.caveats_en, strict=True)
         )
     same = tuple(
         sorted(

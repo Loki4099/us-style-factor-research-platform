@@ -76,6 +76,8 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
             "native_universe_key": "sp500_historical_free_research",
             "dataset_role": "implied_volatility",
             "series_key": "vix",
+            "factor_input_subject_key": "vix_daily",
+            "source_series_key": "cboe_vix_daily",
             "dataset_key": "reference_market_daily",
         },
         "limitations": [
