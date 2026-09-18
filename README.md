@@ -16,11 +16,12 @@ frequency combinations. Eleven active products retain their accepted evidence an
 Product recommendations can be generated from the product page; this release does not start the old
 five-minute scheduler. Experiment tasks remain process-local across server restarts.
 
-Data and product evidence still reference the accepted worktree's data directory. Do not delete that
-directory during cleanup until those dependencies have been migrated and verified. See
-[formal switch record](reports/v0.25/d6-switch-progress.md). The
-[formal regression](reports/v0.25/formal-regression-summary.md) passed on 2026-09-18; dependency-aware
-cleanup remains a separate stage. The sections below describe the historical v0.24 baseline,
+Data and product evidence now use `%LOCALAPPDATA%/MigratoryBird/data/v025`, outside OneDrive.
+Historical records use its `archive` directory; the verified local recovery package is in `backups`.
+The database remains PostgreSQL. Read the [storage and recovery guide](docs/data-storage-and-recovery-v025.md)
+and [cleanup record](reports/v0.25/cleanup-progress.md) before deleting or relocating data.
+The [formal regression](reports/v0.25/formal-regression-summary.md) passed on 2026-09-18.
+The sections below describe the historical v0.24 baseline,
 not current startup authority.
 
 ## Historical v0.24 reference

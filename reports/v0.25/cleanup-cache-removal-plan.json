@@ -1,0 +1,30 @@
+[
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.mypy_cache"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.pytest_cache"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.ruff_cache"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\frontend\\node_modules"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.mypy_cache"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.pytest_cache"
+  },
+  {
+    "kind": "rebuildable_dependency_or_check_cache",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.ruff_cache"
+  }
+]

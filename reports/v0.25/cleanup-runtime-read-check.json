@@ -1,0 +1,68 @@
+[
+  {
+    "product": "cn_etf_industry_m_ew3_k1_base",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_industry_m_ew5_k2_natr20_f0",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_industry_m_ew5_k2_natr20_f50",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_industry_m_ew5_k3_natr20_f0",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_style_w_ridge_k1_amihud20_f0",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_style_w_ridge_k1_natr20_f0",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_style_w_ridge_k1_natr20_f50",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "cn_etf_style_w_ridge_k1_rv126_f0",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "sp500_mom12_7_raw_defense",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "sp500_mom12_7_ridge_h5_defense",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  },
+  {
+    "product": "sp500_sumd30_tr252_lgbm_h10_defense",
+    "status": 200,
+    "backtests": 2,
+    "recommendation": true
+  }
+]

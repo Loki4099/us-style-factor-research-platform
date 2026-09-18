@@ -1,0 +1,9 @@
+{
+  "status": "verified",
+  "path": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\backups\\v025-cleanup-20260918\\recovery.zip",
+  "bytes": 12390282211,
+  "sha256": "8b583c844c123e3cec0a9d6d5169a71d0ba7c5398bfc264a7e46c9b07aedb2c4",
+  "members": 45253,
+  "off_device_copy": false,
+  "database_restore_verified": true
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "original": "cleanup-storage-copy.json",
+    "retained": "cleanup-storage-copy.json.gz",
+    "original_sha256": "943e01428b9b0be7a8b18c3d2c8013b63170afa377e6435b3656ea288288a1e6",
+    "bytes": 24097984,
+    "compressed_bytes": 2470987
+  },
+  {
+    "original": "cleanup-v024-paths.json",
+    "retained": "cleanup-v024-paths.json.gz",
+    "original_sha256": "9d2c06dd20932270231ced65b5e8807de8d4afdf8149acd394473281422d4700",
+    "bytes": 8469466,
+    "compressed_bytes": 1389747
+  },
+  {
+    "original": "cleanup-active-data-inventory.json",
+    "retained": "cleanup-active-data-inventory.json.gz",
+    "original_sha256": "f52daa9a1fb8c1e0fb30a578f591543d8b542eb8d4faa84a4def06b14458c7fa",
+    "bytes": 2466009,
+    "compressed_bytes": 484678
+  }
+]

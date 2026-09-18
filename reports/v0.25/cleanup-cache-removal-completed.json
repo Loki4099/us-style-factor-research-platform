@@ -1,0 +1,32 @@
+[
+  {
+    "status": "absent",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.mypy_cache"
+  },
+  {
+    "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.pytest_cache' is denied.",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.pytest_cache",
+    "status": "retained_access_error"
+  },
+  {
+    "status": "removed",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\.ruff_cache"
+  },
+  {
+    "status": "removed",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\frontend\\node_modules"
+  },
+  {
+    "status": "removed",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.mypy_cache"
+  },
+  {
+    "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.pytest_cache' is denied.",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.pytest_cache",
+    "status": "retained_access_error"
+  },
+  {
+    "status": "removed",
+    "path": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\.ruff_cache"
+  }
+]

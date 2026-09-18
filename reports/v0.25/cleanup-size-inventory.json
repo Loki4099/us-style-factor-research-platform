@@ -1,0 +1,593 @@
+[
+  {
+    "root": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)",
+    "groups": {
+      "data/v024": {
+        "bytes": 2291453842,
+        "files": 34844
+      },
+      "frontend/node_modules": {
+        "bytes": 880584028,
+        "files": 45088
+      },
+      ".git/objects": {
+        "bytes": 768996994,
+        "files": 2624
+      },
+      ".venv/Lib": {
+        "bytes": 660762803,
+        "files": 20095
+      },
+      "exports/houniao_sp500_history_20260911": {
+        "bytes": 380472938,
+        "files": 177
+      },
+      "exports": {
+        "bytes": 372516617,
+        "files": 3
+      },
+      ".mypy_cache/3.12": {
+        "bytes": 38400000,
+        "files": 1
+      },
+      ".venv/Scripts": {
+        "bytes": 30514865,
+        "files": 41
+      },
+      "reports/v0.25": {
+        "bytes": 18540089,
+        "files": 131
+      },
+      "src/style_rotation": {
+        "bytes": 4669852,
+        "files": 282
+      },
+      "tests/unit": {
+        "bytes": 3077725,
+        "files": 146
+      },
+      "frontend/src": {
+        "bytes": 1145299,
+        "files": 52
+      },
+      "v0.25/registries": {
+        "bytes": 1140301,
+        "files": 4
+      },
+      "v0.24/registries": {
+        "bytes": 1074163,
+        "files": 4
+      },
+      "scripts": {
+        "bytes": 624355,
+        "files": 60
+      },
+      ".git/worktrees": {
+        "bytes": 585846,
+        "files": 30
+      },
+      "frontend/dist": {
+        "bytes": 539803,
+        "files": 3
+      },
+      "reports/v0.24": {
+        "bytes": 523906,
+        "files": 35
+      },
+      "scripts/__pycache__": {
+        "bytes": 237387,
+        "files": 11
+      },
+      "migrations/v024_versions": {
+        "bytes": 184771,
+        "files": 34
+      },
+      "v0.24": {
+        "bytes": 173399,
+        "files": 35
+      },
+      ".codex_work/style-rotation": {
+        "bytes": 163458,
+        "files": 4
+      },
+      "tests/integration": {
+        "bytes": 158528,
+        "files": 4
+      },
+      "v0.25": {
+        "bytes": 142942,
+        "files": 9
+      },
+      "frontend": {
+        "bytes": 120048,
+        "files": 10
+      },
+      "v0.25/catalogs": {
+        "bytes": 106769,
+        "files": 1
+      },
+      "v0.24/catalogs": {
+        "bytes": 81497,
+        "files": 1
+      },
+      "evidence/v0.24": {
+        "bytes": 79802,
+        "files": 3
+      },
+      ".git": {
+        "bytes": 64234,
+        "files": 7
+      },
+      ".git/logs": {
+        "bytes": 52959,
+        "files": 9
+      },
+      ".pytest_cache/v": {
+        "bytes": 44979,
+        "files": 2
+      },
+      ".": {
+        "bytes": 32344,
+        "files": 11
+      },
+      "src/style_rotation_engine.egg-info": {
+        "bytes": 30753,
+        "files": 6
+      },
+      ".git/hooks": {
+        "bytes": 25827,
+        "files": 14
+      },
+      ".ruff_cache/0.16.4": {
+        "bytes": 18720,
+        "files": 4
+      },
+      "frontend/.mypy_cache": {
+        "bytes": 16613,
+        "files": 3
+      },
+      "tests/fixtures": {
+        "bytes": 11381,
+        "files": 2
+      },
+      ".venv/Include": {
+        "bytes": 4919,
+        "files": 1
+      },
+      "migrations": {
+        "bytes": 4375,
+        "files": 3
+      },
+      "tests/__pycache__": {
+        "bytes": 2722,
+        "files": 2
+      },
+      "v0.25/migrations": {
+        "bytes": 2667,
+        "files": 3
+      },
+      "migrations/__pycache__": {
+        "bytes": 2610,
+        "files": 1
+      },
+      "tests": {
+        "bytes": 1494,
+        "files": 2
+      },
+      ".git/info": {
+        "bytes": 1232,
+        "files": 2
+      },
+      "deployment": {
+        "bytes": 860,
+        "files": 1
+      },
+      ".pytest_cache": {
+        "bytes": 540,
+        "files": 3
+      },
+      ".venv": {
+        "bytes": 477,
+        "files": 1
+      },
+      ".git/refs": {
+        "bytes": 440,
+        "files": 11
+      },
+      "node_modules/.vite": {
+        "bytes": 414,
+        "files": 1
+      },
+      ".mypy_cache": {
+        "bytes": 229,
+        "files": 2
+      },
+      ".ruff_cache": {
+        "bytes": 78,
+        "files": 2
+      },
+      ".codex_work": {
+        "bytes": 0,
+        "files": 0
+      },
+      ".codex_work/Microsoft": {
+        "bytes": 0,
+        "files": 0
+      },
+      "data": {
+        "bytes": 0,
+        "files": 0
+      },
+      "evidence": {
+        "bytes": 0,
+        "files": 0
+      },
+      "migrations/versions": {
+        "bytes": 0,
+        "files": 0
+      },
+      "node_modules": {
+        "bytes": 0,
+        "files": 0
+      },
+      "reports": {
+        "bytes": 0,
+        "files": 0
+      },
+      "src": {
+        "bytes": 0,
+        "files": 0
+      },
+      "v0.24/evidence": {
+        "bytes": 0,
+        "files": 0
+      }
+    }
+  },
+  {
+    "root": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025",
+    "groups": {
+      "data/v025-p1": {
+        "bytes": 1958822693,
+        "files": 9542
+      },
+      "frontend/node_modules": {
+        "bytes": 876302213,
+        "files": 45067
+      },
+      "reports/v0.25": {
+        "bytes": 307261320,
+        "files": 250
+      },
+      ".mypy_cache/3.12": {
+        "bytes": 38506496,
+        "files": 1
+      },
+      ".mypy_cache/wp3": {
+        "bytes": 25432293,
+        "files": 3
+      },
+      ".mypy_cache/wp2": {
+        "bytes": 25092325,
+        "files": 3
+      },
+      ".mypy_cache/wp1": {
+        "bytes": 24891621,
+        "files": 3
+      },
+      "src/style_rotation": {
+        "bytes": 4710680,
+        "files": 284
+      },
+      "tests/unit": {
+        "bytes": 3198023,
+        "files": 151
+      },
+      "v0.25/registries": {
+        "bytes": 1140301,
+        "files": 4
+      },
+      "frontend/src": {
+        "bytes": 1135528,
+        "files": 52
+      },
+      "v0.24/registries": {
+        "bytes": 1074163,
+        "files": 4
+      },
+      "scripts": {
+        "bytes": 628954,
+        "files": 60
+      },
+      "frontend/dist": {
+        "bytes": 539709,
+        "files": 3
+      },
+      "reports/v0.24": {
+        "bytes": 514600,
+        "files": 35
+      },
+      "scripts/__pycache__": {
+        "bytes": 245867,
+        "files": 7
+      },
+      "migrations/v024_versions": {
+        "bytes": 185060,
+        "files": 34
+      },
+      "v0.24": {
+        "bytes": 173399,
+        "files": 35
+      },
+      "tests/integration": {
+        "bytes": 159809,
+        "files": 4
+      },
+      "v0.25": {
+        "bytes": 143600,
+        "files": 9
+      },
+      "frontend": {
+        "bytes": 119996,
+        "files": 10
+      },
+      "v0.25/catalogs": {
+        "bytes": 106769,
+        "files": 1
+      },
+      "v0.24/catalogs": {
+        "bytes": 81497,
+        "files": 1
+      },
+      "evidence/v0.24": {
+        "bytes": 79802,
+        "files": 3
+      },
+      ".pytest_cache/v": {
+        "bytes": 55814,
+        "files": 2
+      },
+      ".": {
+        "bytes": 32299,
+        "files": 11
+      },
+      ".ruff_cache/0.16.4": {
+        "bytes": 18708,
+        "files": 5
+      },
+      "tests/fixtures": {
+        "bytes": 11381,
+        "files": 2
+      },
+      "migrations": {
+        "bytes": 4375,
+        "files": 3
+      },
+      "v0.25/migrations": {
+        "bytes": 2698,
+        "files": 3
+      },
+      "migrations/__pycache__": {
+        "bytes": 2627,
+        "files": 1
+      },
+      "tests": {
+        "bytes": 1494,
+        "files": 2
+      },
+      "deployment": {
+        "bytes": 872,
+        "files": 1
+      },
+      ".pytest_cache": {
+        "bytes": 540,
+        "files": 3
+      },
+      "tests/__pycache__": {
+        "bytes": 274,
+        "files": 1
+      },
+      ".mypy_cache": {
+        "bytes": 229,
+        "files": 2
+      },
+      ".ruff_cache": {
+        "bytes": 78,
+        "files": 2
+      },
+      "data": {
+        "bytes": 0,
+        "files": 0
+      },
+      "evidence": {
+        "bytes": 0,
+        "files": 0
+      },
+      "reports": {
+        "bytes": 0,
+        "files": 0
+      },
+      "src": {
+        "bytes": 0,
+        "files": 0
+      }
+    }
+  },
+  {
+    "root": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-r6-remediation",
+    "groups": {
+      "frontend/node_modules": {
+        "bytes": 880584028,
+        "files": 45088
+      },
+      "src/style_rotation": {
+        "bytes": 13351011,
+        "files": 647
+      },
+      "migrations/versions": {
+        "bytes": 4232001,
+        "files": 398
+      },
+      "tests/unit": {
+        "bytes": 1593821,
+        "files": 336
+      },
+      "v0.23/catalogs": {
+        "bytes": 1311558,
+        "files": 25
+      },
+      "frontend/src": {
+        "bytes": 1078422,
+        "files": 38
+      },
+      "v0.2": {
+        "bytes": 872654,
+        "files": 65
+      },
+      "v0.22/m4": {
+        "bytes": 788962,
+        "files": 15
+      },
+      "frontend/dist": {
+        "bytes": 734607,
+        "files": 11
+      },
+      "tests/integration": {
+        "bytes": 661249,
+        "files": 47
+      },
+      "v0.23": {
+        "bytes": 655283,
+        "files": 17
+      },
+      "v0.22/m0": {
+        "bytes": 588967,
+        "files": 4
+      },
+      "v0.23/contracts": {
+        "bytes": 561516,
+        "files": 5
+      },
+      "v0.22/m5": {
+        "bytes": 551923,
+        "files": 9
+      },
+      "v0.22/reports": {
+        "bytes": 549630,
+        "files": 18
+      },
+      "v0.23/evidence": {
+        "bytes": 537158,
+        "files": 63
+      },
+      "v0.22": {
+        "bytes": 530060,
+        "files": 30
+      },
+      "v0.21": {
+        "bytes": 402000,
+        "files": 12
+      },
+      "v0.22/catalogs": {
+        "bytes": 376585,
+        "files": 45
+      },
+      "scripts": {
+        "bytes": 247060,
+        "files": 49
+      },
+      "v0.1": {
+        "bytes": 236605,
+        "files": 14
+      },
+      "frontend": {
+        "bytes": 124152,
+        "files": 10
+      },
+      "v0.21/catalogs": {
+        "bytes": 89418,
+        "files": 2
+      },
+      "v0.23/reports": {
+        "bytes": 65465,
+        "files": 12
+      },
+      "v0.2/catalogs": {
+        "bytes": 42209,
+        "files": 9
+      },
+      "v0.22/m8": {
+        "bytes": 36822,
+        "files": 13
+      },
+      "v0.22/post-freeze-amendments": {
+        "bytes": 34639,
+        "files": 6
+      },
+      "v0.23/manifests": {
+        "bytes": 24884,
+        "files": 2
+      },
+      "v0.22/m7": {
+        "bytes": 23097,
+        "files": 10
+      },
+      ".": {
+        "bytes": 20062,
+        "files": 11
+      },
+      "v0.22/m6": {
+        "bytes": 19125,
+        "files": 9
+      },
+      "v0.22/m3": {
+        "bytes": 13655,
+        "files": 6
+      },
+      "v0.2/学习笔记": {
+        "bytes": 12929,
+        "files": 5
+      },
+      "v0.23/policies": {
+        "bytes": 10154,
+        "files": 6
+      },
+      "v0.22/m2": {
+        "bytes": 9146,
+        "files": 2
+      },
+      "v0.2/tools": {
+        "bytes": 8936,
+        "files": 2
+      },
+      "v0.22/m1": {
+        "bytes": 7968,
+        "files": 2
+      },
+      "v0.22/adr": {
+        "bytes": 6077,
+        "files": 2
+      },
+      "maintenance": {
+        "bytes": 4116,
+        "files": 1
+      },
+      "migrations": {
+        "bytes": 3637,
+        "files": 3
+      },
+      "migrations/__pycache__": {
+        "bytes": 2927,
+        "files": 1
+      },
+      "tests": {
+        "bytes": 18,
+        "files": 1
+      },
+      "src": {
+        "bytes": 0,
+        "files": 0
+      }
+    }
+  }
+]

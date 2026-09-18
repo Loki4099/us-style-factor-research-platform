@@ -1,0 +1,12 @@
+{
+  "context": {
+    "api_version": "v2",
+    "system_version": "0.25.0",
+    "read_only": false
+  },
+  "quality": {
+    "state": "ok",
+    "codes": []
+  },
+  "database_revision": "v025_p1_candidate_001"
+}

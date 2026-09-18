@@ -1,0 +1,1069 @@
+{
+  "archive": "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\exports\\sp500_history_20260911.zip",
+  "directory": "C:\\Users\\17866\\OneDrive\\\u684c\u9762\\Ltq\\\u6c42\u804c\\\u6fb3\u6d32\u6c42\u804c\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\exports\\houniao_sp500_history_20260911",
+  "archive_sha256": "8e45a1f9498b3824ee2d3174736b1b6dce731fdfdd4c5ec47f2e28aa61149aae",
+  "files": [
+    {
+      "path": "asset_pool.json",
+      "status": "identical",
+      "sha256": "68600a2fc7f037baf0c6fb74995006d5115287606135c0c242c00c61f699b72e",
+      "bytes": 709266
+    },
+    {
+      "path": "build_export_source.py",
+      "status": "identical",
+      "sha256": "609b5fbdb20576d1ff10732bf2f9b060521dafd6dabeb16ff277ccd062c899a4",
+      "bytes": 4820
+    },
+    {
+      "path": "checksums.json",
+      "status": "identical",
+      "sha256": "7ce95c25e6c8e6c3020cd4d57cf88879be680fee3ee574551ec4ffc6f4968cd9",
+      "bytes": 18390
+    },
+    {
+      "path": "data_dictionary.json",
+      "status": "identical",
+      "sha256": "5a101ee0385749be7a779161d4358c498b8795d1c94e29ea84c2e91ec8cda9fb",
+      "bytes": 4014
+    },
+    {
+      "path": "example_read.py",
+      "status": "identical",
+      "sha256": "9ce01f1247d54c677c7e791824da1601b03554d15df954c08ae7a210c5527c98",
+      "bytes": 856
+    },
+    {
+      "path": "export_manifest.json",
+      "status": "identical",
+      "sha256": "2121ad304450979ceb4bc1027c19421d79166b06fd1221be9c515b4e58121e1e",
+      "bytes": 4747
+    },
+    {
+      "path": "identifier_interval.json",
+      "status": "identical",
+      "sha256": "e5b9f9105dca365da2ed8ff8872237827794fe5ba9004f757192dbe3ba3e0cc0",
+      "bytes": 3118751
+    },
+    {
+      "path": "listing.json",
+      "status": "identical",
+      "sha256": "56e05464ddd2f8f0297eac0486e1f9226436e0e2f5e3902d60c5ca9a351b2b9e",
+      "bytes": 387239
+    },
+    {
+      "path": "population_counts.json",
+      "status": "identical",
+      "sha256": "64e380b04e9cc4c9ff4986e553a66da73d677f3fb3bf813fe9749c84191d4f4f",
+      "bytes": 96
+    },
+    {
+      "path": "README.md",
+      "status": "identical",
+      "sha256": "689df9e4dd8c75757abbac9a726cf5b73b88eeeaabfa0c7a6fbed9f01b29337e",
+      "bytes": 4369
+    },
+    {
+      "path": "security.json",
+      "status": "identical",
+      "sha256": "e98d830e3bed3f44b1df56438fea539d8613eba1e40c6f41c805238d6798858b",
+      "bytes": 240428
+    },
+    {
+      "path": "source_acceptance.json",
+      "status": "identical",
+      "sha256": "1ba51c8f59ca1d0c6e6618775c48328a298cb8306001cdc43c15a0a3a148b204",
+      "bytes": 31781
+    },
+    {
+      "path": "source_limitations.json",
+      "status": "identical",
+      "sha256": "726d29bc058f1b7b9f77b9c0b496ed105598ae80148f5292c4c1a9415c7ef542",
+      "bytes": 1406
+    },
+    {
+      "path": "verification.json",
+      "status": "identical",
+      "sha256": "00092724ba3ea2bd4acf9cea00522efe773a50dcbf90cc0f4a25c5ab69df3d41",
+      "bytes": 565
+    },
+    {
+      "path": "verify.py",
+      "status": "identical",
+      "sha256": "9da76d732b82fd523785659ac97ab47c601491c7fb308fae2b6161e373f2326e",
+      "bytes": 1622
+    },
+    {
+      "path": "benchmark_market/year_1993.parquet",
+      "status": "identical",
+      "sha256": "c1f526dd2c98a8c12f4b92dcbfde583c871423f074334484c69f44d4daaafe7e",
+      "bytes": 37427
+    },
+    {
+      "path": "benchmark_market/year_1994.parquet",
+      "status": "identical",
+      "sha256": "469425e9c948fa35e6030d19429f80164b6a6957c5dea2213a90ab3540afb378",
+      "bytes": 40625
+    },
+    {
+      "path": "benchmark_market/year_1995.parquet",
+      "status": "identical",
+      "sha256": "2bb61c264e9f11f726f865b5256a731a43c91fe976d285006d1bdc06a62d3cb6",
+      "bytes": 41606
+    },
+    {
+      "path": "benchmark_market/year_1996.parquet",
+      "status": "identical",
+      "sha256": "6bb3b1405e494ab009fe018e06d39bf2044092c21d05d207004a021a18f70ec4",
+      "bytes": 41894
+    },
+    {
+      "path": "benchmark_market/year_1997.parquet",
+      "status": "identical",
+      "sha256": "bea99421e19cf946c2904b85b8d5c73aaddd86a5ec5a5d092094cbb891753e2c",
+      "bytes": 42418
+    },
+    {
+      "path": "benchmark_market/year_1998.parquet",
+      "status": "identical",
+      "sha256": "edb00b15ade070b26c984a19a9a09668955ffda876f412ff065d606d20c1eba7",
+      "bytes": 49460
+    },
+    {
+      "path": "benchmark_market/year_1999.parquet",
+      "status": "identical",
+      "sha256": "86c47585369f157333a2ba5ef4fb2d58770234a49690116f556a874bd253c155",
+      "bytes": 270547
+    },
+    {
+      "path": "benchmark_market/year_2000.parquet",
+      "status": "identical",
+      "sha256": "d7d2e042c279ef7ba5b83390ceecc4f070663d2d0f95bf3797c19c72d86dc740",
+      "bytes": 351308
+    },
+    {
+      "path": "benchmark_market/year_2001.parquet",
+      "status": "identical",
+      "sha256": "071aa03ca14d7e6f960d4a1095da3e1f07ea9db021a71f812a92d44e9c84f489",
+      "bytes": 449207
+    },
+    {
+      "path": "benchmark_market/year_2002.parquet",
+      "status": "identical",
+      "sha256": "f522f4bc0a7708f01a8e4df32354bc4e0785fd2551b32351c232b2c8d3c8d150",
+      "bytes": 515604
+    },
+    {
+      "path": "benchmark_market/year_2003.parquet",
+      "status": "identical",
+      "sha256": "ae7390d49b0ed483a37ea7bd2e3c8cb925f49e917e992e7083590d3141b14f8a",
+      "bytes": 580198
+    },
+    {
+      "path": "benchmark_market/year_2004.parquet",
+      "status": "identical",
+      "sha256": "1de757b707f13a3114cf001cab44c8588f8b2e765fa6c3b4f79a466d497576b6",
+      "bytes": 586200
+    },
+    {
+      "path": "benchmark_market/year_2005.parquet",
+      "status": "identical",
+      "sha256": "7cd1647981ed239a342e07afcd2a64ac0cbe0c816a6aa18ed4180f4c6552c2df",
+      "bytes": 578834
+    },
+    {
+      "path": "benchmark_market/year_2006.parquet",
+      "status": "identical",
+      "sha256": "c8ed27085169c47dbc2f97ee6085c4b5ec66d97af5df8d069d75bcdd24f73cfc",
+      "bytes": 586663
+    },
+    {
+      "path": "benchmark_market/year_2007.parquet",
+      "status": "identical",
+      "sha256": "b2dc0dc1ba2e82e3f8968c2c822f190d64add78f902ca4222d61570a0a98056a",
+      "bytes": 593792
+    },
+    {
+      "path": "benchmark_market/year_2008.parquet",
+      "status": "identical",
+      "sha256": "8f656f0ad5c644d1b2f3062109f6c819f218d17405b81141a142ec2239a12141",
+      "bytes": 610036
+    },
+    {
+      "path": "benchmark_market/year_2009.parquet",
+      "status": "identical",
+      "sha256": "101ec372af764369a4b1db20aeefbefcd12799efd2eaf252102a10eb34ef00f7",
+      "bytes": 600932
+    },
+    {
+      "path": "benchmark_market/year_2010.parquet",
+      "status": "identical",
+      "sha256": "bb03e40a1f70947b0c3969e6890ede47dc518d14a1d39f425777d66b931262c8",
+      "bytes": 599948
+    },
+    {
+      "path": "benchmark_market/year_2011.parquet",
+      "status": "identical",
+      "sha256": "3a9877096e12d322548835ff7c50bfb091215e1d94bdf6a4e5e204d897656d0a",
+      "bytes": 598816
+    },
+    {
+      "path": "benchmark_market/year_2012.parquet",
+      "status": "identical",
+      "sha256": "edf8c06dba44b81a53d92afd365cad1ce16e457c89ca06491abb4c2eeeb2120a",
+      "bytes": 587811
+    },
+    {
+      "path": "benchmark_market/year_2013.parquet",
+      "status": "identical",
+      "sha256": "fa001948b7cc7583bd37f49a14b5f531e05d0ca9549c48f8c4047c101fddbf4f",
+      "bytes": 604706
+    },
+    {
+      "path": "benchmark_market/year_2014.parquet",
+      "status": "identical",
+      "sha256": "d975eeb67b96e8b86df551c18fed8fa91514d03f181550daf3da5034ebcddda8",
+      "bytes": 599107
+    },
+    {
+      "path": "benchmark_market/year_2015.parquet",
+      "status": "identical",
+      "sha256": "caead2e4ff7df3d3136aa7f9e7e1342fbfbec3ff51b54932102b438c6d0f4e6e",
+      "bytes": 594814
+    },
+    {
+      "path": "benchmark_market/year_2016.parquet",
+      "status": "identical",
+      "sha256": "a2827ccb9dd6cc3d8d3e553be6bea00cbbc4f939aa27a989a419e97dd2c10e42",
+      "bytes": 601793
+    },
+    {
+      "path": "benchmark_market/year_2017.parquet",
+      "status": "identical",
+      "sha256": "c5024bc32a17e9f4290c56b2f4406a503de175d5e316bc79b40a6c3f34b52577",
+      "bytes": 593961
+    },
+    {
+      "path": "benchmark_market/year_2018.parquet",
+      "status": "identical",
+      "sha256": "d2fec8f43f69d0b82c743b2a137e0501601138bb17bc0b71b25216ea65d4440e",
+      "bytes": 600547
+    },
+    {
+      "path": "benchmark_market/year_2019.parquet",
+      "status": "identical",
+      "sha256": "949f8220dea07a61c75c68551a3c3e52dd370454d189fb9a925b7564db53f9b3",
+      "bytes": 610074
+    },
+    {
+      "path": "benchmark_market/year_2020.parquet",
+      "status": "identical",
+      "sha256": "a4d7e4a25efc2fd1fedf93b4bde63316ca828f3d11f8173ad490b7a0847081fd",
+      "bytes": 612683
+    },
+    {
+      "path": "benchmark_market/year_2021.parquet",
+      "status": "identical",
+      "sha256": "a5b5bb2cac6a449ec4f4f0c1256eae6de65f17e291b25ab45e851ae1a7349b83",
+      "bytes": 608023
+    },
+    {
+      "path": "benchmark_market/year_2022.parquet",
+      "status": "identical",
+      "sha256": "790f93155f2d6baaba81a3aa502c545265415c9548d86c39bf6f0589532a3969",
+      "bytes": 617348
+    },
+    {
+      "path": "benchmark_market/year_2023.parquet",
+      "status": "identical",
+      "sha256": "591bab7fc11104076a471ff76b0f11e9555d398c1179123c6110ff26ddb48a14",
+      "bytes": 607643
+    },
+    {
+      "path": "benchmark_market/year_2024.parquet",
+      "status": "identical",
+      "sha256": "43884ec793ff2e9e48762325d97172592d8ba0eff66e19c7af8aaf466fc9bc07",
+      "bytes": 609251
+    },
+    {
+      "path": "benchmark_market/year_2025.parquet",
+      "status": "identical",
+      "sha256": "833e9fe2ff58d67d6a9675b9fd08d1583350b2d985a4c9a92218276ea0376852",
+      "bytes": 608438
+    },
+    {
+      "path": "benchmark_market/year_2026.parquet",
+      "status": "identical",
+      "sha256": "c577fcd48db622f77b8412099c2e61e8bb499ca875c7b8c7a417e97202ff7ae5",
+      "bytes": 399117
+    },
+    {
+      "path": "calendar/year_2004.parquet",
+      "status": "identical",
+      "sha256": "57a9517452f038624b018af22a352090b137541a15b70da23f2be7cb519ebec6",
+      "bytes": 3256
+    },
+    {
+      "path": "calendar/year_2005.parquet",
+      "status": "identical",
+      "sha256": "f1f6dcc210df2c05d160796d954bb7d776b4646519c4384d371c32ceaabe8936",
+      "bytes": 7503
+    },
+    {
+      "path": "calendar/year_2006.parquet",
+      "status": "identical",
+      "sha256": "81e04fb1457ad9362eace516845f7b9f1921377ff2e880e31a06261c984f9967",
+      "bytes": 7500
+    },
+    {
+      "path": "calendar/year_2007.parquet",
+      "status": "identical",
+      "sha256": "e211bc2c5a817e1c7357c53ad19304d77c939ebdf9b1407c81162bab09867d08",
+      "bytes": 7521
+    },
+    {
+      "path": "calendar/year_2008.parquet",
+      "status": "identical",
+      "sha256": "fb829076e65ddbc6b53dfcbcffc157104ad9a71f78e03e8036f9268ffab81df8",
+      "bytes": 7532
+    },
+    {
+      "path": "calendar/year_2009.parquet",
+      "status": "identical",
+      "sha256": "dfc105980f654d035a4bf8ef934a2273b23178fb7eba120f5b2ccb8742c4a255",
+      "bytes": 7521
+    },
+    {
+      "path": "calendar/year_2010.parquet",
+      "status": "identical",
+      "sha256": "827ab0ed2e6aa19399e9a0ff2392bffa1ab207007468a2fd7e92fb50707d5a33",
+      "bytes": 7550
+    },
+    {
+      "path": "calendar/year_2011.parquet",
+      "status": "identical",
+      "sha256": "8749de5ff4f877632e61f6a7fdb6b7c3d6549fdea7d9615b7003da70820a18a3",
+      "bytes": 7477
+    },
+    {
+      "path": "calendar/year_2012.parquet",
+      "status": "identical",
+      "sha256": "6c75218a8bfaec78216ab303c105470bd344178b70031c606cf12dce01d3aa5b",
+      "bytes": 7509
+    },
+    {
+      "path": "calendar/year_2013.parquet",
+      "status": "identical",
+      "sha256": "00dbf1b907d8e362cc60b2f8175f61edb302502dacbeafede9c47540c0c554ce",
+      "bytes": 7548
+    },
+    {
+      "path": "calendar/year_2014.parquet",
+      "status": "identical",
+      "sha256": "3ef9c833cbc562687d96815dfbf76b586f162a852d889aa2c94ed0d1d67a76a8",
+      "bytes": 7549
+    },
+    {
+      "path": "calendar/year_2015.parquet",
+      "status": "identical",
+      "sha256": "af35ca31c766e8083be697d756ad300aff8476641149eb24581e6f83f1a7cb4d",
+      "bytes": 7486
+    },
+    {
+      "path": "calendar/year_2016.parquet",
+      "status": "identical",
+      "sha256": "df9b8b75694bb50bd4f0f8bcecdbf33998edb0030845502561a8e1004844727d",
+      "bytes": 7496
+    },
+    {
+      "path": "calendar/year_2017.parquet",
+      "status": "identical",
+      "sha256": "8a22382e4df12d8a2f8c35b2173c3540ff742effac6b9731f196e24ff53bd3f8",
+      "bytes": 7483
+    },
+    {
+      "path": "calendar/year_2018.parquet",
+      "status": "identical",
+      "sha256": "9afd785d7efcd7c9780d7fe11d4629e6e31a4b3167be8ea15226f7960b4196c1",
+      "bytes": 7501
+    },
+    {
+      "path": "calendar/year_2019.parquet",
+      "status": "identical",
+      "sha256": "40b4a8122dfc91f0aa8ce844fb213a5d42d5985fd2289d0e159f3d1cdaa198e2",
+      "bytes": 7523
+    },
+    {
+      "path": "calendar/year_2020.parquet",
+      "status": "identical",
+      "sha256": "a2e7759cb9ccdedd71165bf3dfb4681131aa516027f201c5f3674787d4cc051a",
+      "bytes": 7546
+    },
+    {
+      "path": "calendar/year_2021.parquet",
+      "status": "identical",
+      "sha256": "8cad1103ce4da5d40bfcbe7a7d80da5e5fae5f379ec46170f8da02ed99ccc3b5",
+      "bytes": 7529
+    },
+    {
+      "path": "calendar/year_2022.parquet",
+      "status": "identical",
+      "sha256": "adc2b8183fe384b17711d854bfa0b8274353bcb96b62b0af8a5802156e47f614",
+      "bytes": 7497
+    },
+    {
+      "path": "calendar/year_2023.parquet",
+      "status": "identical",
+      "sha256": "f3ff9d47024c403943d1caf42145fa18656cc9ed5106b8bdac0b3927ef4f6f74",
+      "bytes": 7512
+    },
+    {
+      "path": "calendar/year_2024.parquet",
+      "status": "identical",
+      "sha256": "d3c0a92f2c27d90e4860136d2341bd366d95ee4f31ae2db621105d880cfcae3f",
+      "bytes": 7553
+    },
+    {
+      "path": "calendar/year_2025.parquet",
+      "status": "identical",
+      "sha256": "d46dd837b824bf3984430c18dd22ee39913ab99cd70c448f74369501825f54c5",
+      "bytes": 7471
+    },
+    {
+      "path": "calendar/year_2026.parquet",
+      "status": "identical",
+      "sha256": "9c2448de93c11b4db50666134379efa5552c0a67792943af4b597f2197688865",
+      "bytes": 5503
+    },
+    {
+      "path": "contracts/assets.v0.24.0.json",
+      "status": "identical",
+      "sha256": "653e2cf53bd3368505c1b148fd214e91d1c3453aa191c6fb4b96577b57694a37",
+      "bytes": 28894
+    },
+    {
+      "path": "contracts/data_contracts.v0.24.0.json",
+      "status": "identical",
+      "sha256": "bb8053095f32e7a8cfede8b8330e3943342f1bfded0159181663189c12664bc5",
+      "bytes": 81497
+    },
+    {
+      "path": "spy_benchmark/year_1993.parquet",
+      "status": "identical",
+      "sha256": "c1f526dd2c98a8c12f4b92dcbfde583c871423f074334484c69f44d4daaafe7e",
+      "bytes": 37427
+    },
+    {
+      "path": "spy_benchmark/year_1994.parquet",
+      "status": "identical",
+      "sha256": "469425e9c948fa35e6030d19429f80164b6a6957c5dea2213a90ab3540afb378",
+      "bytes": 40625
+    },
+    {
+      "path": "spy_benchmark/year_1995.parquet",
+      "status": "identical",
+      "sha256": "2bb61c264e9f11f726f865b5256a731a43c91fe976d285006d1bdc06a62d3cb6",
+      "bytes": 41606
+    },
+    {
+      "path": "spy_benchmark/year_1996.parquet",
+      "status": "identical",
+      "sha256": "6bb3b1405e494ab009fe018e06d39bf2044092c21d05d207004a021a18f70ec4",
+      "bytes": 41894
+    },
+    {
+      "path": "spy_benchmark/year_1997.parquet",
+      "status": "identical",
+      "sha256": "bea99421e19cf946c2904b85b8d5c73aaddd86a5ec5a5d092094cbb891753e2c",
+      "bytes": 42418
+    },
+    {
+      "path": "spy_benchmark/year_1998.parquet",
+      "status": "identical",
+      "sha256": "a50dce727ce382838131fafb20c8cba7e7db77fe133cd2e4fc18911e5576697a",
+      "bytes": 42409
+    },
+    {
+      "path": "spy_benchmark/year_1999.parquet",
+      "status": "identical",
+      "sha256": "1e018c030a311450d8bb1ac1073088fe1c7fb56003b22d84640db937cd23218c",
+      "bytes": 42657
+    },
+    {
+      "path": "spy_benchmark/year_2000.parquet",
+      "status": "identical",
+      "sha256": "fe1a958e595ab73cda8d0d42041b74d6e7f2f71b78bf32975b340ad2629f86b7",
+      "bytes": 43013
+    },
+    {
+      "path": "spy_benchmark/year_2001.parquet",
+      "status": "identical",
+      "sha256": "66fa170e8cbd4f3e0361341cc4d81429d1e2425e42e08a7b447852712300f15e",
+      "bytes": 44803
+    },
+    {
+      "path": "spy_benchmark/year_2002.parquet",
+      "status": "identical",
+      "sha256": "3be6a5e73dd0a4868b96211b4dc6d05ff289adf13da41b18a3847c53aa45d461",
+      "bytes": 45594
+    },
+    {
+      "path": "spy_benchmark/year_2003.parquet",
+      "status": "identical",
+      "sha256": "4fa01a9fc2ee228e258d149cfffa8613def070a55e945d6fe571fe85d76935d4",
+      "bytes": 45570
+    },
+    {
+      "path": "spy_benchmark/year_2004.parquet",
+      "status": "identical",
+      "sha256": "e2c95816b20fd8cb03e62badfb8261694e0770f14fa283ffecc4a2789d82237f",
+      "bytes": 44690
+    },
+    {
+      "path": "spy_benchmark/year_2005.parquet",
+      "status": "identical",
+      "sha256": "e204c7f0ead2c639dbe324992dbaae699d082e4266e519037b82fafb51ec2690",
+      "bytes": 44677
+    },
+    {
+      "path": "spy_benchmark/year_2006.parquet",
+      "status": "identical",
+      "sha256": "f8c27aaac173e6182a6a75aa7b4534e9e0b2b19a20374b6f8143dbede8d71663",
+      "bytes": 45078
+    },
+    {
+      "path": "spy_benchmark/year_2007.parquet",
+      "status": "identical",
+      "sha256": "0db0c9b1e05e83f090a330f84b2eafda4ba0053206cad45394f92441e13d7846",
+      "bytes": 44715
+    },
+    {
+      "path": "spy_benchmark/year_2008.parquet",
+      "status": "identical",
+      "sha256": "19a713547d3d2de3ffd9700bbfbda0e2ecd6f32d701bad993407b8e202ce76fc",
+      "bytes": 46379
+    },
+    {
+      "path": "spy_benchmark/year_2009.parquet",
+      "status": "identical",
+      "sha256": "adbcdfd2c2c02fc412efa1d2c7963801c69d885ea75102ba435cab7e36959dff",
+      "bytes": 45621
+    },
+    {
+      "path": "spy_benchmark/year_2010.parquet",
+      "status": "identical",
+      "sha256": "26b9cf9785df6c9ad402a592b1bb9d6df6bb8413111656b5008650543b3561d0",
+      "bytes": 45488
+    },
+    {
+      "path": "spy_benchmark/year_2011.parquet",
+      "status": "identical",
+      "sha256": "0220280577efb9d761fb07262cb5040312a8b3ea52388b29dfb74b3e236a9e59",
+      "bytes": 45301
+    },
+    {
+      "path": "spy_benchmark/year_2012.parquet",
+      "status": "identical",
+      "sha256": "45b01f4f3307c0779eac7df2b94173498ddd36ad1ffca93c6dda1d40e6e19452",
+      "bytes": 44619
+    },
+    {
+      "path": "spy_benchmark/year_2013.parquet",
+      "status": "identical",
+      "sha256": "2e3491214d49d0dc56a78059dee988e35331aba9184097f59175c3235213fbfd",
+      "bytes": 45153
+    },
+    {
+      "path": "spy_benchmark/year_2014.parquet",
+      "status": "identical",
+      "sha256": "2bc5c2e380d3931a288147a54a31e3ddeb6d7f616e926563a98c98f350a24294",
+      "bytes": 45104
+    },
+    {
+      "path": "spy_benchmark/year_2015.parquet",
+      "status": "identical",
+      "sha256": "8f354b0b88b1d1762121a5d17d959a6bfa1efc2ccc2d58b5c7074a48ea916bdb",
+      "bytes": 45139
+    },
+    {
+      "path": "spy_benchmark/year_2016.parquet",
+      "status": "identical",
+      "sha256": "a28e71605527c718c1f866ada45f8a87dd0b097d4b1ad22587dc931f1b76eaf4",
+      "bytes": 45669
+    },
+    {
+      "path": "spy_benchmark/year_2017.parquet",
+      "status": "identical",
+      "sha256": "b3cf855eb1d086d13658ce632f313cccce44553a00bd556d7967acea0f79d230",
+      "bytes": 45567
+    },
+    {
+      "path": "spy_benchmark/year_2018.parquet",
+      "status": "identical",
+      "sha256": "ef1beede443678008698c5680a32aef6aacc0bd3392b90263a0ebd2c744c5d22",
+      "bytes": 45027
+    },
+    {
+      "path": "spy_benchmark/year_2019.parquet",
+      "status": "identical",
+      "sha256": "f8a8cb9c35bf796a172f7774681058bc1b7abf92aa2b2f42908398f516e99f36",
+      "bytes": 45738
+    },
+    {
+      "path": "spy_benchmark/year_2020.parquet",
+      "status": "identical",
+      "sha256": "fdeb157fe8b747e34cc21cd749579d7ccbb3c980ebf8bbbaf84bfa6257904488",
+      "bytes": 46117
+    },
+    {
+      "path": "spy_benchmark/year_2021.parquet",
+      "status": "identical",
+      "sha256": "9cf71d7640286d63a3681a117114345e686e39c0b8af9a3c93cb9ada486cc29b",
+      "bytes": 45637
+    },
+    {
+      "path": "spy_benchmark/year_2022.parquet",
+      "status": "identical",
+      "sha256": "a1000d22fa2c725625d09e1915a802cf01913dc523746db3405c635b29261a7e",
+      "bytes": 45610
+    },
+    {
+      "path": "spy_benchmark/year_2023.parquet",
+      "status": "identical",
+      "sha256": "f8942cafe1f357674042ee0c4af946f7258f02a6971133dabdcf46c476cc8b5f",
+      "bytes": 45195
+    },
+    {
+      "path": "spy_benchmark/year_2024.parquet",
+      "status": "identical",
+      "sha256": "5a553fba9d89b479bfe1744c63f7a57b83087527f24dc4a0dd04dacbbd3554ef",
+      "bytes": 46114
+    },
+    {
+      "path": "spy_benchmark/year_2025.parquet",
+      "status": "identical",
+      "sha256": "c1bd70ad68ab4e46b813944f218675cb5859b82a2e3934ff5ea461a118503eac",
+      "bytes": 45450
+    },
+    {
+      "path": "spy_benchmark/year_2026.parquet",
+      "status": "identical",
+      "sha256": "55d439321822e61ebb1ac0e9eafad60f8cfa01edf391431836bc94b128ef6769",
+      "bytes": 35346
+    },
+    {
+      "path": "treasury_3mo/year_1981.parquet",
+      "status": "identical",
+      "sha256": "4b8fb625de3ae75d512a5d75f9e384b30b0a3ac3b117fbb2c7942d33f8f3db61",
+      "bytes": 4445
+    },
+    {
+      "path": "treasury_3mo/year_1982.parquet",
+      "status": "identical",
+      "sha256": "e8757fee1f644a6e1e90b47f476a3b4cfcaa469a1f0e9a0ef4f287bd6ef51276",
+      "bytes": 6412
+    },
+    {
+      "path": "treasury_3mo/year_1983.parquet",
+      "status": "identical",
+      "sha256": "fd647f3e0e608da1bbe590638a638b75c20f486cc86bdebefd780bc6943b75e7",
+      "bytes": 6208
+    },
+    {
+      "path": "treasury_3mo/year_1984.parquet",
+      "status": "identical",
+      "sha256": "7ac04869dafcd06ed79fe79b471c9da537ec81578cd501571539dfb52f800948",
+      "bytes": 6329
+    },
+    {
+      "path": "treasury_3mo/year_1985.parquet",
+      "status": "identical",
+      "sha256": "2006d158bfaf8821600072c08869e7f546e68f6ba3348e3eb25c1552a862ea97",
+      "bytes": 6179
+    },
+    {
+      "path": "treasury_3mo/year_1986.parquet",
+      "status": "identical",
+      "sha256": "afedb39569ca15c912a0a76f8f5416bf01b73429dd7498f7ddf8a513571d8cf5",
+      "bytes": 6176
+    },
+    {
+      "path": "treasury_3mo/year_1987.parquet",
+      "status": "identical",
+      "sha256": "0c78c15df0ec4d9653c70df90e27eac9f85563c20ba9884b9c10098e4e431b2d",
+      "bytes": 6108
+    },
+    {
+      "path": "treasury_3mo/year_1988.parquet",
+      "status": "identical",
+      "sha256": "4e9c79e6b2f334357400811d5d1437207d81d6d4e653c5a4670a5a6a01f04fde",
+      "bytes": 6256
+    },
+    {
+      "path": "treasury_3mo/year_1989.parquet",
+      "status": "identical",
+      "sha256": "a336b8624b4a26498d3cb7e05e0924f7b7ff0e7a4ea620929e57d53cca989c75",
+      "bytes": 6181
+    },
+    {
+      "path": "treasury_3mo/year_1990.parquet",
+      "status": "identical",
+      "sha256": "1f2aa26841e51dd458e695bd47a0ce8690bc80ee268f33356a9c3a516fd80818",
+      "bytes": 6106
+    },
+    {
+      "path": "treasury_3mo/year_1991.parquet",
+      "status": "identical",
+      "sha256": "c0980efa45bd5755a24aeca633274c511adc4007602b4760a6c72b664fc566b2",
+      "bytes": 6182
+    },
+    {
+      "path": "treasury_3mo/year_1992.parquet",
+      "status": "identical",
+      "sha256": "07c464055ca264bf930152d209a3d136f7939d93858f864f5e2826264ce3c503",
+      "bytes": 6072
+    },
+    {
+      "path": "treasury_3mo/year_1993.parquet",
+      "status": "identical",
+      "sha256": "1874a54fa2a549e066191ab20be95ace86e69348a939aeeb772c4c2d4201984a",
+      "bytes": 5922
+    },
+    {
+      "path": "treasury_3mo/year_1994.parquet",
+      "status": "identical",
+      "sha256": "db3bbedcfa99312bcc3efe7487ae185770bc6961f777672d111fe07a5273dddc",
+      "bytes": 6232
+    },
+    {
+      "path": "treasury_3mo/year_1995.parquet",
+      "status": "identical",
+      "sha256": "5792cf9314a1c71f395b49c65641cbd5019bbe928ea09d3aa91bd03c27250715",
+      "bytes": 6044
+    },
+    {
+      "path": "treasury_3mo/year_1996.parquet",
+      "status": "identical",
+      "sha256": "bb97a39090873c1e021cad689d20c5f97168b1d3cc2424758e4129eaef57c742",
+      "bytes": 5941
+    },
+    {
+      "path": "treasury_3mo/year_1997.parquet",
+      "status": "identical",
+      "sha256": "e80656f73736f76a078ab15bdf47b7ebbbb3d37bde160d56f163461d77855b54",
+      "bytes": 5950
+    },
+    {
+      "path": "treasury_3mo/year_1998.parquet",
+      "status": "identical",
+      "sha256": "75b28c5c75141b058fb0e2599f98c3eaf01a75e4aa3df3707634349d51f2d119",
+      "bytes": 6053
+    },
+    {
+      "path": "treasury_3mo/year_1999.parquet",
+      "status": "identical",
+      "sha256": "ac64dbc7ea9a4744f917590c28290a0c5be932287a6d4e627d7dc588b3659f47",
+      "bytes": 6052
+    },
+    {
+      "path": "treasury_3mo/year_2000.parquet",
+      "status": "identical",
+      "sha256": "5c9fd478a4247594261047ddbb3bc9b9230a7d1dc38b09b38ba6b885a7c74c24",
+      "bytes": 6041
+    },
+    {
+      "path": "treasury_3mo/year_2001.parquet",
+      "status": "identical",
+      "sha256": "080a551f2e511fe40c88cdd74e874477448b470be523f8f5d595c4e3541e394d",
+      "bytes": 6244
+    },
+    {
+      "path": "treasury_3mo/year_2002.parquet",
+      "status": "identical",
+      "sha256": "49a654bdc1776712989cda5213b48abc1d56be0e0e6969a08c8a02af2c116a60",
+      "bytes": 5941
+    },
+    {
+      "path": "treasury_3mo/year_2003.parquet",
+      "status": "identical",
+      "sha256": "79c068272d25d41be9946a55a421efd11110c008e672e28327dfecfa5953d34e",
+      "bytes": 5935
+    },
+    {
+      "path": "treasury_3mo/year_2004.parquet",
+      "status": "identical",
+      "sha256": "adf00ddbb2210e08e23519f86a0e375366a1a20b1738977a675ff107781c10b2",
+      "bytes": 6112
+    },
+    {
+      "path": "treasury_3mo/year_2005.parquet",
+      "status": "identical",
+      "sha256": "cd117ce4c6623e9ab100021ca0c7f9312387569bedbd8a5a40efbd0876df0ffc",
+      "bytes": 6092
+    },
+    {
+      "path": "treasury_3mo/year_2006.parquet",
+      "status": "identical",
+      "sha256": "976b3fdb095fb2e078e6c71f726f335bb05db8260dd9c054fb6e6e7fe92e40d1",
+      "bytes": 6052
+    },
+    {
+      "path": "treasury_3mo/year_2007.parquet",
+      "status": "identical",
+      "sha256": "062bacd2dfa2d4beec05897a5393635830c13963284e475a24487e543d7402ea",
+      "bytes": 6120
+    },
+    {
+      "path": "treasury_3mo/year_2008.parquet",
+      "status": "identical",
+      "sha256": "b98ef2a50722a074adf5a7557f8f28cd0f80a1235a1be4755a24ceb13f36cc8c",
+      "bytes": 6291
+    },
+    {
+      "path": "treasury_3mo/year_2009.parquet",
+      "status": "identical",
+      "sha256": "ec5cb204ec34b91ba6794ba3964462789081fc34a7ec3dd12167e5c9b8ba907c",
+      "bytes": 5862
+    },
+    {
+      "path": "treasury_3mo/year_2010.parquet",
+      "status": "identical",
+      "sha256": "33e8d5a5762e17b2e6ea977e49279b11a56a178e031e8e9054c12d8e2e593f30",
+      "bytes": 5751
+    },
+    {
+      "path": "treasury_3mo/year_2011.parquet",
+      "status": "identical",
+      "sha256": "85ed22cedd68eb837e4b5a8609698c2daa7783bfd1a37de223ef454afbd56e5b",
+      "bytes": 5779
+    },
+    {
+      "path": "treasury_3mo/year_2012.parquet",
+      "status": "identical",
+      "sha256": "ac9819beeb12354cc4afb9940970306efa0189106381c536035642d5317c1d99",
+      "bytes": 5720
+    },
+    {
+      "path": "treasury_3mo/year_2013.parquet",
+      "status": "identical",
+      "sha256": "a1c5d2e71ec52592c20039f13f5fe60c83c8b838ff76b95212309769a3648a0c",
+      "bytes": 5746
+    },
+    {
+      "path": "treasury_3mo/year_2014.parquet",
+      "status": "identical",
+      "sha256": "b31b94dc7abcfcb146eb2d6d8e35e9a961bad5dc5885ad4ec7e35a88ca26b816",
+      "bytes": 5676
+    },
+    {
+      "path": "treasury_3mo/year_2015.parquet",
+      "status": "identical",
+      "sha256": "21a466aba21c841be36e19a1e21e8497baf7dc49d94cb380e6f1abc26f57917b",
+      "bytes": 5845
+    },
+    {
+      "path": "treasury_3mo/year_2016.parquet",
+      "status": "identical",
+      "sha256": "137d8d0934527eaa1f8684338014448b33686ab2c8cc83329c4bf2a93d565ab8",
+      "bytes": 5940
+    },
+    {
+      "path": "treasury_3mo/year_2017.parquet",
+      "status": "identical",
+      "sha256": "516e71089784d7b3ef54fc8ddfe6ac7d775ac14c526a8f590bab01d46c334bfd",
+      "bytes": 6063
+    },
+    {
+      "path": "treasury_3mo/year_2018.parquet",
+      "status": "identical",
+      "sha256": "8cb2ba3cadaaf814a45e01adb6c8ed34d7a14ae05c5999b12fd11d6ce582dfdc",
+      "bytes": 6109
+    },
+    {
+      "path": "treasury_3mo/year_2019.parquet",
+      "status": "identical",
+      "sha256": "093c1fe6d197fa6a7569cef331cf94542f9e4984f461369b316cdd52eac9d631",
+      "bytes": 6111
+    },
+    {
+      "path": "treasury_3mo/year_2020.parquet",
+      "status": "identical",
+      "sha256": "d190f3c3340b7c785f7394050ece968307472092031aff75cbb75f43b96a75d6",
+      "bytes": 5964
+    },
+    {
+      "path": "treasury_3mo/year_2021.parquet",
+      "status": "identical",
+      "sha256": "d14a323d9eb2de668e44e6b6529bc9807b342dc5d6a6086516508490be5bc650",
+      "bytes": 5701
+    },
+    {
+      "path": "treasury_3mo/year_2022.parquet",
+      "status": "identical",
+      "sha256": "34f989766dcfe0c6178f73754b2b3b8044d4f00bc701fc6c1c2fe11c44e56f29",
+      "bytes": 6351
+    },
+    {
+      "path": "treasury_3mo/year_2023.parquet",
+      "status": "identical",
+      "sha256": "aa084efaa92459dd4000269498e78913a1570a1acd28822597be1db5183d6ef2",
+      "bytes": 6055
+    },
+    {
+      "path": "treasury_3mo/year_2024.parquet",
+      "status": "identical",
+      "sha256": "91908b459b44923ae8f4ea360e4cd80ad614ec91faa329e0f713cc5a11266109",
+      "bytes": 6060
+    },
+    {
+      "path": "treasury_3mo/year_2025.parquet",
+      "status": "identical",
+      "sha256": "355d63295825bb4cd482022665bd7aebc5523929613789d74c1c584ddc7e8abe",
+      "bytes": 5984
+    },
+    {
+      "path": "treasury_3mo/year_2026.parquet",
+      "status": "identical",
+      "sha256": "61a817b8d31a60b7512d33c4c78cac21d2fcfc0eab211150d4cfecd8b5d07525",
+      "bytes": 5024
+    },
+    {
+      "path": "valuation_market/year_2004.parquet",
+      "status": "identical",
+      "sha256": "eb733c88107189e6b46654888ed272f355cf6f25ebf4be6cc7c17afcca1548e1",
+      "bytes": 87941
+    },
+    {
+      "path": "valuation_market/year_2005.parquet",
+      "status": "identical",
+      "sha256": "ab2dec11bcb2f765dd6115912d648cf82eeaea93d7cb367c92e1fa923adc195a",
+      "bytes": 14114305
+    },
+    {
+      "path": "valuation_market/year_2006.parquet",
+      "status": "identical",
+      "sha256": "ad49122b61c54c60fb29298b320e486681cad33cdb33a7bff028de219dbfd14e",
+      "bytes": 14483510
+    },
+    {
+      "path": "valuation_market/year_2007.parquet",
+      "status": "identical",
+      "sha256": "f5d50156840c9d70d09b2066ed99fa71fa0ffd960076abfc64ecc6039539ef37",
+      "bytes": 14953305
+    },
+    {
+      "path": "valuation_market/year_2008.parquet",
+      "status": "identical",
+      "sha256": "250726cda9cc1d1712decbdb083d1370f46dac6333a1a974abd2ee43ee188565",
+      "bytes": 15483519
+    },
+    {
+      "path": "valuation_market/year_2009.parquet",
+      "status": "identical",
+      "sha256": "720473cafe3266f46162d37dc9734608e0629af1375d9f9186908b116dc980ef",
+      "bytes": 15371287
+    },
+    {
+      "path": "valuation_market/year_2010.parquet",
+      "status": "identical",
+      "sha256": "4980c3612eab4ccc350d8ec7a5545028e2e50b60c341cdfb77765a95abd8119d",
+      "bytes": 15611654
+    },
+    {
+      "path": "valuation_market/year_2011.parquet",
+      "status": "identical",
+      "sha256": "4e05cb6d6319b5d31ad0ec85c630c00be1f20b544cfbef57955b98d8818fa6bf",
+      "bytes": 15898785
+    },
+    {
+      "path": "valuation_market/year_2012.parquet",
+      "status": "identical",
+      "sha256": "518b5a9ec38046cbb69e91ab3c0cdb3c79a9ddf1c20c7c8248a68f6600888b1c",
+      "bytes": 15972101
+    },
+    {
+      "path": "valuation_market/year_2013.parquet",
+      "status": "identical",
+      "sha256": "c5919abc8e426862955134eecc8fa55d3008b4ac04c845d921177e41664bc1c6",
+      "bytes": 16407939
+    },
+    {
+      "path": "valuation_market/year_2014.parquet",
+      "status": "identical",
+      "sha256": "6606b3e6be09234e2feb5da6994819137690772e241c7b67af9f26566a125a1e",
+      "bytes": 16598177
+    },
+    {
+      "path": "valuation_market/year_2015.parquet",
+      "status": "identical",
+      "sha256": "3d6b8ca5251f0f5d64d1ea2a6b03875c4cc479283b4216c682f608ce59c461a5",
+      "bytes": 16867358
+    },
+    {
+      "path": "valuation_market/year_2016.parquet",
+      "status": "identical",
+      "sha256": "ccd3f099167d24de7b295756cce21d725064b7ee63ffe86f3ec408820e720d26",
+      "bytes": 16969761
+    },
+    {
+      "path": "valuation_market/year_2017.parquet",
+      "status": "identical",
+      "sha256": "5dc1eda083b70230f36c7fbf90e4fee196653fe2004483ad58fe53da2afc3d2e",
+      "bytes": 17071277
+    },
+    {
+      "path": "valuation_market/year_2018.parquet",
+      "status": "identical",
+      "sha256": "aceea9098e90b44af34b6eb0d8f5623b180aa0ecbecd63427711fa1fee5aceb2",
+      "bytes": 17205239
+    },
+    {
+      "path": "valuation_market/year_2019.parquet",
+      "status": "identical",
+      "sha256": "0f79a7afc13f9080ee7ed3d6d7ec2d8a5a50efca36e1b57bea7a98a0bfd732f4",
+      "bytes": 17337449
+    },
+    {
+      "path": "valuation_market/year_2020.parquet",
+      "status": "identical",
+      "sha256": "d4bd8eba0ffcfcd92e60e1c465a042aca6ef825e29032b6866a7e96a882ee29f",
+      "bytes": 17756138
+    },
+    {
+      "path": "valuation_market/year_2021.parquet",
+      "status": "identical",
+      "sha256": "2db37039710def0ec4a52941d6e3bc9378ac22d1f39fb970123ab9a0233c8eb0",
+      "bytes": 18012775
+    },
+    {
+      "path": "valuation_market/year_2022.parquet",
+      "status": "identical",
+      "sha256": "bfc4cc9e3f5caa0f921fa30cc4b2de9ed9b96e4515c16d0d87c1495a92a8f10b",
+      "bytes": 17953903
+    },
+    {
+      "path": "valuation_market/year_2023.parquet",
+      "status": "identical",
+      "sha256": "3e49e837a2993ee46a392e11d4d05de55ee4faabdd1e63798f66c08e8bbaa44a",
+      "bytes": 17860293
+    },
+    {
+      "path": "valuation_market/year_2024.parquet",
+      "status": "identical",
+      "sha256": "4c97bf675b243742f130119ecd588caaca941336225913c96068a3d89ef46669",
+      "bytes": 18147205
+    },
+    {
+      "path": "valuation_market/year_2025.parquet",
+      "status": "identical",
+      "sha256": "cb219f988b056c19c6a93d9ad29e67fc03ee06cfb56d409a6ab6ccc0009f6e3c",
+      "bytes": 18175040
+    },
+    {
+      "path": "valuation_market/year_2026.parquet",
+      "status": "identical",
+      "sha256": "8ab3c84c519500e2937e9f568a0e754effce3819b53b0a286278021db76f22c1",
+      "bytes": 9520972
+    }
+  ]
+}

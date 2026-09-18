@@ -1,0 +1,902 @@
+[
+  {
+    "relative": "v0.24/cn-etf-research-acceptance.v0.24.json",
+    "bytes": 7826,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/factor-asset-neutrality-acceptance.v0.24.json",
+    "bytes": 1591,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/migratorybird-v0.24-final-acceptance.json",
+    "bytes": 13158,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/product-factor-contract-rebuild.v0.24.json",
+    "bytes": 1555,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp3-model-runtime-1260x40.v0.24.json",
+    "bytes": 11897,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp3-research-runtime-acceptance.v0.24.json",
+    "bytes": 3568,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp4-factor-pipeline.v0.24.json",
+    "bytes": 2019,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp4-final-acceptance.v0.24.json",
+    "bytes": 6671,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp4-real-runtime-smoke.v0.24.json",
+    "bytes": 4197,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-2-run-data-plane.v0.24.json",
+    "bytes": 2597,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-3-model-before.v0.24.json",
+    "bytes": 13015,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-3-model-engine-after.v0.24.json",
+    "bytes": 1974,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-3-model-engine-before.v0.24.json",
+    "bytes": 1912,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-3-model-engine.v0.24.json",
+    "bytes": 18272,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-4-strategy-engine-before.v0.24.json",
+    "bytes": 25427,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-4-strategy-engine.v0.24.json",
+    "bytes": 5267,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-5-backtest-evaluation-before.v0.24.json",
+    "bytes": 126819,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-5-backtest-evaluation.v0.24.json",
+    "bytes": 15799,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-6-task-session-progress.v0.24.json",
+    "bytes": 18911,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp5-7-final-acceptance.v0.24.json",
+    "bytes": 9061,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-1-api-contract.v0.24.json",
+    "bytes": 3910,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-2-session-progress.v0.24.json",
+    "bytes": 4049,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-3-frontend-state-routing.v0.24.json",
+    "bytes": 4079,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-4-research-catalog.v0.24.json",
+    "bytes": 4730,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-5-run-results.v0.24.json",
+    "bytes": 5252,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-6-api-frontend-acceptance.v0.24.json",
+    "bytes": 23116,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.24/wp6-api-frontend-baseline.v0.24.json",
+    "bytes": 18233,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/baseline-tests.log",
+    "bytes": 1447,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/BASELINE_ACCEPTANCE.md",
+    "bytes": 3331,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/candidate-web.stderr.log",
+    "bytes": 203,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/candidate-web.stdout.log",
+    "bytes": 275015,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/d6-preactivation-unit-tests.xml",
+    "bytes": 1144,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/deployment-api.log",
+    "bytes": 373,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-daily.log",
+    "bytes": 674,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-model-recheck.log",
+    "bytes": 117,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-mypy.log",
+    "bytes": 46,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-promotion.log",
+    "bytes": 23539,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-tests-recheck.log",
+    "bytes": 1214,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/deployment-tests.log",
+    "bytes": 14648,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/DEPLOYMENT_STAGE_ACCEPTANCE.md",
+    "bytes": 3060,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/formal-regression-unit.xml",
+    "bytes": 148175,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/frontend-a0bba83b-dc87-44ee-9d75-7406f249d409.zip",
+    "bytes": 343276,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-acceptance-summary.md",
+    "bytes": 4712,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/frontend-ew3-evidence.zip",
+    "bytes": 1277614,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-repair-backend-tests.log",
+    "bytes": 1198,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-repair-build.log",
+    "bytes": 390,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-repair-final-tests.log",
+    "bytes": 362,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-repair-lint.log",
+    "bytes": 12,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-repair-mypy.log",
+    "bytes": 46,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-timing-f0-evidence.zip",
+    "bytes": 1363293,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-timing-f0-trace-evidence.zip",
+    "bytes": 1630073,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-timing-f50-evidence.zip",
+    "bytes": 1438379,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-us-etf-refresh-debug.log",
+    "bytes": 981,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-us-lgbm-evidence.zip",
+    "bytes": 123287183,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-us-raw-evidence.zip",
+    "bytes": 64040174,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-us-refresh-debug.log",
+    "bytes": 1478,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/frontend-us-ridge-evidence.zip",
+    "bytes": 92748559,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/FRONTEND_REPAIR_ACCEPTANCE.md",
+    "bytes": 4992,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/full-history-mypy.log",
+    "bytes": 46,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history-run.log",
+    "bytes": 22653,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history-tests.log",
+    "bytes": 1428,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/integration-legacy-fixture-candidate-rejection.xml",
+    "bytes": 15804,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/p1-real-chain.log",
+    "bytes": 6439,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/P1_REAL_PRODUCT_ACCEPTANCE.md",
+    "bytes": 4382,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/paper-forward.log",
+    "bytes": 315,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-mypy.log",
+    "bytes": 46,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-restart.log",
+    "bytes": 315,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-tests-final.log",
+    "bytes": 1198,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-tests.log",
+    "bytes": 1214,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-watch.stderr.log",
+    "bytes": 0,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/paper-watch.stdout.log",
+    "bytes": 2562,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/PAPER_RUNTIME_ACCEPTANCE.md",
+    "bytes": 3999,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/product-catalog-correction.log",
+    "bytes": 373,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/product-filters-backend-tests.log",
+    "bytes": 1198,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/product-filters-build.log",
+    "bytes": 390,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/product-filters-frontend-tests.log",
+    "bytes": 354,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/product-filters-lint.log",
+    "bytes": 12,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/product-filters-mypy.log",
+    "bytes": 46,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp1-contract-tests.log",
+    "bytes": 700,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp1-types.log",
+    "bytes": 43,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp2-real-inputs.log",
+    "bytes": 738,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp2-tests.log",
+    "bytes": 184,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp2-types.log",
+    "bytes": 44,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-all-tests.log",
+    "bytes": 1279,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-focused.log",
+    "bytes": 101,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-lint.log",
+    "bytes": 2672,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-real-framework.log",
+    "bytes": 81,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-tests.log",
+    "bytes": 2461,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/wp3-types.log",
+    "bytes": 287,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/ACCEPTANCE.md",
+    "bytes": 3401,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/full-history/scorecard.csv",
+    "bytes": 4482,
+    "destination_exists": true
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/daily-path-10bps.parquet",
+    "bytes": 115165,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/daily-path-20bps.parquet",
+    "bytes": 115165,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/holdings-10bps.parquet",
+    "bytes": 44894,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/holdings-20bps.parquet",
+    "bytes": 44894,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/timing-factor.parquet",
+    "bytes": 92942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/trades-10bps.parquet",
+    "bytes": 14073,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0/trades-20bps.parquet",
+    "bytes": 14073,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/daily-path-10bps.parquet",
+    "bytes": 127400,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/daily-path-20bps.parquet",
+    "bytes": 127403,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/holdings-10bps.parquet",
+    "bytes": 52708,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/holdings-20bps.parquet",
+    "bytes": 52708,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/timing-factor.parquet",
+    "bytes": 92942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/trades-10bps.parquet",
+    "bytes": 15538,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50/trades-20bps.parquet",
+    "bytes": 15538,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/daily-path-10bps.parquet",
+    "bytes": 117034,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/daily-path-20bps.parquet",
+    "bytes": 117033,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/holdings-10bps.parquet",
+    "bytes": 63103,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/holdings-20bps.parquet",
+    "bytes": 63103,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/timing-factor.parquet",
+    "bytes": 92942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/trades-10bps.parquet",
+    "bytes": 16907,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0/trades-20bps.parquet",
+    "bytes": 16907,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/daily-path-10bps.parquet",
+    "bytes": 184010,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/daily-path-20bps.parquet",
+    "bytes": 184002,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/holdings-10bps.parquet",
+    "bytes": 19324,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/holdings-20bps.parquet",
+    "bytes": 19324,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/timing-factor.parquet",
+    "bytes": 92938,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/trades-10bps.parquet",
+    "bytes": 16056,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0/trades-20bps.parquet",
+    "bytes": 16056,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/daily-path-10bps.parquet",
+    "bytes": 178828,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/daily-path-20bps.parquet",
+    "bytes": 178892,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/holdings-10bps.parquet",
+    "bytes": 17808,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/holdings-20bps.parquet",
+    "bytes": 17808,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/timing-factor.parquet",
+    "bytes": 92942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/trades-10bps.parquet",
+    "bytes": 14585,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0/trades-20bps.parquet",
+    "bytes": 14585,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/daily-path-10bps.parquet",
+    "bytes": 213515,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/daily-path-20bps.parquet",
+    "bytes": 213555,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/holdings-10bps.parquet",
+    "bytes": 28837,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/holdings-20bps.parquet",
+    "bytes": 28837,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/timing-factor.parquet",
+    "bytes": 92942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/trades-10bps.parquet",
+    "bytes": 22253,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50/trades-20bps.parquet",
+    "bytes": 22253,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/daily-path-10bps.parquet",
+    "bytes": 180492,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/daily-path-20bps.parquet",
+    "bytes": 180436,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/holdings-10bps.parquet",
+    "bytes": 18977,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/holdings-20bps.parquet",
+    "bytes": 18977,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/timing-factor.parquet",
+    "bytes": 91959,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/trades-10bps.parquet",
+    "bytes": 15167,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/CN_ETF_STYLE_W_RIDGE_K1_RV126_F0/trades-20bps.parquet",
+    "bytes": 15167,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/evidence.zip",
+    "bytes": 712463,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/factors.parquet",
+    "bytes": 452897,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/evidence.zip",
+    "bytes": 938763,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/factors.parquet",
+    "bytes": 614942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/evidence.zip",
+    "bytes": 990751,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/factors.parquet",
+    "bytes": 614942,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/evidence.zip",
+    "bytes": 3198812,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/factors.parquet",
+    "bytes": 2218455,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/standard_10bps_per_side/daily-path.parquet",
+    "bytes": 75871,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/standard_10bps_per_side/holdings.parquet",
+    "bytes": 20691,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/standard_10bps_per_side/targets.parquet",
+    "bytes": 14277,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/standard_10bps_per_side/trades.parquet",
+    "bytes": 9829,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/stress_20bps_per_side/daily-path.parquet",
+    "bytes": 75871,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/stress_20bps_per_side/holdings.parquet",
+    "bytes": 20691,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/stress_20bps_per_side/targets.parquet",
+    "bytes": 14277,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew3-k1/stress_20bps_per_side/trades.parquet",
+    "bytes": 9829,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/standard_10bps_per_side/daily-path.parquet",
+    "bytes": 80116,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/standard_10bps_per_side/holdings.parquet",
+    "bytes": 52712,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/standard_10bps_per_side/targets.parquet",
+    "bytes": 14540,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/standard_10bps_per_side/trades.parquet",
+    "bytes": 14565,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/stress_20bps_per_side/daily-path.parquet",
+    "bytes": 80112,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/stress_20bps_per_side/holdings.parquet",
+    "bytes": 52712,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/stress_20bps_per_side/targets.parquet",
+    "bytes": 14540,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k2/stress_20bps_per_side/trades.parquet",
+    "bytes": 14565,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/standard_10bps_per_side/daily-path.parquet",
+    "bytes": 82352,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/standard_10bps_per_side/holdings.parquet",
+    "bytes": 74684,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/standard_10bps_per_side/targets.parquet",
+    "bytes": 14605,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/standard_10bps_per_side/trades.parquet",
+    "bytes": 17775,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/stress_20bps_per_side/daily-path.parquet",
+    "bytes": 82354,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/stress_20bps_per_side/holdings.parquet",
+    "bytes": 74684,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/stress_20bps_per_side/targets.parquet",
+    "bytes": 14605,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/industry_monthly-ew5-k3/stress_20bps_per_side/trades.parquet",
+    "bytes": 17775,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/standard_10bps_per_side/daily-path.parquet",
+    "bytes": 121859,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/standard_10bps_per_side/holdings.parquet",
+    "bytes": 22027,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/standard_10bps_per_side/targets.parquet",
+    "bytes": 33802,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/standard_10bps_per_side/trades.parquet",
+    "bytes": 17072,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/stress_20bps_per_side/daily-path.parquet",
+    "bytes": 121755,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/stress_20bps_per_side/holdings.parquet",
+    "bytes": 22027,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/stress_20bps_per_side/targets.parquet",
+    "bytes": 33802,
+    "destination_exists": false
+  },
+  {
+    "relative": "v0.25/full-history/style_weekly-ridge-k1/stress_20bps_per_side/trades.parquet",
+    "bytes": 17072,
+    "destination_exists": false
+  }
+]

@@ -1,0 +1,261 @@
+[
+  {
+    "manifest_uri": "canonical-research/manifests/4462eac7e629c30d2790f596f8a181f7de9fc4e9108820423ed434ff9e736285.json",
+    "manifest_hash": "f3af6c7fd8590c06238d7d24dc1c35bd52e360da4bbf8540bf3ba322f83dd230",
+    "object_root_uri": "canonical-research/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-etf-exact20/manifests/640dd98c630bd456cbf63bab71ed2f682e9166d3663f7f9f838ae66880d0d44f.json",
+    "manifest_hash": "028d98526e6c62efd59bf462dcdd8e84d3ab256f172e9bc9e30668321d0ca687",
+    "object_root_uri": "canonical-etf-exact20/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-research/manifests/2d0d9365b22b07d11cf42f84aa1046a46b0fbf71e8ee16bda1e251647a1274c3.json",
+    "manifest_hash": "84ec07aa8d5bd1c3f477a8458a663ccd58a4411f85fecb5d12c536fdaad6bcf7",
+    "object_root_uri": "canonical-research/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "reference-rate/manifests/fbd59bea6dc077af74660a32ed81d9125250b23b26eaafd8505cd673e770f9f8.json",
+    "manifest_hash": "5333448ed2bd39efdde834b5e5e439b6c5ac049074ab5ea34c13231a9ef80cf5",
+    "object_root_uri": "reference-rate/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-etf-exact20/manifests/831c00eeb9d6392c5c63f5c8175b2501f9e9316b764b0bfeabe8142e45059a06.json",
+    "manifest_hash": "65770ef1264116df2932420084abcb7d54b78a73114da97631d48e6e34e00382",
+    "object_root_uri": "canonical-etf-exact20/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_stock_sp500/manifests/5fdb723aaa0938128797e5c2b009f14cd381f11f8e079bdf8bca681c05f4d6e6.json",
+    "manifest_hash": "fe34ad84186ef2aaa5e3cd61aef5c0b5e38a820aa0809ae6b4ea2599f111c7d3",
+    "object_root_uri": "production-current/us_stock_sp500/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/5d312979d20b82d5b43838a39590494beee7ef25d73677fc5f979684a7184d15.json",
+    "manifest_hash": "9a66290d2e0400fc9a4b78d3eefe07998d5be98dbd36cb83aa5d479b17bca8e7",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_stock_sp500/manifests/e9db3c594411f012eef62c51d1a504576ab3f2762ede161d4d96843ca9d80fc6.json",
+    "manifest_hash": "c095ea89af01de6dedf26df5ad1dc58cbd75605bace1ee63dd8a8ef76cd12334",
+    "object_root_uri": "production-current/us_stock_sp500/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/993e672d6539ecc104feab7f6b7225c225ba67e08ca5ac6ae0941da759ff67e1.json",
+    "manifest_hash": "b39a338f9f31e15e768142df99712c20b7553d6d4cf28f2e72a470408bd109cf",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-research/manifests/68037545666cec82be288d49bc4e36fbb7d538738fa1688374e62e2a82de0152.json",
+    "manifest_hash": "97c04bc3b89bcc91f7068c7e0fa7f64acbe65cf0cb91e7e6be8cf67ce7d17f43",
+    "object_root_uri": "canonical-research/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-research/manifests/2f8c0e86e4fdf56a5c8df619541507206be5858b96b98e1cabf79eb8fb6b7987.json",
+    "manifest_hash": "32e1f103e5b47a9e48faa23b0b19871fb50aabf5f11fb0b79c7466a0a6abf376",
+    "object_root_uri": "canonical-research/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "reference-rate/manifests/a8ee9f86127aeb98f6532def1d06e902668cd8aea8c402843e7aeae78f45e1d0.json",
+    "manifest_hash": "9e0c54fe2584d07fd70f157ea1c036c2573dc783ee3a47318d3a36b8db2e011b",
+    "object_root_uri": "reference-rate/objects",
+    "active_exists": false,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-research/cn-etf/manifests/8f12add42ecdddf4b47c0b60cac0748059eefb7b0e9b4b8e11cc55829807e540.json",
+    "manifest_hash": "d2cc94d269d6b4563cde560a81ff4403b9aeb04a2c7efc9a4ba63d602420b4bd",
+    "object_root_uri": "canonical-research/cn-etf/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "canonical-research/cn-etf/manifests/806059708bd89abcfea2f23fc9f5903aa343f86c69cb0ed5b45675bfdb241164.json",
+    "manifest_hash": "f457ae3f575387d21dc166c55f20932ab0ab5cf6e6668e0ad4fb6fdba8724ff5",
+    "object_root_uri": "canonical-research/cn-etf/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_style9_plus_star1/manifests/632b802a8a22f0690d5917078eff83e683ebd6adb857b0bc0b91413d31d912de.json",
+    "manifest_hash": "dc49608313ffe533418400e5e80cd8adb2fa172633bdc62b445cda73f96a20a4",
+    "object_root_uri": "production-current/cn_etf_style9_plus_star1/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/shared/cn-calendar/manifests/d81b663e1d4c2dd455248da530e250c65424bf2976a0fdb8de4a9a0cce2f33f6.json",
+    "manifest_hash": "93bd6315199d6b885a262820d04be849b415072cf2e2e91de2a4b5aa04be5e0d",
+    "object_root_uri": "production-current/shared/cn-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_industry6/manifests/9dc9b208fea00a2ae5486a3aee285d71a7c7a2b0ca2ec634bb7ef71ca3ff42a2.json",
+    "manifest_hash": "a558140bac60c612cccc37c34880b73f366289dfeb799aefca4644c523df9cec",
+    "object_root_uri": "production-current/cn_etf_industry6/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "reference-rate/manifests/a37c0f11d42b26d4e28e2e38ec59ddeb0704fef2eade4677c7904a99726ce5a6.json",
+    "manifest_hash": "26b2faa672b6c186d5a369367540ef8dff5c20915fbee608086365a460de8ef0",
+    "object_root_uri": "reference-rate/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/8b142c30dc0063b7feb18c745c4d7a69d5b92449f07022ace98b638493f3f178.json",
+    "manifest_hash": "7f4274ab61b6593d30f8352b1d28f1d541c3cc257e6760835658b399ad698ca6",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/d91c1a2c4ffcf14a45eaf5a6b5d98b0e3aca10ffad9830e478a8be72c3036d2f.json",
+    "manifest_hash": "0d2acc6d4d2df5e2238da103c2982f0c6df42acaf601af92728059ea1b351b10",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_stock_sp500/manifests/4993f7aa3631d5413457cd575beefb787e0aa72db28e96e2b231ff21e79c7298.json",
+    "manifest_hash": "70b09b98530b2e5632286c7d8545f3c6ee1f345eeeecfb845e91bbbfa14b6ccb",
+    "object_root_uri": "production-current/us_stock_sp500/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/9c31dc165593326d835f9a94b38241217cb7d100fd4e936b036c962b679d91fa.json",
+    "manifest_hash": "b33be643b72ee3381f7c63ca3c02e2938f0f3ea9452e45465b0f4e362088cbe3",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/48822967384699f95fbaebebd08c75ea2322fbc0dd9a8f7c6f563febff42c2f6.json",
+    "manifest_hash": "b617ae94db4cce0d7ae45f250a62df3b65c3aaf756da5451cac4d14f4b29ed6f",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/8ef8961227b53dea8cd837f11ba084510ff7bbecff9601fcf87a4ed3f11c39ec.json",
+    "manifest_hash": "94ba7d9cf8c77b94140b8d0f8faafe53825d06fd270f4930288e8776fa1decfa",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": true
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_style9_plus_star1/manifests/c5fae30747f28b8e3b103062d6df0f425374d9089337854f99317380dcadfa85.json",
+    "manifest_hash": "8d09a9221bcb94f36377228e57d15140045dae41ff3b1fb4752edea0dae3b502",
+    "object_root_uri": "production-current/cn_etf_style9_plus_star1/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/shared/cn-calendar/manifests/ca78efa631f4de9a1070b518a2f30e1fa4cf2a0f62db5bb7b476b6cd2b3ddc20.json",
+    "manifest_hash": "5c44f646d7ccccbc76562a18c882b53a678f4e22bd2e3e779c38b4ced2103506",
+    "object_root_uri": "production-current/shared/cn-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_industry6/manifests/ceed47bc4176af4b038baa1ebff374292a1d6e5a94a82ee2c91b874fd467100e.json",
+    "manifest_hash": "a78840de8d7579408d64d2de486d71b9f5b4ada3bf370b5124b44f11b20b3c3f",
+    "object_root_uri": "production-current/cn_etf_industry6/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/d32d704fbfe4b92baf003053997584c12571f73e0a3c0c2276b53836e70467ff.json",
+    "manifest_hash": "fcf5b710e54b0618d59e780469d402947474dd46ac9aa9039b3651b179dbe574",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/7e4ba1cf6273526bd0a066450e7cedc13a37aa2d5b1e5d50a370ff53b8043b94.json",
+    "manifest_hash": "646ac15a0b0ed8231c2a947814adb21cb89d1765547028c6dab6e6c380b3cbfd",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/us_stock_sp500/manifests/ab16185a2b3506a004f77f1ddfbc93bdcb8571646728e800f3e5ae571cec1f00.json",
+    "manifest_hash": "acd483859360d55e6fd9d35e2a8c5c89aadaea70e6d377805e8dac21c413cb02",
+    "object_root_uri": "production-current/us_stock_sp500/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/shared/cn-calendar/manifests/5ce001ee220f8544002f33abe385b34dcbab1351fc473015936cae7bcb439fa8.json",
+    "manifest_hash": "1be15b56d745fd197d26bbd17faf5fac6f3658b11bc2ac20ca5206faeb2b7e76",
+    "object_root_uri": "production-current/shared/cn-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_style9_plus_star1/manifests/1809b8f9782867cbec82d20684aa0e1eb5534b0a347a43710ea66a221f8cecea.json",
+    "manifest_hash": "0f8dc7fe3c91a88c611d226b0d49850e674e8631f67718c19aa6fa9e1d031dd4",
+    "object_root_uri": "production-current/cn_etf_style9_plus_star1/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/cn_etf_industry6/manifests/ae008537a2f167e8582eee90f6fc3b760a42da096da26a7d5b5c6599374f3401.json",
+    "manifest_hash": "6ba5366fae55d48bd74858c56dded0bd208c6bf28e2c82893cb093618ce2c017",
+    "object_root_uri": "production-current/cn_etf_industry6/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/94f76d864bf56d554672f94516df56f3a1323150b632df9bbd9338cf1ce7a167.json",
+    "manifest_hash": "ce7817dcc962677e760fb37674b0c487f5ae5eb8f54808c29cb2bd395aa49e4c",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/us_etf_exact20/manifests/26baf414d712a1d97580b7655c0cc09aa82d6e8cc5e4784fd8a536bb13f334bc.json",
+    "manifest_hash": "c22901e5c573b9864e9aa91aa5a864274d66dd05bb1bda78e60bde9c8e7241f8",
+    "object_root_uri": "production-current/us_etf_exact20/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/us_stock_sp500/manifests/5159d8a4eaf46455c2aea9fccb14e763c8f7e993baf94570deccb832fe914b4b.json",
+    "manifest_hash": "a8bc79570bd9b08b3605bd51d926105d024b219efef7ef18abd237771372b5c5",
+    "object_root_uri": "production-current/us_stock_sp500/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  },
+  {
+    "manifest_uri": "production-current/shared/us-calendar/manifests/0a73b3b894fe74fa89f56b1da19ba3ce26e224e8a07f9007986cd9b3b4a206cb.json",
+    "manifest_hash": "97d8a505b63991eb5208f033c3418fdc5cb4131823fb627b42692cd0c2627caf",
+    "object_root_uri": "production-current/shared/us-calendar/objects",
+    "active_exists": true,
+    "legacy_exists": false
+  }
+]

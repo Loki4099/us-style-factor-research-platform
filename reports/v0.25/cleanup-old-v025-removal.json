@@ -1,0 +1,10 @@
+{
+  "errors": [
+    "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367' is denied."
+  ],
+  "target": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025",
+  "retained": [
+    ".pytest_cache",
+    "data"
+  ]
+}

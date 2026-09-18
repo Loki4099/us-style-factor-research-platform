@@ -5,7 +5,7 @@
   "release_sha256": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343",
   "checkout": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)",
   "database_url": "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55525/style_rotation_v025_p1",
-  "output_root": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1",
+  "output_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v025",
   "api_port": 8000,
   "predecessor_release": "MigratoryBird-v0.24",
   "policy": "Current Release activates the immutable verified build; build-time candidate status and all evidence identities remain unchanged."

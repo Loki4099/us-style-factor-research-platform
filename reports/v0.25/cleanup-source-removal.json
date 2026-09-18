@@ -1,0 +1,830 @@
+{
+  "removed_bytes": 11578920599,
+  "removed_files": 44661,
+  "retained": [
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\model-states\\ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\model-states\\ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\standard_10bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\standard_10bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\stress_20bps_per_side.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\stress_20bps_per_side.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\model-states\\694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\model-states\\694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\context-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\context-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\context-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\context-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\context-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\context-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\security-signals.parquet' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\manifest.json",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\manifest.json' is denied."
+    },
+    {
+      "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\security-signals.parquet",
+      "reason": "Access to the path 'C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\security-signals.parquet' is denied."
+    }
+  ]
+}

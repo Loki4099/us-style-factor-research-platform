@@ -1,0 +1,180 @@
+{
+  "remaining_old_files": 43,
+  "remaining_old_bytes": 2159862,
+  "files": [
+    {
+      "relative": ".pytest_cache\\.gitignore",
+      "bytes": 39
+    },
+    {
+      "relative": ".pytest_cache\\CACHEDIR.TAG",
+      "bytes": 191
+    },
+    {
+      "relative": ".pytest_cache\\README.md",
+      "bytes": 310
+    },
+    {
+      "relative": ".pytest_cache\\v\\cache\\lastfailed",
+      "bytes": 2
+    },
+    {
+      "relative": ".pytest_cache\\v\\cache\\nodeids",
+      "bytes": 55812
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json",
+      "bytes": 116449
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet",
+      "bytes": 40687
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet",
+      "bytes": 40670
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json",
+      "bytes": 112841
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet",
+      "bytes": 43387
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet",
+      "bytes": 43359
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json",
+      "bytes": 112841
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet",
+      "bytes": 43387
+    },
+    {
+      "relative": "data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet",
+      "bytes": 43359
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json",
+      "bytes": 2676
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet",
+      "bytes": 53245
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json",
+      "bytes": 3867
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet",
+      "bytes": 35532
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json",
+      "bytes": 3866
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet",
+      "bytes": 11709
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json",
+      "bytes": 3865
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet",
+      "bytes": 10229
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json",
+      "bytes": 3871
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet",
+      "bytes": 123805
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json",
+      "bytes": 5694
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet",
+      "bytes": 187424
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json",
+      "bytes": 3867
+    },
+    {
+      "relative": "data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet",
+      "bytes": 67848
+    }
+  ],
+  "old_worktree_registered": false,
+  "runtime_data_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v025"
+}

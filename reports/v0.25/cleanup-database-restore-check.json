@@ -1,0 +1,186 @@
+{
+  "status": "passed",
+  "tables": {
+    "catalog.asset_information": {
+      "rows": 1013,
+      "sha256": "1750926d67e469760ae855bd88f5ab900a83b2a916a9a54ea22dffaac96d9317"
+    },
+    "catalog.identifier_interval": {
+      "rows": 8426,
+      "sha256": "b8db5323663c72173c1d57e09578892fe38a3c43eb215e3ae9002148aaa54a19"
+    },
+    "catalog.listing": {
+      "rows": 1128,
+      "sha256": "80854fef86df8131f03d82787913b1c2c5630f055f63853cbe85c8a21d0afd6b"
+    },
+    "catalog.security": {
+      "rows": 1013,
+      "sha256": "88537fdfdc9f1a0640807d3e7f0026d5fe43882d24eb8bee30ee3d4713afab4e"
+    },
+    "catalog.security_lifecycle_event": {
+      "rows": 7,
+      "sha256": "0cd0daab34e0ae56d803dd667b17a0f6dfccb8ccbec8d38aa461c4de8a877186"
+    },
+    "catalog.universe_definition": {
+      "rows": 5,
+      "sha256": "1ac5a832abaa0d908b814f9ca47222f809f1ddf9df3934795934cacfd2f350cf"
+    },
+    "data.asset_pool_data_binding": {
+      "rows": 121,
+      "sha256": "a84cc9c0add756e60631515f8885da39c29e9587567af95979ac764aac9b7f10"
+    },
+    "data.asset_pool_head": {
+      "rows": 8,
+      "sha256": "1e91d83366449d65ec011eeacd681eab6b9ca8ac7b9ad44fa3b5f80adc9e2ea5"
+    },
+    "data.asset_pool_release": {
+      "rows": 32,
+      "sha256": "44e8441f84905fd262d7f0918c443be0c38017b9d63294814662c45e572808c8"
+    },
+    "data.dataset_contract_attestation": {
+      "rows": 126,
+      "sha256": "6da504fa4ed67e98d16c3cc8ea5629bd5e5c61b596dc376ebf3c57b31e8e9414"
+    },
+    "data.dataset_definition": {
+      "rows": 17,
+      "sha256": "d899be5cb66bd5d1d0ff4bb393a82f1c22fd5d02a800bcdbced6bc425a35c061"
+    },
+    "data.dataset_object_locator": {
+      "rows": 37,
+      "sha256": "04e7b0f0946d51c021b82b87c7494697d8e489de54b83f41dec3de8137b3ff3f"
+    },
+    "data.dataset_quality_assessment": {
+      "rows": 53,
+      "sha256": "c1154e4a5ab6d1e3a4fb4afc80f47cbae35f16e945dd021871e4b4a99b0a568d"
+    },
+    "data.dataset_revision": {
+      "rows": 628,
+      "sha256": "4f8f859582c9aebfff53f1e450a6b60c81112c8ede6f72fd9c32595573c9b821"
+    },
+    "data.dataset_revision_input": {
+      "rows": 5047,
+      "sha256": "4522bb800d1c69a7b7d1b7ca533f4278e1229658de271e4ba82bd66e7154cca6"
+    },
+    "data.dataset_revision_partition": {
+      "rows": 38465,
+      "sha256": "63e73d51bd01f7c4284a71b71b45423f5778e366b6bc3adec0fc7cb63f878eb5"
+    },
+    "data.factor_series": {
+      "rows": 442,
+      "sha256": "75b306ed964bc3b008d8cbbf7a7d922866691d85178edc60f12165d831d5a319"
+    },
+    "data.factor_series_head": {
+      "rows": 410,
+      "sha256": "06d45c1c753a331c9762dfaa72637c676e5fd139b74c4bde65c5807b3c6c0ff4"
+    },
+    "data.factor_series_revision": {
+      "rows": 549,
+      "sha256": "73ab0ae1a0fbb9de86b8204b671462c5ba642897bedf34ddb1ac1c4ab0e6d6db"
+    },
+    "data.factor_series_revision_input": {
+      "rows": 1106,
+      "sha256": "168f19e7cf2270ae6ae2c81278759838476bc0ab458899597ee850ce3d7a60db"
+    },
+    "data.membership_revision": {
+      "rows": 7,
+      "sha256": "553700b6030a3406b028357375ee6a2acceaff6ae04e416b30011196e14e0765"
+    },
+    "data.production_eligibility_snapshot": {
+      "rows": 2160,
+      "sha256": "6bd38c309e6b7312b1da92c4bf7f88b36706b929665a27a7dc7dfdffc6c376b9"
+    },
+    "data.qualified_import_snapshot": {
+      "rows": 7,
+      "sha256": "b4acab14964bd52c43c913e927b4edaae8d01c0520f3b01673b83c31d44745e2"
+    },
+    "data.quality_gate_assessment": {
+      "rows": 32,
+      "sha256": "8ae37590d06b31b88dbde8c91b9cdef92790a6b21a3a64f57f97c4eb1e422e50"
+    },
+    "data.research_asset_state_interval": {
+      "rows": 7282,
+      "sha256": "aade0ad840b2bcf06a1d80593a972227a4bdc66cf8929a4650d81a2ca58d342b"
+    },
+    "data.source_snapshot": {
+      "rows": 9155,
+      "sha256": "81e13cca788392d64d3d3e2512e4649a57a4f0de6e4d9c746092d08a6d36d1ca"
+    },
+    "data.universe_membership_interval": {
+      "rows": 2554,
+      "sha256": "491baa9bf7e2bc0ae517c7517d8a88236d223a511bf799b97727f7ec97c2f9b1"
+    },
+    "lineage.artifact": {
+      "rows": 10111,
+      "sha256": "c7b73f077ccabbd54fb1c4fb4b9f3c579f2d842b33b6e6fdaacf709d4699b986"
+    },
+    "lineage.artifact_dependency": {
+      "rows": 9168,
+      "sha256": "174a4b4c3b35b265294abbeca7daef6e725c061d916f64d600c7723bdb038de2"
+    },
+    "ops.data_refresh_run": {
+      "rows": 310,
+      "sha256": "3d7e4281df5fcc9c9d69b213955987c332b5b2b85a82c641551289f7db1ef085"
+    },
+    "ops.data_refresh_subject_attempt": {
+      "rows": 283825,
+      "sha256": "69e8484a5e9fca1112773da908f3c96a7c2f30e1d8d6aa93e90dd69e44362334"
+    },
+    "ops.database_baseline": {
+      "rows": 2,
+      "sha256": "2ffb548926888ef6956fd0afaf8ec3b9b2f2c159f56aa729af77a508dec548ea"
+    },
+    "ops.product_run": {
+      "rows": 23,
+      "sha256": "e19de01119310e3f23b2aec4191bdfd043bbb808a193f9cd5dba2f3adc3825f8"
+    },
+    "product.deployment": {
+      "rows": 13,
+      "sha256": "68b87194d2562b65bb6ec4d328cbfdb84d84854dc48e11395ce43152fea3c2a7"
+    },
+    "product.model_state": {
+      "rows": 11,
+      "sha256": "eb584ab515d20ebcd97a2def9391b60c97c838da52ac961e9d3f6ab9ddc80bf1"
+    },
+    "product.product_definition": {
+      "rows": 14,
+      "sha256": "9e530abfe8c12357b6a28e99a855ab92bb14bc8916aa5f1c5565842dfdad7fcd"
+    },
+    "product.product_version": {
+      "rows": 35,
+      "sha256": "cda65f13e7479638b846679d3b31789f6d36b8fabe445e765894f45a1a4f1752"
+    },
+    "product.recommendation": {
+      "rows": 22,
+      "sha256": "b8bb56a9aff4829cd3464209378191396c67d82b28df5d036eb4ade086427036"
+    },
+    "product.recommendation_head": {
+      "rows": 22,
+      "sha256": "5fbb170ab0c90a1877cf67edbea9d3271ea84caefad6cb34cca2d00b7a4d225f"
+    },
+    "product.recommendation_member": {
+      "rows": 4622,
+      "sha256": "5094de9d0f5e16588ac9c12ddaec8b0895dd909610524b8c98a35d8c19857817"
+    },
+    "product.research_evidence": {
+      "rows": 35,
+      "sha256": "2d3ab29bac1c501b4e56ef6de427d1b4d77d3b507720b2bd1c5490d474cf3be3"
+    },
+    "product.research_evidence_partition": {
+      "rows": 70,
+      "sha256": "a9cc6aa650103a590922029eb2cb9cd9524d4b192c250fee877fde27eda817d7"
+    },
+    "product.timing_configuration": {
+      "rows": 13,
+      "sha256": "15d50659511f6a6d580299f46fde52faa7b6ec3318f53041457e7a0037fcb6dc"
+    },
+    "product.timing_daily_state": {
+      "rows": 54,
+      "sha256": "8b16fa761cdeeb223e96b1483aceafcb5de9261f4b49a79f61a6aa96a77807a2"
+    },
+    "public.alembic_version": {
+      "rows": 1,
+      "sha256": "ba85a84e3eed53a837e446ebb6586af6dcade1394379270d90af51fb4931bdf4"
+    }
+  },
+  "restore_database": "style_rotation_restore_check_20260918"
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "channel": "research_cn_etf_industry6",
+    "sample_security": "81282c2f-6189-5184-a52a-1b0915dbaec7",
+    "bars": 728
+  },
+  {
+    "channel": "research_cn_etf_style9_plus_star1",
+    "sample_security": "975850db-873e-5444-9b7b-90dcebbb512a",
+    "bars": 728
+  },
+  {
+    "channel": "research_us_etf_exact20",
+    "sample_security": "db4d6acc-fbf0-5464-a047-3c8ea2de2f50",
+    "bars": 754
+  },
+  {
+    "channel": "research_us_stock_sp500_historical",
+    "sample_security": "c1bc25f0-694a-52cc-b7c0-f165bbfb2c4b",
+    "bars": 754
+  }
+]

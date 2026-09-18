@@ -1,0 +1,1444 @@
+[
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\manifest.json",
+    "sha256": "a3e3995e2ed8974d0c44d89c746aea08b516f4b0e23c36e3bfb51c3b0ff895e9",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\standard_10bps_per_side.parquet",
+    "sha256": "d1c39b998fed5038ff134435c674f90af06c11e3c52f7b7b60e5fca2493b93a9",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367\\stress_20bps_per_side.parquet",
+    "sha256": "da5b930c91755860b2c6798efe7d49cbabd1f260410782d7db4788073b434246",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\manifest.json",
+    "sha256": "818208e374d4664e3574c5e5f4fb77cad8b0c40592b7b71b131545ddaf346eef",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\standard_10bps_per_side.parquet",
+    "sha256": "bc5d6f86657df1b0cf5c81cfe7a3fe5de7017c362bb5a32ff2279372f72b4c78",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4\\stress_20bps_per_side.parquet",
+    "sha256": "913e92dca614a19152cb981068261242d00e847a678a4f3549b369774b873904",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\manifest.json",
+    "sha256": "10751ccec4a67068c50884e0547292f8a772da137b2e352158d3cc7fd4ef4741",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\standard_10bps_per_side.parquet",
+    "sha256": "4094314d5b6fe69e428ae645ff350752b9dea142c7fddd46ce3f387fe420a2ed",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084\\stress_20bps_per_side.parquet",
+    "sha256": "6f0a66652eaa11d9e68651d524d129dea3487b42b3f08c06e1510ce249a3682f",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\manifest.json",
+    "sha256": "3b4ce066fbe1714da6e72b8a86d7ab7881eea6cda38c31157bebbbfded668300",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\standard_10bps_per_side.parquet",
+    "sha256": "afd92624a2015d3ce5128357778140561a2f3ba06759ae1ca1265842ad992523",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867\\stress_20bps_per_side.parquet",
+    "sha256": "3042b2cb2b63c8b070dc5691c46f7db2c98191e9c5ab7bceda0b881c9ebccce4",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\manifest.json",
+    "sha256": "352a0b4d4aeb4ec39d3bfaa4f0446c75dee3777ba0aa4d59d12a45b03fc183e7",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\standard_10bps_per_side.parquet",
+    "sha256": "ac1ccaa943b4cbc25db2eb823558fb5644e05752374e17894646ecb33a8c33e3",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0\\stress_20bps_per_side.parquet",
+    "sha256": "f0415fce1e0c186bf5daa66752d961fb9927b28378bd7fd3babcea2ac0126152",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\manifest.json",
+    "sha256": "da4acaec1aeea6a3e97bd3bbdae801c57b67afd96ceaf15e10e9ddcdea536df8",
+    "bytes": 116449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\standard_10bps_per_side.parquet",
+    "sha256": "3c558945cde948d3ff02360a12029ec08cb41d0377bebeced2723299c997761e",
+    "bytes": 40687
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_natr20_f0\\fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c\\stress_20bps_per_side.parquet",
+    "sha256": "f5b02816314d4ae4060021e2fc8a81ad72e1a4e0d18d2ee0f5d0563ce059bcb1",
+    "bytes": 40670
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\manifest.json",
+    "sha256": "7053d6e654ef8e63e04ef47cea5d7f77fb1456a015412c27f150b4939ed8121d",
+    "bytes": 112841
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\standard_10bps_per_side.parquet",
+    "sha256": "0deb209b0cd5919e2c511425711b2c2319ac46d25b43100e8feaaf8d1ca5a88a",
+    "bytes": 43387
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b\\stress_20bps_per_side.parquet",
+    "sha256": "ab2723d174d836003ffe5b23a962198a108054afe2d6f589e8a94964e516a5cc",
+    "bytes": 43359
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\manifest.json",
+    "sha256": "9055a0bf5f11461fe6a811cc3fac04e2a170a6c311ea28c2cc8f684fd4f65fc6",
+    "bytes": 112841
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\standard_10bps_per_side.parquet",
+    "sha256": "175ebdbb90fe08c2571a08a227b8111c613a7f17a7f190d0a4876e830822bed6",
+    "bytes": 43387
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet",
+    "relative": "data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\product-evidence\\cn_etf_industry_m_ew5_k2_parent\\d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754\\stress_20bps_per_side.parquet",
+    "sha256": "b0bb47eef66602926d15475c7e775f6774c713fad7515a417dace59d9210d65b",
+    "bytes": 43359
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\manifest.json",
+    "sha256": "6e39eaf9a1c2108b2ad447292752493114b076ebb4982093924e4f78e824c9e6",
+    "bytes": 2676
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\1f\\1fb2348ba29d41d69e85832212b831663bae032cc34cdd6b5d2b99acc66c048d\\security-signals.parquet",
+    "sha256": "ef7fbcec8d2b46e2639b72652504d6bd01b69b2ccd26077dc5d83843f991a474",
+    "bytes": 53245
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\manifest.json",
+    "sha256": "0e556f6627142cf20fca5519fc800c6b9c5ac215a83fe40708baaf709575571a",
+    "bytes": 3867
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\39\\39ad2914c3b9792c273f5935077ff493b884bf2d209c084630d6671bb6d57ff3\\security-signals.parquet",
+    "sha256": "d3331e1f7af97548709ea04bdeddbf3f83691c88874bd95ace548d029ee70480",
+    "bytes": 35532
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\manifest.json",
+    "sha256": "e12bd7be9bafe338f5d4c32ef40261fc6c94c3068aa65ff56f564684403305b3",
+    "bytes": 3866
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\4a\\4af03e85cf9054bdb62e0a8d933cfb539d1ded364b9cda91e87580cdf27d2600\\security-signals.parquet",
+    "sha256": "ba6a16c1eb66f49dd7450c215dbb69c6fc2b280e0535ead5af0e7851e493349a",
+    "bytes": 11709
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\manifest.json",
+    "sha256": "f979f5bbb2d47719f9340627fea559ffbe5de1d6fbd31131a95cac28c0cd3618",
+    "bytes": 3865
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\55\\55121204b7d60b7c956db0d1833327b210899ad98d4cc8d00cc72f48968e11e3\\security-signals.parquet",
+    "sha256": "1f35355171128d45895789d0c2289a6689bfaad08f957724d40c55bbc4ecd0ad",
+    "bytes": 10229
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\manifest.json",
+    "sha256": "f514e65af64ebafa58daee492845be4a89820c8abeb0005518c587764f4f04d2",
+    "bytes": 3871
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\91\\911e73ac1121be896aae103df1e00452bf9cc986926a9bd45cbca50e6a9883a9\\security-signals.parquet",
+    "sha256": "0b2063190e77d15982683aadc3268bd92ca24051bc97740bf8dfa0fd906a72f0",
+    "bytes": 123805
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\manifest.json",
+    "sha256": "72a7b0bbde1cf4d8191159e036b9e28d0d1fbf37340e9f73a70d6e2b4bee59fd",
+    "bytes": 5694
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\b0\\b0ca507cabd6d7dad9e6c33943294b28b212eff29e61600d7acfd5d8bbc12516\\security-signals.parquet",
+    "sha256": "6d6dda1636c6a8d5f3c5805fac93daab72ed57c18e3e1089edf932fa6d7989f9",
+    "bytes": 187424
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json",
+    "relative": "data\\v025\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\manifest.json",
+    "sha256": "16bda337e3613ad2162c85f5f09cb5c8b74e654b34cd1a5a8727140297833d1c",
+    "bytes": 3867
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\.codex_work\\worktrees\\signalanalysis-v025\\data\\v025-p1\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet",
+    "relative": "data\\v025\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\data\\v025\\signal-cache\\ee\\eeda1bb7d5a8a618841ae668d9c6af6248127e2f96531a603449cb206066d17f\\security-signals.parquet",
+    "sha256": "9304fd060599b802637c32d4cf66884c759f50970797b3d2fc457ac538063f4e",
+    "bytes": 67848
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\manifest.json",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\manifest.json",
+    "sha256": "693b9c147e0d379431154cea88cb73f3965f239f661d3889c41477ed0ac8df4a",
+    "bytes": 418721
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\standard_10bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\standard_10bps_per_side.parquet",
+    "sha256": "37b2b28a9c4ef24e03bbeccc471d6ece6176ed88d36525dd583b8db510faa042",
+    "bytes": 212832
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\stress_20bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_raw_defense\\35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d\\stress_20bps_per_side.parquet",
+    "sha256": "5c921e408043e8fe53310fa5bc5f3f37654d90064d693e772e8057aea6335d2a",
+    "bytes": 212810
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\manifest.json",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\manifest.json",
+    "sha256": "5a3087bee622389295f7e49e922cea855de8f2d970e1214fe35de6fb1ee01d42",
+    "bytes": 418711
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\standard_10bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\standard_10bps_per_side.parquet",
+    "sha256": "de16c850ee7aec39ae920c80cef7ca9163e77a6166bf1446995a52d459019017",
+    "bytes": 212891
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\stress_20bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\stress_20bps_per_side.parquet",
+    "sha256": "f284e323823097ef5baf9059f677616624f457927bbb4da19d4071ea65156835",
+    "bytes": 212775
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\model-states\\ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\model-states\\ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_mom12_7_ridge_h5_defense\\090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d\\model-states\\ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json",
+    "sha256": "ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869",
+    "bytes": 1385
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\manifest.json",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\manifest.json",
+    "sha256": "52d37dc5b1a1cb2d6216d3e7bcada8d65c227b4a79f45b0e7ecfeb5ba3588c7e",
+    "bytes": 426457
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\standard_10bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\standard_10bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\standard_10bps_per_side.parquet",
+    "sha256": "db319c12d7c05a78cba024b51e0dee88bde7bc7d1accb10429d93d8ae12dcd9d",
+    "bytes": 192661
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\stress_20bps_per_side.parquet",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\stress_20bps_per_side.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\stress_20bps_per_side.parquet",
+    "sha256": "cd6d76f7d785e5283f709f14fb4a47db5a6e7f64679e9f6b2db1293c40228d14",
+    "bytes": 192634
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\model-states\\694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json",
+    "relative": "archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\model-states\\694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\product-evidence\\sp500_sumd30_tr252_lgbm_h10_defense\\2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4\\model-states\\694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json",
+    "sha256": "694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4",
+    "bytes": 33237
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\manifest.json",
+    "sha256": "f04aa977408edc79fd8faf448509739be21418b5c278eb1344fd0e511fca4273",
+    "bytes": 1528
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\04\\04adfbf54da1c7975e21aa5e3b5c38775413ffc49800ef253d1b0f397ec2203d\\security-signals.parquet",
+    "sha256": "1dceefdc76829c9a882192b624335eda1ab46d782641887d1dc3632770ad262b",
+    "bytes": 830481
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\manifest.json",
+    "sha256": "b9336c8e97e2db96ac362bbfe872e5124b025378f881acfe2dba90ff3616c741",
+    "bytes": 1490
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\05\\0506c5edc3bbcdedddde9cc29ff2c5ad265adb68b01c7150c17bcd336a8b05c2\\security-signals.parquet",
+    "sha256": "19593370d4c2b3043c7195f5e72caa4a170d3f2940e0805cb8b16665bb2ee179",
+    "bytes": 45702
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\manifest.json",
+    "sha256": "40879eee75b7b8c3e65ff1701c49032f6e34497c589290b7bc3ed025b6c0ed34",
+    "bytes": 7450
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\05\\05b26f4feb1ae1b828afe0e56e55ed938d01c36474c32c70b7a4396151f8df61\\security-signals.parquet",
+    "sha256": "7d88aded3324436f2e725c424a4c2e75b2846077e18f1d27af7edbdeb50cc619",
+    "bytes": 94564
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\manifest.json",
+    "sha256": "677bad7979f540035f65c99ff025f64b62e2c034d93061b92705fe3f608b0aa6",
+    "bytes": 1449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\07\\07e5dbcb868e937e06d7ad69de39ac12b270e73ec13c21b8203a4d3c824059ee\\security-signals.parquet",
+    "sha256": "fa3160874954932f7ab7ae006a9609fae3c8debc7c492f6b512e2df41eca87cf",
+    "bytes": 20312
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\manifest.json",
+    "sha256": "43e4d9a1fefa75a72e6f484f1aad045ccbd17c1af7eb7b75468e33b309b22dff",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\087a1551f30becaa66a35438e94b9eeedd5bc100d832832c741b9fb47db1a85c\\security-signals.parquet",
+    "sha256": "2840ced6179faec9ec5e1d722b95d720633de7f8070f92248d85d23c4c47e62b",
+    "bytes": 123312
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\manifest.json",
+    "sha256": "5b15a50084399463a44b156780a23af665c6c3010cd44d0c792a426956e9b8d5",
+    "bytes": 1452
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08993a12c704e282facd6bfc9f33c2a5cf8695f62ce7d65c1bd76e9bd96efb03\\security-signals.parquet",
+    "sha256": "60559009096d80631b44ac24e27f5aece77f1b0716e9724f649ce74550199dc5",
+    "bytes": 274533
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\manifest.json",
+    "sha256": "6cacd9350f591d6bc9c01771376aa3c78929669a535b2d909ccc0c501932dcdd",
+    "bytes": 7445
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08e5e19fa08dac0356985c0c3a2386eb77dd445c9d4398526036a6b0c0acc49a\\security-signals.parquet",
+    "sha256": "7afdb389b9de12278c1e54e671e3a5001afd48fc2da245d687246558fbf7a6af",
+    "bytes": 95299
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\manifest.json",
+    "sha256": "d80d4de61d1a2a090761889477f1efd57f722ef60edbabe035c0a6524d81efa2",
+    "bytes": 1485
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\08\\08f2ab70e6b6a8a4ed6cf9948ff37b58ca0b71dba6ab05af4ab398c7b09656d8\\security-signals.parquet",
+    "sha256": "e113065b52cff1f0d771b6d127c1479e66fc029de822370a6d9ef9e1cbd22522",
+    "bytes": 8175
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\manifest.json",
+    "sha256": "6829bd213a7f3ad6f8a3ebba5c0f116c796b7f903beb1115c3a719cd7df0cd2c",
+    "bytes": 1458
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\11\\116e86a0e5e240b65f38a801bfd402780ed147e128e29fbc75db96b685352645\\security-signals.parquet",
+    "sha256": "c8ccb34ef564796eadb20d31dac65efef7d47dc652e61354e6520c66dd6540bc",
+    "bytes": 16198053
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\manifest.json",
+    "sha256": "aff3def9b13467d47cc0bfbf3bc1ad0f239bce4afa58e112f680d5c1dbf7b84f",
+    "bytes": 11047
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\14\\144d5368039c21fe450bb1d3953e1b6bc56d3d23637386470e13f75a6532ba6a\\security-signals.parquet",
+    "sha256": "b867d4bc162efb00a5d5735d12598059d010c3da3977bba1ff65d35c8b7fa9ed",
+    "bytes": 169348
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\manifest.json",
+    "sha256": "ab058e8089e850c0d86eb34b1adfda58ab8ec1e059c54c8aa74f33a41bd06afe",
+    "bytes": 1487
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\18\\180e993362a2c37af967239e513d74db753bb309174295c91a449df5647390e7\\security-signals.parquet",
+    "sha256": "334bdc31359be3f8e7b19183c0dac5dcac5bdbbd84e78f378cbe35cae6bf830d",
+    "bytes": 10092
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\manifest.json",
+    "sha256": "faeea1f69c539735dc671558c46f4aa7a0d48653fb5b1fe57670b529228e1b23",
+    "bytes": 1449
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\19\\195441fa7c9092e9cd3809c44044eb04e010a7d162def1c958d0855b813b9d7f\\security-signals.parquet",
+    "sha256": "592c3aaf6ee499202aab9e8dd2a7122e35da716445d9e0d7c18a42019ef9b110",
+    "bytes": 60472
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\manifest.json",
+    "sha256": "110b1c92d5b61f5234c5e9707be2d11b9821f2f50379f62f75f06a84b7be69b1",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\1c\\1c2c81e853600e7fbaa4902521b389421f421fccef946a31b54155e669a3be4c\\security-signals.parquet",
+    "sha256": "f8b50a1ac7e33162df2ae7873e2504a62f8dd5b00ca292820c23aee49fae31e0",
+    "bytes": 244142
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\manifest.json",
+    "sha256": "b7a18c46980febf4b479ed0de2073512082661cc477750fc3c962874602872b6",
+    "bytes": 1452
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\22\\2270544b19640f161f519d58be7621a15bdb88d1dc59c5fc99c024bc15d4bba7\\security-signals.parquet",
+    "sha256": "6375f524a710ee1429c198b9e4675210c527ab16eec360f3d12610fdf8c2d0a2",
+    "bytes": 131533
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\manifest.json",
+    "sha256": "d63f6067c67f2270f7697deeaa3a6f7c837b445204a5c4b2c95f7e31efd7c456",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\25\\254200b318c701c9e92e7f62223dc8272aeb065cc53013ef3e7ff08f005c3a41\\security-signals.parquet",
+    "sha256": "34f6b337f7a93afa441212179234821277881787e3836a5bfa00760d6655b431",
+    "bytes": 218782
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\manifest.json",
+    "sha256": "92ca4f3e00a5e4700f0a629f73ff0bc8012e19226f6cfce321eb3328472e3f2c",
+    "bytes": 1458
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\2a\\2acc9b3d636731702b13b9b5a69c316cadb6c00d157f16835a97da811c255e35\\security-signals.parquet",
+    "sha256": "0d20a9de435427c4758ad747265d2da4a4c2b2ba5a09fa6d0afaba0939215a3b",
+    "bytes": 16198053
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\manifest.json",
+    "sha256": "98d5e9d89a0062396d2e473e299713fef2865f8682c41ececd4f0a9fb72c9fb1",
+    "bytes": 7441
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\2c\\2c3fff892edf359128523fd1075f62a1f2b217c7738b15628961d5952ed78db0\\security-signals.parquet",
+    "sha256": "075039a1fb6be03c8c81e82517698d0bb3fa7ed64911aa6d6b16127a42a0c9d3",
+    "bytes": 222801
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\manifest.json",
+    "sha256": "eda6141f68eca5ee9917130b89f73981556f1a22973f23fb5aeffcdfb63536e8",
+    "bytes": 1489
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\36\\365debe9d7ef70b0cddd998926309267d57ac6309d439fc87125cd8434ec7067\\security-signals.parquet",
+    "sha256": "c9f2853ea78f5be678abc002a7f208f1511d7c8d0e19389a745a3fac804720be",
+    "bytes": 88534
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\manifest.json",
+    "sha256": "07855b336c23987e64f081edd5a3932378a2b8231b76db8cb42139481ae7170e",
+    "bytes": 12846
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\37\\37f4f56e614664bcf6651a4bd08ce309ac6bd2641f310319ac90bce7bdb706de\\security-signals.parquet",
+    "sha256": "81890fee7e18fb9b1688c60d33c58cfa774a99780f25ec60405b26c16539f25b",
+    "bytes": 385950
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\manifest.json",
+    "sha256": "c87e87816adb32d44c5f7964e4e56edfaef623113fc02c4f70b6af970d75264f",
+    "bytes": 1491
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\3d\\3d56cb62a1ee0dacbb692c10885b831def6db4236e44ec2a0affaf77147dbac3\\security-signals.parquet",
+    "sha256": "c925b619420b77efe22530551afa2dfb06d1fe63d6bbfc1c0a47aec5623597bc",
+    "bytes": 4172119
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\manifest.json",
+    "sha256": "d76680edaadd2aa6452f16c901db3b8ce928b1e20b2445d484b977b6a14ba4aa",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\42\\427abef332cdfc84ef259af995a32ac25974d2cbdef6cdd8929849db749c0fc3\\security-signals.parquet",
+    "sha256": "c844094a3318f3b165cbeac4b25968bdb89e7cedf19406f948e5a5a2e73ece9c",
+    "bytes": 246847
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\manifest.json",
+    "sha256": "f5e263c216a48299f535c0c4b74a633a9ac3f94acda5f6baa7042a022a2b6a67",
+    "bytes": 1493
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\43\\4359b1a98d482e4bb8b77761c53e0ffb98a08a47597672ae04802d7c37384212\\security-signals.parquet",
+    "sha256": "49c8c002849518b5ff65a09a253eb5e92d076498b945b24f13bccde5865f665d",
+    "bytes": 15631270
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\manifest.json",
+    "sha256": "53db20a912f337a328c52714c3d38cadb93627fdfa4594626f3b2c68a52d272f",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\48\\48085b352bae360740630c4599df43ea671980eef745f97f86d44a6d7a01397a\\security-signals.parquet",
+    "sha256": "8bc36b0e66104f4f6d75d6fd18e080fb354921d139978a8f37cc4b1a17890dcb",
+    "bytes": 245646
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\manifest.json",
+    "sha256": "82a7861f7f4d438d0d0a95a6f5f7538219f6f9dee0198e1ed7e1c18181c0db94",
+    "bytes": 1458
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\51\\51939608d3a8cad8285620e1bc11caf351b1571a6769592642e64df5a0ef1b5e\\security-signals.parquet",
+    "sha256": "003ed7991abc904289f9d3f57337ba38eb970bac03e9fdd6632d8d68edce6de9",
+    "bytes": 16198051
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\manifest.json",
+    "sha256": "a29b69f6dedf2c7461155d81facf68633d4aa941feeb5e067fc69cd0be92afe2",
+    "bytes": 7437
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\53\\53125bbca1f86e18c5ac339e07f767eb2522336e6db2702cf5780bde85e91d32\\security-signals.parquet",
+    "sha256": "f367b74157f23dec3162493a50ff63f36d7bf18168e42cf0cdb794e50e13c460",
+    "bytes": 230988
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\manifest.json",
+    "sha256": "348b9b358f8e56b49d92894424de71ec9059f9e199279b6c03bb9d6163edce9d",
+    "bytes": 7528
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\53\\53f41a40965703223e3f5771a9933ba0593019f6053ed9a0d9d82ca7d62e38b8\\security-signals.parquet",
+    "sha256": "7d7dd44e68d1e0abc1e108d75e052bc5a6607320057e15c80329d200cd19f73e",
+    "bytes": 217746
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\manifest.json",
+    "sha256": "b66bc37e04af5ca943faf776ac67819fcc0dab053788ff48ddf5c1a4e371679d",
+    "bytes": 11694
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\55\\55406c5001880f55cec57f9e7836318c93800d158b595ca7843c5645068612e2\\security-signals.parquet",
+    "sha256": "00ff148b1677a3695734507059074eb834a7ceee0042787ef08a0a95865e650c",
+    "bytes": 338673
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\manifest.json",
+    "sha256": "39245be26c8734b6709a3db05bdb9557b5cfd66e7964e6c5fded70c53bd69c72",
+    "bytes": 1448
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\57\\57eee98303bd8550f4239bf84d7919c254489eef416fec27dfef76096d25c07c\\security-signals.parquet",
+    "sha256": "5361e0d8a68a242050f8a1b1d9819845f7a78ac1e6c9a028176df5bef2c79fe3",
+    "bytes": 261623
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\manifest.json",
+    "sha256": "72047e87eed9018336793caf799c24756a6f70c4eb7edc864e0cd249a26994d1",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\59\\593b2552970cc28d2794b76507a5f6a062104e3ba9380b251f3fb872037072a1\\security-signals.parquet",
+    "sha256": "44a6e5a0ef5b641a7652935735fa4d8e33716812bf9638ac8740d1d9ef89784c",
+    "bytes": 221281
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\manifest.json",
+    "sha256": "e51b126102e1d837d12c15cbe9f6fd83ba731ce769bc3aada45d8c5ccaa87dc3",
+    "bytes": 7446
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\59\\595bcef25b5230efe5ca9cb674740263f05e06798576f77b3757af5a3cb89e04\\security-signals.parquet",
+    "sha256": "0fba59d5d1f75399df1d2cac8c1d024a564d520d93f0762da389a45367c98063",
+    "bytes": 217789
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\manifest.json",
+    "sha256": "e0d9951fe823a89bebc2121dd3a3f6885ca4af34147e39e0ecf03d8706255f25",
+    "bytes": 1489
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5a\\5abea42632d4315f96bf07550b1e658e6b6235676194207884b11722b6e6e346\\security-signals.parquet",
+    "sha256": "034e54e0b4a81b1aa7a0d11481cc7f177c7268514888adff2d1c06fedc95df1e",
+    "bytes": 81529
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\context-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\context-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\context-signals.parquet",
+    "sha256": "f09f76b5a8bd10063f39ee4b7ea53b1206f57ec522bd46f308cd214c07519d8f",
+    "bytes": 193977
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\manifest.json",
+    "sha256": "b1ee3a57c49cbc9afcb70dbb222e573124797e90f288fc7af5617fb32ff651f0",
+    "bytes": 3363
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5c\\5c53aaa1c8bbc90b9ed6dc55f29cf90cf2703fee02217068e66c139b667db552\\security-signals.parquet",
+    "sha256": "a9de91a55e291204b2b00d5f21a9d548002c6207085dc13dbc9d48cc3c3dc9a7",
+    "bytes": 32099081
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\manifest.json",
+    "sha256": "b2849f858b376292dc84e8fa771759b77042924d3ce99337dd4a6af91261386d",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5d\\5d5c5ac7be8ce398fb681c28f02eb3192360272d9bdaf25114fc6da9a20f84ad\\security-signals.parquet",
+    "sha256": "0ce0fdd00066a6bb1a084de0aef47673cec2cd2a01ed4dfd30fcdcd096639acd",
+    "bytes": 115496
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\manifest.json",
+    "sha256": "157a2c3dfdcece2c141a851361d264e768c9d2ffd90ffbaa9160048a38a1af56",
+    "bytes": 7450
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\5d\\5d7849309307e78b46481b8cc5258123473809d92b02addca28476789ce6f01c\\security-signals.parquet",
+    "sha256": "f96024c52f7bd02872647ca86e7648090bc2dd301d7caedf966bd99057757cf5",
+    "bytes": 95317
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\manifest.json",
+    "sha256": "d7a9b5bbbb32fd6a2a5537b364e309e32b3fdf170a83a4d6af65e3e93c53eee1",
+    "bytes": 7446
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\63\\6304cd0178d6eea92f5412a8c59067746b39b6ac99f5f3c746d1ea738ee5c094\\security-signals.parquet",
+    "sha256": "7131a700fb6ae11ed1f2be07c30b5799e4c75c8145fac55293e54fd36460b320",
+    "bytes": 120852
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\manifest.json",
+    "sha256": "ff93e3b9a494d7b9d55b0b818c3762d1ba85ea06e17a47e26fc97ae36d893959",
+    "bytes": 1452
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\6e\\6e13e81437571d5a4f9fb756f113d2e79f00d70cb80f631bcd510d6cffdae24f\\security-signals.parquet",
+    "sha256": "dac69f994bacb64f5467aa1c280153cbdec1074e5dc798487355f8909e8883e6",
+    "bytes": 271099
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\manifest.json",
+    "sha256": "1d283b3b4fb3440b5fd6c1e6300f60d8b10f1b24c5b1ccaf33d12c1cb0c94bab",
+    "bytes": 7548
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\70\\704fab1d0e53d6ebef971608fbf8f382b9b04d1f40db7308db1c40eb74730375\\security-signals.parquet",
+    "sha256": "57cd87121787e49156dfb879cd3b0734414465469eae25e494bfa4d40d13c1b2",
+    "bytes": 196138
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\manifest.json",
+    "sha256": "cb9ed74e184cdea090459ea33e0705cac69af92749fc206f742419389c7c9e91",
+    "bytes": 1530
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\76\\76eeb2ed8588a3d5a9de942d8c5f5f7085221a02b21c52a1f3ac5fd397e96525\\security-signals.parquet",
+    "sha256": "69673121f853e55491a45b522b2b624c087e29a0165823536331ccf1a7bf09a1",
+    "bytes": 4108264
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\context-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\context-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\context-signals.parquet",
+    "sha256": "984af3074083ac469b45e91213e2966163881f7881c0d75e0b30c77a3dc0c896",
+    "bytes": 37855
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\manifest.json",
+    "sha256": "f7f82efd45c834d71fb05eb66c0e271646a2b1987965039eca7755ea8f936067",
+    "bytes": 3360
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\78\\7820177648f586086294c9eff5e57579125f19f398424d289d0aeeeef4ddc559\\security-signals.parquet",
+    "sha256": "ed05a6133c41de8bf26517e61c2b313030fa368c0e4662479a72cbc6642ac32c",
+    "bytes": 8137825
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\manifest.json",
+    "sha256": "6c2a136b0f5e2608e387c8ce7ebe0b47da75107a389e30d0813ac20e0d2d484b",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\79\\792f6bd12892a169de100a7bb81655273784a526b08ca74447a78daf45476cbf\\security-signals.parquet",
+    "sha256": "a480a0d23c54025feced5114ff37e2116d054dc4ccc024652544468db9cf50c0",
+    "bytes": 245894
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\manifest.json",
+    "sha256": "af7263de40cc1adb1115465b222ad20c4a681377557e199b1e85e90d6d816af8",
+    "bytes": 2700
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7d\\7de33a90e5c3faafa4a2e222e3eb2f1550654f6654ed8a0b782582722b4b417e\\security-signals.parquet",
+    "sha256": "544c1de76f9261fed4b33e92f51059cb4d83596d9f202db911c414d9b7224c57",
+    "bytes": 44523
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\manifest.json",
+    "sha256": "2c05fbf7d25b836ff11c561a9799dcfd15e840153a344ab85257a00b34a636c4",
+    "bytes": 1489
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7e\\7e071f9b1fb4bba623a40156ba1f7df07903ba528777019c9f58db04dd3e86e1\\security-signals.parquet",
+    "sha256": "55d5317ebac3eb1e720bc557dc953e3206da5d573189556b84e732775e99a865",
+    "bytes": 59615
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\manifest.json",
+    "sha256": "dbec45bc128550a36550b3376c1c54875e1f8d5ec277e1390aa4fb9fab8da036",
+    "bytes": 1454
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\7e\\7e50cdbb730906313d7d50a041bd9499f3229a73f97390dfd761216fb659e66d\\security-signals.parquet",
+    "sha256": "d107afdb5849490edfa62fbc6b00c37067da5a6bfb75d24aefc4cd828210b55b",
+    "bytes": 15289728
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\manifest.json",
+    "sha256": "9dffd4e65503c800f9d67df7b911d66e92fca2271ec2d8d036b541cc9d649925",
+    "bytes": 1490
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\82\\82b48fb232581d574f0c596b81ca40bd7f70dd51ef236c17e7e3849f9ef1cc43\\security-signals.parquet",
+    "sha256": "6e216c419646b4bee57855b04927cb2af8a06468f6155896a60fc71fad99a76c",
+    "bytes": 49767
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\manifest.json",
+    "sha256": "837205bd0f252b2272ae60d1c774b62c05b16defa5a9b81888a0d90bf17e140c",
+    "bytes": 7527
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\87\\8754f46c9abe8c6400b8c5372d89dc711714dbf04da2a54333fa11955674aa63\\security-signals.parquet",
+    "sha256": "8e3d98016683f7c044b395016e8bbdf63384871bcd9136d91224fb611b8a025c",
+    "bytes": 95200
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\manifest.json",
+    "sha256": "9d777c680c81e1dba7aaf24527d6bcd353096f0f67ac42302f4398186572ae94",
+    "bytes": 4474
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\8c\\8c3cc47ea64827ca99ee7840b1af71113855fb4df73eced79bde494fc629358b\\security-signals.parquet",
+    "sha256": "0836dc801fedf94376838cbc7c0fbe7e9637b36e479728b56983b2dc292312ba",
+    "bytes": 67617
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\manifest.json",
+    "sha256": "0a278970280ac7b8956eb61c94372b0c0c774b4df4c79396d787457bcdac8d94",
+    "bytes": 1452
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\8f\\8f1b6e9693385deab398a64a729fe5d018eea4334adcda4a057773f18d7379a4\\security-signals.parquet",
+    "sha256": "3f42623fedaea35c4463703c68dc58174860b73f7e0bc141a4f93817a291e058",
+    "bytes": 320067
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\manifest.json",
+    "sha256": "fca17b183dd18b50df998782787f1d75d45885709b84f351a308df8ed2bfa65d",
+    "bytes": 7435
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9a\\9a1a16426312e6c6c0f6b8a12e2f4e022ea8bfce1ea531e504fbdc8c23c0235f\\security-signals.parquet",
+    "sha256": "f63bb48d93ae3ba76f797a8b25233e57ab22c2a660d349621026d39eefd964da",
+    "bytes": 92667
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\manifest.json",
+    "sha256": "1213c7c7c6f4e608323fd0d745025e585fe6538202650dc3b71a8e0f5af9b65d",
+    "bytes": 4477
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9a\\9aeea80f6180d8ae9c3382de6a6483e4c2353d375bdad82c7c75ef813d3db812\\security-signals.parquet",
+    "sha256": "61b3a2505462bcb7bff8b133db4864f33eb1b2ce009b41a421fc5970950a79c5",
+    "bytes": 144945
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\manifest.json",
+    "sha256": "695453ab396d461f97fade25235414c09c40058be924bda6ce50e63156fe79df",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\9b\\9b7721d50e6054ad6b142e872462ca803dafa4abcd7f6f7f44078961e7c77a70\\security-signals.parquet",
+    "sha256": "e144c3a280bbf6d5f6f9cff13ecb30056520d32b239272eeba2fcb6a0262f97c",
+    "bytes": 218349
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\manifest.json",
+    "sha256": "4413f8934af12be5e100b19047331677ca60bc5f5837f66fc6ae142683628c2e",
+    "bytes": 7446
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\a6\\a6431b735aaa95092e7048efb7dbf16057bd781028602318ac62152688faddb5\\security-signals.parquet",
+    "sha256": "1cf899f8b769de6e8e6dca3328516a59694d494872d871cfe55e375d1768170e",
+    "bytes": 220021
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\manifest.json",
+    "sha256": "2b2c6be4a8b9946e211d11c3a4671c2626b8843cb751a2a97bccdb37a3d21271",
+    "bytes": 1488
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\a9\\a9eae41347b78dbcdc6f1ae602bdd3a784ccb3ba7bc258ae2bffee047eab2982\\security-signals.parquet",
+    "sha256": "b7b98274bdbb30f03a085012b5ff7c6f0c171dc90281983c0a4940f0e166b2b0",
+    "bytes": 28413
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\manifest.json",
+    "sha256": "2641f0573b1f3a0a61fa184f033c53d0164c295045cf95f1a60cf4e359103c4a",
+    "bytes": 7440
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\aa\\aab6c2cc4f5465f8d3ad1f4d4599c2153bd2510bef794e3227b3fed734500ac8\\security-signals.parquet",
+    "sha256": "29b8d6ecf6c454e50e8b78e5a0263a320a9a9e1e35f1285cf621eb09580ec328",
+    "bytes": 93677
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\manifest.json",
+    "sha256": "a1c9df7dfc8a32bdbcc2abd2b99a233450d064129c1cccb5f304d637d118816d",
+    "bytes": 1451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\ad\\ad13f6f15244be3adb6f54da91eb61a36f0b0b2ed335504308c92f2ccdf224f7\\security-signals.parquet",
+    "sha256": "51c06fa143dbc5ede26059d8a78e5355e7c4da7db612f0ae1fedb238eb702509",
+    "bytes": 1335028
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\manifest.json",
+    "sha256": "aacbbb21241601f993d8e472dcfc80f6af937c28fd14cf1489d6b2256d90bd86",
+    "bytes": 1485
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b0\\b07cfe6a3c9ec200a7d8354d1f8e09699b6068e129e3f5d8510547bf95e543da\\security-signals.parquet",
+    "sha256": "779b6795ccffa8cd9d72e13d1bfa69df992c59890f4fc6a67cb408c3f22f071a",
+    "bytes": 81091
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\manifest.json",
+    "sha256": "c598ddd89bc4b6d33adad115f7cfe78928fefa090437a799ec0e0135fc8a3f20",
+    "bytes": 6931
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b3\\b348dcb0ad6a0991d24505f0471cb53c5cd5a599e6f5d6186898042b328312c3\\security-signals.parquet",
+    "sha256": "6838d261850c90c1280b6e63a5dc5a8341c97a4fc493989e7aeb7184b5c0e431",
+    "bytes": 81817
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\manifest.json",
+    "sha256": "6659c0390a25762efe295a1a9e825df9819800988597e01f3b6dfc315841af6b",
+    "bytes": 1490
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b5\\b5062ece0759e21e6816bd4c94e34c934eb29a1dc83ff4fc4225b30ef4c13326\\security-signals.parquet",
+    "sha256": "5e481a0a2a64797882b8d1c0ef7235ba751dd6554966ba9bbc0f58929e83f623",
+    "bytes": 78115
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\manifest.json",
+    "sha256": "ae92b0e3c8f57df0854d1e8cb564afa00949f166ad62fac5ef9593669fd66c3e",
+    "bytes": 6932
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\b6\\b62cb49b583f15811b2e12eed1a48a3b4848810f659f3815a9b16b6b7288bfe7\\security-signals.parquet",
+    "sha256": "a1c24366793a59ea42320366a1f2c0a376dd6d1e006fb18cd1d02493d60f6b2d",
+    "bytes": 194907
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\manifest.json",
+    "sha256": "ae06ed56b3ee3347233cfe7b091e1105d0d4bc42ceb1c6340b88f9413e2b2b71",
+    "bytes": 7547
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\bf\\bfbda1a20bd3b13005ab26ea72c714b1175e26c79a2f048230a927e417d8522d\\security-signals.parquet",
+    "sha256": "9c179c8ad3639e64108b487faefc0d42661321526b2d4fe368d935fc5275f6b9",
+    "bytes": 79409
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\manifest.json",
+    "sha256": "9c1e41f1def1c122b4d6f1b76ccaf41a0a36eae89b426832c9fb5b921e6c8ece",
+    "bytes": 7436
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c3\\c3236f5f17d3330f3af65217d4218c187ac9effa7a71397204c97f2877e7f0b8\\security-signals.parquet",
+    "sha256": "00d61dded4dbf37809ef452115103e5648423afead8bfe5004829e9f468e7b5a",
+    "bytes": 98293
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\manifest.json",
+    "sha256": "6cd6f32a880a91f58d1c5cf22c4a9545f3e4b2d4c0feefb000d1d0bd82f0449d",
+    "bytes": 1490
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c8\\c81f1f89a13913fe1a32728c6cfb180e37b7e9d1c0f6a4ae207edef25cdf53ce\\security-signals.parquet",
+    "sha256": "1a9a57983777b89607b2c5ea66525e6798e0279249ae471982040f3f11fa31fa",
+    "bytes": 72727
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\manifest.json",
+    "sha256": "cddda032713483e7f9098a5e1f9afefe7fd55d1c9a6727459654a42d1e4e2314",
+    "bytes": 1448
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\c9\\c9359c527597e962524e533aa2773bbd1c86c5399f393982d5c0b14352a0fd44\\security-signals.parquet",
+    "sha256": "379fe33e51829e5a6e63826856b5c8d5852b213983d7d336a1b9302b36b8f699",
+    "bytes": 296928
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\manifest.json",
+    "sha256": "63f7568f27c5a5e5b081ff03d410c9de43a475fcd76e7ed0ffefda454b845089",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\cb\\cb90476c774d01c10a50139b651d5a1bd77e4e5ef962472b5b445ccd49607ba5\\security-signals.parquet",
+    "sha256": "a60f9ca9d50253ef9d987076ac46aa60fb8dcd864f439f345d8238327dd2ae28",
+    "bytes": 219119
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\manifest.json",
+    "sha256": "b1d2c35a5e182ae018a7b95351e10d33dc5f293eb7f0e32234dc46f14267e411",
+    "bytes": 7461
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\cb\\cbb95f775c514c379fd51eade797dd4278eacca87c612c448f253a81448330f5\\security-signals.parquet",
+    "sha256": "7ba536b72144f18cdf201c210e1e01dc03794668ddd7d50aeb08927aa40c4912",
+    "bytes": 221049
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\manifest.json",
+    "sha256": "79fb93468caee4ee9dff9bd99a64c9dbb7311fbfbcf69446841b363749c16744",
+    "bytes": 1491
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\d5\\d57dbb2151e590a1a0d57132cbe16c6ad5bb78849ace6c87cdbdc564de3aa8e8\\security-signals.parquet",
+    "sha256": "3d552729660b0826f55d691128490accde9bfe5b5d16145981cb0525f3f55399",
+    "bytes": 4172119
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\context-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\context-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\context-signals.parquet",
+    "sha256": "a73d22722f3f85436a970bdb2263bec04d25cb3beb55d6227f23a8a6442edb7a",
+    "bytes": 37853
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\manifest.json",
+    "sha256": "febccbbc67ecd78135355361fbf7ee6e7476a3f0bb7a1fdfa21d9817d2136b19",
+    "bytes": 3360
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\d8\\d883e008ce65c780c0cd9b659cba11cab76385afb6e0c92cef2dd809711837cc\\security-signals.parquet",
+    "sha256": "a28258049c195c755ed77205a5e86cdcaa77be9fcf2fddd0d6dcda355a75c9b0",
+    "bytes": 8137826
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\manifest.json",
+    "sha256": "47d5ac6fb4ff2bab0290e47c23ae1b5e8c8021a70c1109545712b031fdd11542",
+    "bytes": 7436
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\dd\\dd9ff9a371ff2112e957855528dd2fcb39160872d3869b99eda733f827a3da17\\security-signals.parquet",
+    "sha256": "512d9106cc7e7883f3d2ae759ea74a543298dde645fdd753790db3186f4495cd",
+    "bytes": 215683
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\manifest.json",
+    "sha256": "1aa7c56be1b1baf7a9e261529e7f1a8c5c798b88bd1c04445eaac0f632a55865",
+    "bytes": 7450
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\df\\df4bee3733d91d29e0158ed6314ac93ab3c1afee9155b6870e89462a34bd39e0\\security-signals.parquet",
+    "sha256": "55b4a6ea29d0ea90e3a7e66a64f6995e786bc129b50a63431f1b958184ba789a",
+    "bytes": 94435
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\manifest.json",
+    "sha256": "32a11a4a5e5beeba05b9878e164d26fbf6bb9a048e56c6e358f9f24063f48b3b",
+    "bytes": 7460
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\e3\\e30cd36d077550beadfa74285135457660a735cce0336cf1f1928afd078d8fbe\\security-signals.parquet",
+    "sha256": "6ca533734e2c9c954355d0e1b2b19f151d30eb7e03255e44b8c9fe2f1bcae9aa",
+    "bytes": 93719
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\manifest.json",
+    "sha256": "3f3b64e2ac09b0d8bc823124ee56492c4ae4b256dc5721e3f4bf190e522ce5a4",
+    "bytes": 1528
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\e3\\e31920fa955e97a51cf7a61f0945b3f65773869653c6aead2a3ddc210f072493\\security-signals.parquet",
+    "sha256": "947fd410dc4041a3e535d36b672e92e9bd86488a9e6042b8eeb43f457c9f721a",
+    "bytes": 830481
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\manifest.json",
+    "sha256": "3c5922b2ee731c4f5cb356f937f4ef7e7684bb2c182272a7a4ed6c54a6271475",
+    "bytes": 7450
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\ee\\ee3b0b700735a02b66ef1e56d9e9677045057ab9a0ced950826c4cfac9a3a78b\\security-signals.parquet",
+    "sha256": "9990454de398000c46b854d1af2c710c702a7801b3dd54f7fb6a588205ffa4bf",
+    "bytes": 91639
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\manifest.json",
+    "sha256": "5da76053aa8e73ea31572f6d6b0c0fcac7b08ad5e6fd8f9afd5d9e775fc11f97",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f4\\f44d4f4676f6af3b4aa81a31f7e27ec8e7a38cf9d29e4e17711ca6f5734cfd60\\security-signals.parquet",
+    "sha256": "1d9f07d06116657c952b7ed5f387d704463dae2981675f5747c178b73a66eb21",
+    "bytes": 126397
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\manifest.json",
+    "sha256": "a859ea6929a259eb146c8f59ac791a5f9859bf1f302c3c1f95f70ee6a57bbe17",
+    "bytes": 7445
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f5\\f5349e5ff607271b24b6a16b176103aa959f66f8fefda89d0760ec69b938967e\\security-signals.parquet",
+    "sha256": "f87c7095e906336407e89f2731793bbccf6e6f9924404a4a8ef9b4827a448c41",
+    "bytes": 90900
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\manifest.json",
+    "sha256": "99c0f00afe933652f539642c04eec0a83d290747521ee91303bb8a0e2a5cabba",
+    "bytes": 7446
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f5\\f5a5674c58dfc08b61e36f038a3ff410ef2a88b055b7857301cbf9b96934240b\\security-signals.parquet",
+    "sha256": "209f3fb59d5cdc30d5dbbf6eca5dba1a1d99b6c600ddf85c57789f10b50f97fa",
+    "bytes": 241227
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\manifest.json",
+    "sha256": "12c3970d901244d6294e7d566233753c129421158f350e798bed43fcb88012dd",
+    "bytes": 12269
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\f7\\f7fb7f85d569663c8f31ffe548d73967488f4ccd876d062021b402d94167f2bc\\security-signals.parquet",
+    "sha256": "f5224fa813de9280c60eef80633ea1afc5e75d76d66074cf0496b1be58aeb8e6",
+    "bytes": 176724
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\manifest.json",
+    "sha256": "e51c0daf91f7b6a997b2b968a280185a4b6c699644b2b864527072ec1ace95c6",
+    "bytes": 7451
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\fa\\fa9fbe00c53368cb2c7d409bd9008a33c7ea6a168cf6e73f19b0bb4ae9ea805e\\security-signals.parquet",
+    "sha256": "55cfb7a661ff4b10bdc9f9109a1e3d4e9077287a21ccb7ed5880571d0a94b186",
+    "bytes": 125474
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\manifest.json",
+    "relative": "archive\\v024-data\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\manifest.json",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\manifest.json",
+    "sha256": "e035e3b648c3072b408c323126c33b627b3fd34f6d0c29f2dc06de582472ff3d",
+    "bytes": 1458
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\data\\v024\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\security-signals.parquet",
+    "relative": "archive\\v024-data\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\security-signals.parquet",
+    "stage": "C:\\Users\\17866\\AppData\\Local\\Temp\\houniao-storage-supplement-20260918\\archive\\v024-data\\signal-cache\\fc\\fc486ef78a20f7381c5b497f7dbd142e7beaeafe7f820b82bdd4d52fa5d760f5\\security-signals.parquet",
+    "sha256": "cf36cd07975bc9b147264cea36ad2d50a162cb3786281c8be75a002ae9392e0b",
+    "bytes": 15569324
+  }
+]

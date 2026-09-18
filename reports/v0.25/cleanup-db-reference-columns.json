@@ -1,0 +1,368 @@
+[
+  {
+    "table_schema": "catalog",
+    "table_name": "asset_information",
+    "column_name": "classification_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "asset_information",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "asset_information",
+    "column_name": "source_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "identifier_interval",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "listing",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "security",
+    "column_name": "security_key",
+    "data_type": "character varying"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "security",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "security_lifecycle_event",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "security_lifecycle_event",
+    "column_name": "settlement_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "catalog",
+    "table_name": "universe_definition",
+    "column_name": "methodology_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_object_locator",
+    "column_name": "manifest_hash",
+    "data_type": "character varying"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_object_locator",
+    "column_name": "manifest_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_object_locator",
+    "column_name": "object_root_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_quality_assessment",
+    "column_name": "disclosure_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_quality_assessment",
+    "column_name": "finding_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_revision_partition",
+    "column_name": "object_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "dataset_revision_partition",
+    "column_name": "subject_scope",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "factor_series_revision",
+    "column_name": "manifest_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "factor_series_revision",
+    "column_name": "partition_payload_hashes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "membership_revision",
+    "column_name": "disclosure_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "production_eligibility_snapshot",
+    "column_name": "reason_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "production_eligibility_snapshot",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "qualified_import_snapshot",
+    "column_name": "approval_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "qualified_import_snapshot",
+    "column_name": "object_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "qualified_import_snapshot",
+    "column_name": "reconciliation_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "quality_gate_assessment",
+    "column_name": "disclosure_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "research_asset_state_interval",
+    "column_name": "reason_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "research_asset_state_interval",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "source_snapshot",
+    "column_name": "object_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "source_snapshot",
+    "column_name": "request_parameters",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "source_snapshot",
+    "column_name": "response_metadata",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "data",
+    "table_name": "universe_membership_interval",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "lineage",
+    "table_name": "artifact",
+    "column_name": "metadata_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "lineage",
+    "table_name": "artifact",
+    "column_name": "storage_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "ops",
+    "table_name": "data_refresh_run",
+    "column_name": "summary_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "ops",
+    "table_name": "data_refresh_subject_attempt",
+    "column_name": "failure_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "ops",
+    "table_name": "product_run",
+    "column_name": "failure_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "ops",
+    "table_name": "product_run",
+    "column_name": "warning_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "deployment",
+    "column_name": "warning_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "model_state",
+    "column_name": "input_revision_ids",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "model_state",
+    "column_name": "state_payload_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "factor_definition_ids",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "model_family_and_preset_keys",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "production_asset_selection_identity",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "research_asset_selection_identity",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "resolved_configuration",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "signal_transformation_fingerprints",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "product_version",
+    "column_name": "strategy_and_defense_preset_keys",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "recommendation",
+    "column_name": "warning_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "recommendation_member",
+    "column_name": "security_sid",
+    "data_type": "uuid"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "benchmark_subject_security_key",
+    "data_type": "character varying"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "evaluation_windows",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "lineage_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "manifest_hash",
+    "data_type": "character varying"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "manifest_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "metrics_document",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "resolved_configuration",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence",
+    "column_name": "warning_codes",
+    "data_type": "jsonb"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "research_evidence_partition",
+    "column_name": "object_uri",
+    "data_type": "text"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "timing_configuration",
+    "column_name": "document",
+    "data_type": "json"
+  },
+  {
+    "table_schema": "product",
+    "table_name": "timing_daily_state",
+    "column_name": "document",
+    "data_type": "json"
+  }
+]
