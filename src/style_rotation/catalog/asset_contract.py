@@ -7,7 +7,7 @@ from typing import Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from style_rotation.catalog.framework_contract import FrameworkInputPolicy
+from style_rotation.catalog.framework_contract import FactorOwnedInputPolicy, FrameworkInputPolicy
 from style_rotation.core.canonical import sha256_hexdigest
 
 
@@ -182,8 +182,10 @@ class AssetDownstreamOutputContract(StrictModel):
 
 
 class AssetContracts(StrictModel):
-    framework_inputs: FrameworkInputPolicy | None = None
-    schema_version: Literal["v0.24.asset_contracts.v5", "v0.25.asset_contracts.v1"]
+    framework_inputs: FrameworkInputPolicy | FactorOwnedInputPolicy | None = None
+    schema_version: Literal[
+        "v0.24.asset_contracts.v5", "v0.25.asset_contracts.v1", "v0.26.asset_contracts.v1"
+    ]
     contract_kind: Literal["assets"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     purpose: str = Field(min_length=1)

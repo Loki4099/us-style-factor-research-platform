@@ -63,3 +63,24 @@ class FrameworkResearchPolicy(StrictModel):
         if self.selection_schema != FrameworkExperimentSelection.model_json_schema():
             raise ValueError("framework_selection_schema_differs_from_runtime_type")
         return self
+
+
+class FactorOwnedInputPolicy(StrictModel):
+    selection: Literal["factor_selection_without_user_source_configuration"]
+    dependencies: Literal["server_resolves_named_inputs_from_factor_registry"]
+    storage: Literal["reuse_canonical_security_dataset_revisions_without_copying_by_role"]
+    lineage: Literal["each_input_pins_subject_quality_dataset_revision_calendar_and_availability"]
+    availability: Literal["native_calendar_then_available_at_investment_decision_cutoff"]
+    alignment: Literal["market_series_for_timing_or_explicit_model_broadcast"]
+    source_scope: Literal["asset_and_market_technical_with_historical_macro_readers"]
+    quality: Literal["each_input_requires_passed_profile_no_synthetic_missing_values"]
+
+
+class FactorOwnedResearchPolicy(FrameworkResearchPolicy):
+    @model_validator(mode="after")
+    def validate_schema(self) -> FactorOwnedResearchPolicy:
+        from style_rotation.catalog.factor_selection import FactorExperimentSelection
+
+        if self.selection_schema != FactorExperimentSelection.model_json_schema():
+            raise ValueError("framework_selection_schema_differs_from_runtime_type")
+        return self

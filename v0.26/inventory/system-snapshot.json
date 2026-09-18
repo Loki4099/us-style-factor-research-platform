@@ -1,0 +1,319 @@
+{
+  "observed_at_utc": "2026-09-18T10:07:29.985470+00:00",
+  "method": "Local registry, read-only HTTP GET, filesystem directory existence. No experiment submission, data refresh, product mutation or database write.",
+  "health": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.25.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "ok",
+      "codes": []
+    },
+    "database_revision": "v025_p1_candidate_001"
+  },
+  "factor_count": 218,
+  "namespace_counts": {
+    "core": 30,
+    "qlib_alpha158_no_vwap_v0_9_7": 157,
+    "xs": 11,
+    "context": 20
+  },
+  "static_gate_counts": {
+    "passes_static_gate_not_runtime_verified": 195,
+    "blocked_external_dependency": 3,
+    "blocked_output_axis": 20
+  },
+  "facets": {
+    "catalog_version": "0.24.0",
+    "asset_type": null,
+    "scope_counts": {
+      "asset": 198,
+      "context": 20
+    },
+    "namespace_counts": {
+      "core": 30,
+      "qlib_alpha158_no_vwap_v0_9_7": 157,
+      "xs": 11,
+      "context": 20
+    },
+    "family_counts": {
+      "total_return": 5,
+      "lagged_return": 2,
+      "moving_average_ratio": 5,
+      "rsi": 1,
+      "return_skewness": 2,
+      "return_excess_kurtosis": 2,
+      "realized_volatility": 3,
+      "downside_deviation": 2,
+      "maximum_drawdown": 2,
+      "relative_dollar_volume": 2,
+      "amihud_illiquidity": 2,
+      "ppo_histogram": 1,
+      "KMID": 1,
+      "KLEN": 1,
+      "KMID2": 1,
+      "KUP": 1,
+      "KUP2": 1,
+      "KLOW": 1,
+      "KLOW2": 1,
+      "KSFT": 1,
+      "KSFT2": 1,
+      "OPEN": 1,
+      "HIGH": 1,
+      "LOW": 1,
+      "ROC": 5,
+      "MA": 5,
+      "STD": 5,
+      "BETA": 5,
+      "RSQR": 5,
+      "RESI": 5,
+      "MAX": 5,
+      "MIN": 5,
+      "QTLU": 5,
+      "QTLD": 5,
+      "RANK": 5,
+      "RSV": 5,
+      "IMAX": 5,
+      "IMIN": 5,
+      "IMXD": 5,
+      "CORR": 5,
+      "CORD": 5,
+      "CNTP": 5,
+      "CNTN": 5,
+      "CNTD": 5,
+      "SUMP": 5,
+      "SUMN": 5,
+      "SUMD": 5,
+      "VMA": 5,
+      "VSTD": 5,
+      "WVMA": 5,
+      "VSUMP": 5,
+      "VSUMN": 5,
+      "VSUMD": 5,
+      "momentum": 3,
+      "price_anchor": 1,
+      "short_reversal": 1,
+      "seasonality": 1,
+      "low_beta": 1,
+      "max_daily_return": 1,
+      "amihud": 1,
+      "price_delay": 1,
+      "volume_shock": 1,
+      "market_return": 2,
+      "market_volatility": 4,
+      "market_trend": 1,
+      "market_drawdown": 1,
+      "market_tail": 3,
+      "implied_volatility": 2,
+      "market_liquidity": 2,
+      "yield_curve": 2,
+      "market_breadth": 1,
+      "market_cross_section": 2,
+      "normalized_atr": 1
+    },
+    "primary_dimension_counts": {
+      "trend_momentum": 72,
+      "reversal": 2,
+      "risk": 23,
+      "liquidity": 2,
+      "price_geometry": 12,
+      "volatility": 5,
+      "range_strength": 60,
+      "price_volume": 15,
+      "volume": 25,
+      "rates": 2
+    },
+    "subdimension_counts": {
+      "trend_momentum": 32,
+      "reversal": 2,
+      "risk": 23,
+      "liquidity": 2,
+      "candlestick_geometry": 9,
+      "current_ohlc_position": 3,
+      "relative_trend": 10,
+      "price_level_dispersion": 5,
+      "linear_trend_fit": 15,
+      "range_position": 30,
+      "extrema_timing": 15,
+      "price_volume_relation": 15,
+      "direction_frequency": 15,
+      "price_change_intensity": 15,
+      "volume_level_dispersion": 10,
+      "volume_change_intensity": 15,
+      "rates": 2
+    },
+    "pack_counts": {
+      "core_technical_28": 28,
+      "alpha157_no_vwap": 157,
+      "alpha_candlestick_12": 12,
+      "alpha_price_rolling_115": 115,
+      "alpha_volume_rolling_30": 30,
+      "xs_market_11": 11,
+      "ohlcv_research_196": 196,
+      "market_context_20": 20,
+      "core_ohlcv_risk_v1": 3
+    },
+    "operator_count": 54
+  },
+  "asset_pools": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.25.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "ok",
+      "codes": []
+    },
+    "contract_version": "0.25.0",
+    "items": [
+      {
+        "asset_pool_revision_id": "3cc14638-67f3-5c6b-9deb-adc78cee197a",
+        "profile": "research_backtest",
+        "activation_channel": "research_cn_etf_industry6",
+        "universe_key": "cn_etf_industry6",
+        "membership_mode": "fixed_research_selection",
+        "coverage_start": "2010-11-01",
+        "coverage_end": "2026-08-27",
+        "available_security_count": 6,
+        "release_fingerprint": "839a1695ef51124f2dd0c289ab9ab2c0a4c4a7d19f4648115a6fd837fe32885b",
+        "generation": 1,
+        "market_keys": [
+          "CN"
+        ],
+        "instrument_families": [
+          "etf"
+        ],
+        "currencies": [
+          "CNY"
+        ],
+        "calendar_keys": [
+          "XSHE",
+          "XSHG"
+        ],
+        "display_name": "A股行业 ETF 6"
+      },
+      {
+        "asset_pool_revision_id": "be254f4d-ee4e-50e0-bee6-649a05c65f76",
+        "profile": "research_backtest",
+        "activation_channel": "research_cn_etf_style9_plus_star1",
+        "universe_key": "cn_etf_style9_plus_star1",
+        "membership_mode": "fixed_research_selection",
+        "coverage_start": "2005-02-23",
+        "coverage_end": "2026-08-27",
+        "available_security_count": 10,
+        "release_fingerprint": "e731898d2cfb1f9ada08298d3c408948c6b86850c6e465acad7160a9264c2e78",
+        "generation": 1,
+        "market_keys": [
+          "CN"
+        ],
+        "instrument_families": [
+          "etf"
+        ],
+        "currencies": [
+          "CNY"
+        ],
+        "calendar_keys": [
+          "XSHE",
+          "XSHG"
+        ],
+        "display_name": "A股风格 ETF 9+1"
+      },
+      {
+        "asset_pool_revision_id": "533d8deb-1483-52c4-80ff-db08d7670a2a",
+        "profile": "research_backtest",
+        "activation_channel": "research_us_etf_exact20",
+        "universe_key": "us_etf_exact20_research",
+        "membership_mode": "fixed_research_selection",
+        "coverage_start": "1993-01-29",
+        "coverage_end": "2026-08-27",
+        "available_security_count": 20,
+        "release_fingerprint": "cf371cf8cc12dc64a990c26d618cdf03675473c0cffa4a16fca8738704202b7d",
+        "generation": 5,
+        "market_keys": [
+          "US"
+        ],
+        "instrument_families": [
+          "etf"
+        ],
+        "currencies": [
+          "USD"
+        ],
+        "calendar_keys": [
+          "XNYS"
+        ],
+        "display_name": null
+      },
+      {
+        "asset_pool_revision_id": "5ae25bff-3f13-571d-8237-90c600f1ee8e",
+        "profile": "research_backtest",
+        "activation_channel": "research_us_stock_sp500_historical",
+        "universe_key": "sp500_historical_free_research",
+        "membership_mode": "reconstructed",
+        "coverage_start": "2004-12-31",
+        "coverage_end": "2026-06-30",
+        "available_security_count": 637,
+        "release_fingerprint": "f343f63de3502ad3edd4e4fe339d13ee2dfd6fad4fbcf85df983f3b2ab9d9c59",
+        "generation": 9,
+        "market_keys": [
+          "US"
+        ],
+        "instrument_families": [
+          "stock"
+        ],
+        "currencies": [
+          "USD"
+        ],
+        "calendar_keys": [
+          "XNYS"
+        ],
+        "display_name": null
+      }
+    ]
+  },
+  "source_readiness": {
+    "research_cn_etf_industry6": {
+      "status": "ready",
+      "channel": "research_cn_etf_industry6"
+    },
+    "research_cn_etf_style9_plus_star1": {
+      "status": "ready",
+      "channel": "research_cn_etf_style9_plus_star1"
+    },
+    "research_us_etf_exact20": {
+      "status": "ready",
+      "channel": "research_us_etf_exact20"
+    },
+    "research_us_stock_sp500_historical": {
+      "status": "ready",
+      "channel": "research_us_stock_sp500_historical"
+    }
+  },
+  "product_state_counts": {
+    "active": 11,
+    "suspended": 2,
+    "not_activated": 1
+  },
+  "active_product_keys": [
+    "cn_etf_industry_m_ew3_k1_base",
+    "cn_etf_industry_m_ew5_k2_natr20_f0",
+    "cn_etf_industry_m_ew5_k2_natr20_f50",
+    "cn_etf_industry_m_ew5_k3_natr20_f0",
+    "cn_etf_style_w_ridge_k1_amihud20_f0",
+    "cn_etf_style_w_ridge_k1_natr20_f0",
+    "cn_etf_style_w_ridge_k1_natr20_f50",
+    "cn_etf_style_w_ridge_k1_rv126_f0",
+    "sp500_mom12_7_raw_defense",
+    "sp500_mom12_7_ridge_h5_defense",
+    "sp500_sumd30_tr252_lgbm_h10_defense"
+  ],
+  "active_product_detail_errors": [],
+  "data_root_exists": true,
+  "limitations": [
+    "Static gates do not prove numerical correctness or historical coverage.",
+    "No new backtest or database restore performed.",
+    "Docker CLI status unavailable under current permissions; HTTP health and readiness are checked separately."
+  ]
+}

@@ -441,8 +441,23 @@ class ProductFrameworkRuntimeSeed(StrictModel):
     ]
 
 
+class FactorOwnedProductRuntimeSeed(StrictModel):
+    configuration_schema: Literal["migratory_bird.product_framework_configuration.v0.26"]
+    input_binding: Literal["investment_and_factor_owned_inputs_pinned_independently"]
+    execution: Literal[
+        "shared_framework_target_engine_and_original_product_publication_transaction"
+    ]
+    evidence: Literal["both_costs_full_paths_targets_trades_holdings_metrics_models_and_lineage"]
+    retirement: Literal[
+        "verified_archive_of_all_versions_then_unchanged_product_guard_and_dependency_order"
+    ]
+    substitution: Literal[
+        "explicit_new_experiment_with_original_and_replacement_recorded_never_relabel_original"
+    ]
+
+
 class ProductRegistry(StrictModel):
-    schema_version: Literal["v0.24.products.v3", "v0.25.products.v1"]
+    schema_version: Literal["v0.24.products.v3", "v0.25.products.v1", "v0.26.products.v1"]
     contract_kind: Literal["products"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     scope: ProductScopeSeed
@@ -457,16 +472,18 @@ class ProductRegistry(StrictModel):
     failure_policy: ProductFailurePolicySeed
     deployment_candidates: tuple[RotationProductCandidateSeed, ...] = ()
     timing_runtime: ProductTimingRuntimeSeed | None = None
-    framework_runtime: ProductFrameworkRuntimeSeed | None = None
+    framework_runtime: ProductFrameworkRuntimeSeed | FactorOwnedProductRuntimeSeed | None = None
 
     @model_validator(mode="after")
     def validate_candidates(self) -> ProductRegistry:
         keys = [item.product_key for item in self.deployment_candidates]
         if len(keys) != len(set(keys)):
             raise ValueError("Product candidate keys are duplicated")
-        if keys and self.schema_version != "v0.25.products.v1":
+        if keys and self.schema_version not in {"v0.25.products.v1", "v0.26.products.v1"}:
             raise ValueError("Deployment candidates require the new Product schema")
-        if self.timing_runtime is not None and self.schema_version != "v0.25.products.v1":
+        if self.timing_runtime is not None and self.schema_version not in {
+            "v0.25.products.v1", "v0.26.products.v1",
+        }:
             raise ValueError("Daily timing persistence requires the new Product schema")
         return self
 

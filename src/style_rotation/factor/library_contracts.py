@@ -5,8 +5,9 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from style_rotation.catalog.framework_contract import FrameworkInputPolicy
+from style_rotation.catalog.framework_contract import FactorOwnedInputPolicy, FrameworkInputPolicy
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.factor.catalog_contract import FactorCatalogContract
 
 type ExpressionAxis = Literal[
     "security_panel",
@@ -320,8 +321,11 @@ class FeaturePack(StrictModel):
 
 
 class FactorRegistry(StrictModel):
-    framework_inputs: FrameworkInputPolicy | None = None
-    schema_version: Literal["v0.24.factor_registry.v4", "v0.25.factor_registry.v1"]
+    catalog: FactorCatalogContract | None = Field(default=None, exclude_if=lambda v: v is None)
+    framework_inputs: FrameworkInputPolicy | FactorOwnedInputPolicy | None = None
+    schema_version: Literal[
+        "v0.24.factor_registry.v4", "v0.25.factor_registry.v1", "v0.26.factor_registry.v1"
+    ]
     contract_kind: Literal["factors"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     status: Literal["active"]
@@ -341,6 +345,45 @@ class FactorRegistry(StrictModel):
 
     @model_validator(mode="after")
     def validate_registry(self) -> Self:
+        if (self.schema_version == "v0.26.factor_registry.v1") != (self.catalog is not None):
+            raise ValueError("factor_catalog_schema_generation_mismatch")
+        if self.catalog is not None:
+            definitions = {d.definition_id: d for d in self.definitions}
+            entries = {e.factor_id: e for e in self.catalog.entries}
+            if not definitions.keys() <= entries.keys():
+                raise ValueError("factor_catalog_definition_coverage_incomplete")
+            for entry in entries.values():
+                definition = definitions.get(entry.formula_definition_id)
+                if definition is None:
+                    raise ValueError("factor_catalog_unknown_formula")
+                if (
+                    entry.factor_id in definitions
+                    and entry.factor_id != entry.formula_definition_id
+                ):
+                    raise ValueError("factor_catalog_cannot_relabel_existing_formula")
+                fields = {
+                    str(n.params["field_key"]) for n in walk_expression(definition.raw_expression)
+                    if n.op == "Field"
+                }
+                if {i.field_key for i in entry.inputs} != fields:
+                    raise ValueError("factor_catalog_input_closure_mismatch")
+                bindings = {b.input_key: b for b in self.input_contract.input_bindings}
+                for dependency in entry.inputs:
+                    binding = bindings.get(dependency.field_key)
+                    if binding is None:
+                        raise ValueError("factor_catalog_unknown_input_field")
+                    if binding.subject_security_key is not None and (
+                        dependency.binding != "fixed_security"
+                        or dependency.subject_key != binding.subject_security_key
+                    ):
+                        raise ValueError("factor_catalog_fixed_reference_differs")
+                    if binding.dataset_subject_key is not None and (
+                        dependency.binding != "fixed_series"
+                        or dependency.subject_key != binding.dataset_subject_key
+                    ):
+                        raise ValueError("factor_catalog_fixed_series_differs")
+                if entry.output == "analysis_assets" and definition.entity_axis != "security_panel":
+                    raise ValueError("factor_catalog_formula_output_mismatch")
         major, minor, _patch = self.contract_version.split(".")
         expected_authority = f"this_registry_is_the_only_v{major}.{minor}_factor_contract_authority"
         if self.governance.authority != expected_authority:

@@ -1,0 +1,1995 @@
+[
+  {
+    "product_key": "cn_etf_industry_m_ew3_k1_base",
+    "original_fingerprint": "eb57590a6e70f87b63c5950c87fc39fa703fb04b33087fd652c6aa9bf6942b57",
+    "factor_mapping": {
+      "cross_sectional:signal_5b7e0885": "qlib.v0_9_7.OPEN0",
+      "cross_sectional:signal_09f5e869": "qlib.v0_9_7.RESI5",
+      "cross_sectional:signal_29740a13": "qlib.v0_9_7.VSTD60"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "price_geometry",
+        "trend_momentum",
+        "volume"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_industry6",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_industry6",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_5b7e0885",
+                "factor_id": "qlib.v0_9_7.OPEN0",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_09f5e869",
+                "factor_id": "qlib.v0_9_7.RESI5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_29740a13",
+                "factor_id": "qlib.v0_9_7.VSTD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "flat_equal_weight_mean",
+              "ordered_signal_keys": [
+                "signal_5b7e0885",
+                "signal_09f5e869",
+                "signal_29740a13"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "monthly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 1,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+    "original_fingerprint": "f9d25e4d5aa7b5f8be72d2756e8cef5aad733ebfc5c9e0e78917934ddc34f971",
+    "factor_mapping": {
+      "cross_sectional:signal_5b7e0885": "qlib.v0_9_7.OPEN0",
+      "cross_sectional:signal_09f5e869": "qlib.v0_9_7.RESI5",
+      "cross_sectional:signal_29740a13": "qlib.v0_9_7.VSTD60",
+      "cross_sectional:signal_144cb8fa": "qlib.v0_9_7.CORR30",
+      "cross_sectional:signal_3687f54e": "qlib.v0_9_7.CNTN5",
+      "timing:signal_85f306d8": "market.cn_510300.normalized_atr.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "price_geometry",
+        "trend_momentum",
+        "volume",
+        "price_volume",
+        "range_strength"
+      ],
+      "timing": [
+        "trend_momentum"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_industry6",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_industry6",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_5b7e0885",
+                "factor_id": "qlib.v0_9_7.OPEN0",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_09f5e869",
+                "factor_id": "qlib.v0_9_7.RESI5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_29740a13",
+                "factor_id": "qlib.v0_9_7.VSTD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_144cb8fa",
+                "factor_id": "qlib.v0_9_7.CORR30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_3687f54e",
+                "factor_id": "qlib.v0_9_7.CNTN5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "flat_equal_weight_mean",
+              "ordered_signal_keys": [
+                "signal_5b7e0885",
+                "signal_09f5e869",
+                "signal_29740a13",
+                "signal_144cb8fa",
+                "signal_3687f54e"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "monthly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 2,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_85f306d8",
+                "factor_id": "market.cn_510300.normalized_atr.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_85f306d8"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "0",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+    "original_fingerprint": "10ba4f62ed0693558ef35d911ac75ee79b5a8db59bd22259f3c4091acc4fe24c",
+    "factor_mapping": {
+      "cross_sectional:signal_5b7e0885": "qlib.v0_9_7.OPEN0",
+      "cross_sectional:signal_09f5e869": "qlib.v0_9_7.RESI5",
+      "cross_sectional:signal_29740a13": "qlib.v0_9_7.VSTD60",
+      "cross_sectional:signal_144cb8fa": "qlib.v0_9_7.CORR30",
+      "cross_sectional:signal_3687f54e": "qlib.v0_9_7.CNTN5",
+      "timing:signal_85f306d8": "market.cn_510300.normalized_atr.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "price_geometry",
+        "trend_momentum",
+        "volume",
+        "price_volume",
+        "range_strength"
+      ],
+      "timing": [
+        "trend_momentum"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_industry6",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_industry6",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_5b7e0885",
+                "factor_id": "qlib.v0_9_7.OPEN0",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_09f5e869",
+                "factor_id": "qlib.v0_9_7.RESI5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_29740a13",
+                "factor_id": "qlib.v0_9_7.VSTD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_144cb8fa",
+                "factor_id": "qlib.v0_9_7.CORR30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_3687f54e",
+                "factor_id": "qlib.v0_9_7.CNTN5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "flat_equal_weight_mean",
+              "ordered_signal_keys": [
+                "signal_5b7e0885",
+                "signal_09f5e869",
+                "signal_29740a13",
+                "signal_144cb8fa",
+                "signal_3687f54e"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "monthly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 2,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_85f306d8",
+                "factor_id": "market.cn_510300.normalized_atr.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_85f306d8"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "50",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+    "original_fingerprint": "7faf0ee89f939345d4900f924bba23b1d47a9c53a8e474a94281612cb0a8dcde",
+    "factor_mapping": {
+      "cross_sectional:signal_5b7e0885": "qlib.v0_9_7.OPEN0",
+      "cross_sectional:signal_09f5e869": "qlib.v0_9_7.RESI5",
+      "cross_sectional:signal_29740a13": "qlib.v0_9_7.VSTD60",
+      "cross_sectional:signal_144cb8fa": "qlib.v0_9_7.CORR30",
+      "cross_sectional:signal_3687f54e": "qlib.v0_9_7.CNTN5",
+      "timing:signal_85f306d8": "market.cn_510300.normalized_atr.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "price_geometry",
+        "trend_momentum",
+        "volume",
+        "price_volume",
+        "range_strength"
+      ],
+      "timing": [
+        "trend_momentum"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_industry6",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_industry6",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_5b7e0885",
+                "factor_id": "qlib.v0_9_7.OPEN0",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_09f5e869",
+                "factor_id": "qlib.v0_9_7.RESI5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_29740a13",
+                "factor_id": "qlib.v0_9_7.VSTD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_144cb8fa",
+                "factor_id": "qlib.v0_9_7.CORR30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_3687f54e",
+                "factor_id": "qlib.v0_9_7.CNTN5",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "flat_equal_weight_mean",
+              "ordered_signal_keys": [
+                "signal_5b7e0885",
+                "signal_09f5e869",
+                "signal_29740a13",
+                "signal_144cb8fa",
+                "signal_3687f54e"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "monthly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 3,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_85f306d8",
+                "factor_id": "market.cn_510300.normalized_atr.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_85f306d8"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "0",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+    "original_fingerprint": "db7b2f703c4e6697726e5d0a823d9428ea325376f71d7165d1ed09ba70ea44f6",
+    "factor_mapping": {
+      "cross_sectional:signal_00a6d18c": "core.ppo_histogram.f12_s26_g9",
+      "cross_sectional:signal_445c826b": "core.return_excess_kurtosis.w120",
+      "cross_sectional:signal_5324eb2e": "qlib.v0_9_7.KMID2",
+      "cross_sectional:signal_718709da": "core.amihud_illiquidity.w20",
+      "cross_sectional:signal_bedbbbef": "qlib.v0_9_7.CNTD20",
+      "cross_sectional:signal_08b508ac": "qlib.v0_9_7.VSUMD20",
+      "cross_sectional:signal_1c12b970": "qlib.v0_9_7.CORD30",
+      "cross_sectional:signal_b7e85ba6": "qlib.v0_9_7.STD60",
+      "timing:signal_dd43edbb": "market.cn_510300.amihud_illiquidity.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum",
+        "risk",
+        "price_geometry",
+        "liquidity",
+        "range_strength",
+        "volume",
+        "price_volume",
+        "volatility"
+      ],
+      "timing": [
+        "liquidity"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_style9_plus_star1",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_00a6d18c",
+                "factor_id": "core.ppo_histogram.f12_s26_g9",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_445c826b",
+                "factor_id": "core.return_excess_kurtosis.w120",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_5324eb2e",
+                "factor_id": "qlib.v0_9_7.KMID2",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_718709da",
+                "factor_id": "core.amihud_illiquidity.w20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_bedbbbef",
+                "factor_id": "qlib.v0_9_7.CNTD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_08b508ac",
+                "factor_id": "qlib.v0_9_7.VSUMD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_1c12b970",
+                "factor_id": "qlib.v0_9_7.CORD30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_b7e85ba6",
+                "factor_id": "qlib.v0_9_7.STD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "ridge_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_00a6d18c",
+                "signal_445c826b",
+                "signal_5324eb2e",
+                "signal_718709da",
+                "signal_bedbbbef",
+                "signal_08b508ac",
+                "signal_1c12b970",
+                "signal_b7e85ba6"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+              "target_key": "forward_rank_h5"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 1,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_dd43edbb",
+                "factor_id": "market.cn_510300.amihud_illiquidity.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_dd43edbb"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "0",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+    "original_fingerprint": "06f50fc4b195fac6affea0ce5febd8af4d2ea45c6e8030192ad4e74226d9be81",
+    "factor_mapping": {
+      "cross_sectional:signal_00a6d18c": "core.ppo_histogram.f12_s26_g9",
+      "cross_sectional:signal_445c826b": "core.return_excess_kurtosis.w120",
+      "cross_sectional:signal_5324eb2e": "qlib.v0_9_7.KMID2",
+      "cross_sectional:signal_718709da": "core.amihud_illiquidity.w20",
+      "cross_sectional:signal_bedbbbef": "qlib.v0_9_7.CNTD20",
+      "cross_sectional:signal_08b508ac": "qlib.v0_9_7.VSUMD20",
+      "cross_sectional:signal_1c12b970": "qlib.v0_9_7.CORD30",
+      "cross_sectional:signal_b7e85ba6": "qlib.v0_9_7.STD60",
+      "timing:signal_85f306d8": "market.cn_510300.normalized_atr.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum",
+        "risk",
+        "price_geometry",
+        "liquidity",
+        "range_strength",
+        "volume",
+        "price_volume",
+        "volatility"
+      ],
+      "timing": [
+        "trend_momentum"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_style9_plus_star1",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_00a6d18c",
+                "factor_id": "core.ppo_histogram.f12_s26_g9",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_445c826b",
+                "factor_id": "core.return_excess_kurtosis.w120",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_5324eb2e",
+                "factor_id": "qlib.v0_9_7.KMID2",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_718709da",
+                "factor_id": "core.amihud_illiquidity.w20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_bedbbbef",
+                "factor_id": "qlib.v0_9_7.CNTD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_08b508ac",
+                "factor_id": "qlib.v0_9_7.VSUMD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_1c12b970",
+                "factor_id": "qlib.v0_9_7.CORD30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_b7e85ba6",
+                "factor_id": "qlib.v0_9_7.STD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "ridge_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_00a6d18c",
+                "signal_445c826b",
+                "signal_5324eb2e",
+                "signal_718709da",
+                "signal_bedbbbef",
+                "signal_08b508ac",
+                "signal_1c12b970",
+                "signal_b7e85ba6"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+              "target_key": "forward_rank_h5"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 1,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_85f306d8",
+                "factor_id": "market.cn_510300.normalized_atr.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_85f306d8"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "0",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+    "original_fingerprint": "b3adb05a80d769c0cf108b1e5a894d3a3926bbb6b6b772a9f7563a8c90a1123b",
+    "factor_mapping": {
+      "cross_sectional:signal_00a6d18c": "core.ppo_histogram.f12_s26_g9",
+      "cross_sectional:signal_445c826b": "core.return_excess_kurtosis.w120",
+      "cross_sectional:signal_5324eb2e": "qlib.v0_9_7.KMID2",
+      "cross_sectional:signal_718709da": "core.amihud_illiquidity.w20",
+      "cross_sectional:signal_bedbbbef": "qlib.v0_9_7.CNTD20",
+      "cross_sectional:signal_08b508ac": "qlib.v0_9_7.VSUMD20",
+      "cross_sectional:signal_1c12b970": "qlib.v0_9_7.CORD30",
+      "cross_sectional:signal_b7e85ba6": "qlib.v0_9_7.STD60",
+      "timing:signal_85f306d8": "market.cn_510300.normalized_atr.w20"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum",
+        "risk",
+        "price_geometry",
+        "liquidity",
+        "range_strength",
+        "volume",
+        "price_volume",
+        "volatility"
+      ],
+      "timing": [
+        "trend_momentum"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_style9_plus_star1",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_00a6d18c",
+                "factor_id": "core.ppo_histogram.f12_s26_g9",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_445c826b",
+                "factor_id": "core.return_excess_kurtosis.w120",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_5324eb2e",
+                "factor_id": "qlib.v0_9_7.KMID2",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_718709da",
+                "factor_id": "core.amihud_illiquidity.w20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_bedbbbef",
+                "factor_id": "qlib.v0_9_7.CNTD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_08b508ac",
+                "factor_id": "qlib.v0_9_7.VSUMD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_1c12b970",
+                "factor_id": "qlib.v0_9_7.CORD30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_b7e85ba6",
+                "factor_id": "qlib.v0_9_7.STD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "ridge_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_00a6d18c",
+                "signal_445c826b",
+                "signal_5324eb2e",
+                "signal_718709da",
+                "signal_bedbbbef",
+                "signal_08b508ac",
+                "signal_1c12b970",
+                "signal_b7e85ba6"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+              "target_key": "forward_rank_h5"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 1,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_85f306d8",
+                "factor_id": "market.cn_510300.normalized_atr.w20",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_85f306d8"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "50",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+    "original_fingerprint": "f1eaf35dc17d9ff934f4d609fab9c09f9d247e90be45d37987e0787f54b4cb06",
+    "factor_mapping": {
+      "cross_sectional:signal_00a6d18c": "core.ppo_histogram.f12_s26_g9",
+      "cross_sectional:signal_445c826b": "core.return_excess_kurtosis.w120",
+      "cross_sectional:signal_5324eb2e": "qlib.v0_9_7.KMID2",
+      "cross_sectional:signal_718709da": "core.amihud_illiquidity.w20",
+      "cross_sectional:signal_bedbbbef": "qlib.v0_9_7.CNTD20",
+      "cross_sectional:signal_08b508ac": "qlib.v0_9_7.VSUMD20",
+      "cross_sectional:signal_1c12b970": "qlib.v0_9_7.CORD30",
+      "cross_sectional:signal_b7e85ba6": "qlib.v0_9_7.STD60",
+      "timing:signal_9e598f41": "market.cn_510300.realized_volatility.w126"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum",
+        "risk",
+        "price_geometry",
+        "liquidity",
+        "range_strength",
+        "volume",
+        "price_volume",
+        "volatility"
+      ],
+      "timing": [
+        "risk"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_cn_etf_style9_plus_star1",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "cn:xshg:510300"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_cn_etf_style9_plus_star1",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_00a6d18c",
+                "factor_id": "core.ppo_histogram.f12_s26_g9",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_445c826b",
+                "factor_id": "core.return_excess_kurtosis.w120",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_5324eb2e",
+                "factor_id": "qlib.v0_9_7.KMID2",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_718709da",
+                "factor_id": "core.amihud_illiquidity.w20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_bedbbbef",
+                "factor_id": "qlib.v0_9_7.CNTD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_08b508ac",
+                "factor_id": "qlib.v0_9_7.VSUMD20",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_1c12b970",
+                "factor_id": "qlib.v0_9_7.CORD30",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              },
+              {
+                "signal_key": "signal_b7e85ba6",
+                "factor_id": "qlib.v0_9_7.STD60",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "ridge_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_00a6d18c",
+                "signal_445c826b",
+                "signal_5324eb2e",
+                "signal_718709da",
+                "signal_bedbbbef",
+                "signal_08b508ac",
+                "signal_1c12b970",
+                "signal_b7e85ba6"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+              "target_key": "forward_rank_h5"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 1,
+          "holding_buffer_rank": null,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_9e598f41",
+                "factor_id": "market.cn_510300.realized_volatility.w126",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_9e598f41"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "daily"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "0",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "sp500_mom12_7_raw_defense",
+    "original_fingerprint": "8abbaadfc596618d042d216bc4e0d2f622fb6c95cd24868bd65ee2f2b69c2dbf",
+    "factor_mapping": {
+      "cross_sectional:signal_de3c8226": "xs.XS003_MOM_12_7",
+      "timing:signal_7c923576": "market.spy.realized_volatility.w60"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum"
+      ],
+      "timing": [
+        "risk"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_stock_sp500_current",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_etf_exact20",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "v024:spy"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_us_stock_sp500_current",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_de3c8226",
+                "factor_id": "xs.XS003_MOM_12_7",
+                "transforms": [
+                  {
+                    "transform": "cs_rank",
+                    "direction": 1
+                  }
+                ]
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_de3c8226"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 20,
+          "holding_buffer_rank": 30,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_7c923576",
+                "factor_id": "market.spy.realized_volatility.w60",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_7c923576"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "50",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "sp500_mom12_7_ridge_h5_defense",
+    "original_fingerprint": "0c4519583e63094a503de3752f2031f95dd311c1a2b0eb998e7a8e43b0995e72",
+    "factor_mapping": {
+      "cross_sectional:signal_de3c8226": "xs.XS003_MOM_12_7",
+      "timing:signal_7c923576": "market.spy.realized_volatility.w60"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "trend_momentum"
+      ],
+      "timing": [
+        "risk"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_stock_sp500_current",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_etf_exact20",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "v024:spy"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_us_stock_sp500_current",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_de3c8226",
+                "factor_id": "xs.XS003_MOM_12_7",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "ridge_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_de3c8226"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_ridge_alpha10_v1",
+              "target_key": "forward_rank_h5"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 20,
+          "holding_buffer_rank": 30,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_7c923576",
+                "factor_id": "market.spy.realized_volatility.w60",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_7c923576"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "50",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  },
+  {
+    "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+    "original_fingerprint": "495e12f6e548cf33a57b70b9513d209bcd9d4b1fa6c9235004d84d56849318ce",
+    "factor_mapping": {
+      "cross_sectional:signal_53657688": "qlib.v0_9_7.SUMD30",
+      "cross_sectional:signal_aab3b544": "core.total_return.w252",
+      "timing:signal_7c923576": "market.spy.realized_volatility.w60"
+    },
+    "legacy_model_dimensions": {
+      "cross_sectional": [
+        "range_strength",
+        "trend_momentum"
+      ],
+      "timing": [
+        "risk"
+      ]
+    },
+    "legacy_source_bindings": {
+      "cross_sectional": [
+        {
+          "source_key": "source_d56c4a06",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_stock_sp500_current",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "all_pool",
+            "subject_keys": []
+          }
+        }
+      ],
+      "timing": [
+        {
+          "source_key": "source_4ca972ef",
+          "source_kind": "ohlcv",
+          "activation_channel": "production_us_etf_exact20",
+          "dataset_role": "valuation_market",
+          "selection": {
+            "mode": "subset",
+            "subject_keys": [
+              "v024:spy"
+            ]
+          }
+        }
+      ]
+    },
+    "candidate_selection": {
+      "schema_version": "v0.26.framework_experiment.v1",
+      "investment": {
+        "activation_channel": "production_us_stock_sp500_current",
+        "selection": {
+          "mode": "all_pool",
+          "subject_keys": []
+        }
+      },
+      "branches": [
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_53657688",
+                "factor_id": "qlib.v0_9_7.SUMD30",
+                "transforms": []
+              },
+              {
+                "signal_key": "signal_aab3b544",
+                "factor_id": "core.total_return.w252",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "lightgbm_cross_sectional_regression",
+              "ordered_signal_keys": [
+                "signal_53657688",
+                "signal_aab3b544"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": "expanding_daily_lightgbm_shallow_50_v1",
+              "target_key": "forward_rank_h10"
+            },
+            "output": "investment_security"
+          },
+          "frequencies": [
+            "monthly"
+          ],
+          "framework": "cross_sectional",
+          "top_k": 20,
+          "holding_buffer_rank": 30,
+          "allocation": "equal_weight_selected"
+        },
+        {
+          "signals": {
+            "factors": [
+              {
+                "signal_key": "signal_7c923576",
+                "factor_id": "market.spy.realized_volatility.w60",
+                "transforms": []
+              }
+            ],
+            "model": {
+              "family_key": "single_signal_identity",
+              "ordered_signal_keys": [
+                "signal_7c923576"
+              ],
+              "parameter_preset_key": null,
+              "training_preset_key": null,
+              "target_key": null
+            },
+            "output": "market_scalar"
+          },
+          "frequencies": [
+            "weekly"
+          ],
+          "framework": "timing",
+          "rule": {
+            "method": "expanding_percentile_hysteresis",
+            "minimum_reference_observations": 252,
+            "entry_percentile": "0.8",
+            "exit_percentile": "0.6",
+            "risk_map": 1,
+            "first_ready_policy": "neutral",
+            "reference_frequency": "daily",
+            "reference_policy": "finite_observations_strictly_before_current",
+            "percentile_tie_policy": "historical_less_than_or_equal",
+            "pre_ready_state": "neutral",
+            "post_ready_missing_state": "carry_last_valid"
+          },
+          "triggered_target_exposure_percent": "50",
+          "neutral_target_exposure_percent": 100
+        }
+      ],
+      "execution": {
+        "composition": "latest_base_target_times_exposure",
+        "independent_timing_base": "equal_weight_eligible_investments_at_decision",
+        "simultaneous_update": "apply_both_then_net_once",
+        "execution": "next_legal_investment_session_open",
+        "cash": "zero_return_no_leverage",
+        "blocked_execution": "preserve_frozen_scale_buy_increments_retry_until_superseded"
+      }
+    }
+  }
+]

@@ -265,14 +265,33 @@ def _validate_cross_module_closure(documents: dict[str, dict[str, Any]]) -> None
     research = documents["research_methods"]
     products = documents["products"]
 
-    if research["contract_version"] == "0.25.0":
-        if any(not str(c["schema_version"]).startswith("v0.25.") for c in documents.values()):
+    if research["contract_version"] in {"0.25.0", "0.26.0"}:
+        generation = "v" + ".".join(research["contract_version"].split(".")[:2])
+        if any(
+            not str(c["schema_version"]).startswith(generation + ".") for c in documents.values()
+        ):
             raise ValueError("framework_component_schema_generation_differs")
         policies = [component.get("framework_inputs") for component in (data, assets, factors)]
         if any(p is None for p in policies) or not policies[0] == policies[1] == policies[2]:
             raise ValueError("framework_role_lineage_policy_is_not_closed")
         if research.get("framework_runtime") is None or products.get("framework_runtime") is None:
             raise ValueError("framework_research_and_product_contracts_required")
+        expected_selection = (
+            "factor_selection_without_user_source_configuration" if generation == "v0.26"
+            else "each_enabled_branch_requires_explicit_source_selection_no_default"
+        )
+        input_policy = policies[0]
+        if not isinstance(input_policy, dict) or input_policy["selection"] != expected_selection:
+            raise ValueError("framework_input_policy_generation_differs")
+        schema = research["framework_runtime"]["selection_schema"]
+        if schema["properties"]["schema_version"]["const"] != (
+            generation + ".framework_experiment.v1"
+        ):
+            raise ValueError("framework_selection_schema_generation_differs")
+        if products["framework_runtime"]["configuration_schema"] != (
+            "migratory_bird.product_framework_configuration." + generation
+        ):
+            raise ValueError("framework_product_schema_generation_differs")
         target = next(d for d in data["datasets"] if d["key"] == "strategy_target")
         constraints = target["row_constraints"]
         if (
