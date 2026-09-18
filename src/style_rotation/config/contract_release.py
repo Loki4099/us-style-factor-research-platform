@@ -49,9 +49,7 @@ class ContractComponent(StrictModel):
         if path.is_absolute() or ".." in path.parts or path.suffix != ".json":
             raise ValueError("Contract component path must be a confined JSON path")
         folder = "catalogs" if self.kind == "data_contracts" else "registries"
-        if re.fullmatch(
-            rf"{folder}/{self.kind}\.v[0-9]+\.[0-9]+\.[0-9]+\.json", self.path
-        ) is None:
+        if re.fullmatch(rf"{folder}/{self.kind}\.v[0-9]+\.[0-9]+\.[0-9]+\.json", self.path) is None:
             raise ValueError(
                 f"Contract component {self.kind} must use its versioned canonical path"
             )
@@ -266,6 +264,31 @@ def _validate_cross_module_closure(documents: dict[str, dict[str, Any]]) -> None
     factors = documents["factors"]
     research = documents["research_methods"]
     products = documents["products"]
+
+    if research["contract_version"] == "0.25.0":
+        if any(not str(c["schema_version"]).startswith("v0.25.") for c in documents.values()):
+            raise ValueError("framework_component_schema_generation_differs")
+        policies = [component.get("framework_inputs") for component in (data, assets, factors)]
+        if any(p is None for p in policies) or not policies[0] == policies[1] == policies[2]:
+            raise ValueError("framework_role_lineage_policy_is_not_closed")
+        if research.get("framework_runtime") is None or products.get("framework_runtime") is None:
+            raise ValueError("framework_research_and_product_contracts_required")
+        target = next(d for d in data["datasets"] if d["key"] == "strategy_target")
+        constraints = target["row_constraints"]
+        if (
+            "selection_buffer_uses_previous_cross_sectional_selection_unaffected_by_timing_exposure"
+            not in constraints
+            or "selection_buffer_uses_actual_pretrade_holdings_not_prior_target_intent"
+            in constraints
+        ):
+            raise ValueError("framework_buffer_basis_policy_differs")
+        if products["deployment"]["schedule_source"] != "union_of_explicit_framework_frequencies":
+            raise ValueError("framework_product_frequency_policy_differs")
+        if (
+            products["promotion"]["branch_cohort"]
+            != "exactly_one_framework_frequency_pair_with_both_required_cost_profiles"
+        ):
+            raise ValueError("framework_product_cost_cohort_policy_differs")
 
     data_profiles = {item["key"] for item in data["usage_profiles"]}
     asset_profiles = {item["key"] for item in assets["consumption_profiles"]}

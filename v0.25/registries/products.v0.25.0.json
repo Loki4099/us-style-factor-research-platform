@@ -15,7 +15,7 @@
     "production_binding": "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version",
     "research_input_substitution": "forbidden",
     "retirement_command": "retired_means_verified_physical_purge_not_a_persisted_lifecycle_state",
-    "schedule_source": "research_methods_decision_schedule",
+    "schedule_source": "union_of_explicit_framework_frequencies",
     "usage_profile": "production_current"
   },
   "deployment_candidates": [
@@ -385,6 +385,14 @@
     "partial_publication": "forbidden",
     "stale_model_fallback": "forbidden"
   },
+  "framework_runtime": {
+    "configuration_schema": "migratory_bird.product_framework_configuration.v0.25",
+    "evidence": "both_costs_full_paths_targets_trades_holdings_metrics_models_and_lineage",
+    "execution": "shared_framework_target_engine_and_original_product_publication_transaction",
+    "input_binding": "investment_and_each_signal_source_pinned_independently",
+    "retirement": "verified_archive_of_all_versions_then_unchanged_product_guard_and_dependency_order",
+    "substitution": "explicit_new_experiment_with_original_and_replacement_recorded_never_relabel_original"
+  },
   "identity": {
     "active_version_rule": "at_most_one_active_version_per_product",
     "definition_identity": "stable_product_key",
@@ -431,7 +439,7 @@
       "usage_profile": "production_current"
     },
     "state_publication": "immutable_and_published_atomically_with_the_recommendation_that_uses_it",
-    "supervised_refresh": "retrain_only_when_the_bound_weekly_or_monthly_decision_is_due",
+    "supervised_refresh": "pinned_training_preset_on_each_due_framework_decision",
     "supervised_state_required_contents": [
       "model_family_key",
       "hyperparameters",
@@ -447,7 +455,7 @@
     "training_failure": "publish_no_state_and_no_recommendation_and_do_not_silently_reuse_a_prior_model"
   },
   "promotion": {
-    "branch_cohort": "exactly_one_decision_schedule_with_both_required_cost_profiles",
+    "branch_cohort": "exactly_one_framework_frequency_pair_with_both_required_cost_profiles",
     "evidence_transfer": "copy_and_verify_never_retain_a_required_experiment_fk",
     "experiment_after_success": "may_expire_without_affecting_the_product",
     "idempotency": "same_product_version_fingerprint_reuses_the_same_version",

@@ -810,6 +810,17 @@
       "temporal_policy": "immutable_revision_with_profile_specific_compare_and_swap_activation"
     }
   ],
+  "framework_inputs": {
+    "alignment": "explicit_identity_mapping_or_portfolio_scalar_no_implicit_broadcast",
+    "availability": "source_available_at_not_after_investment_decision_cutoff",
+    "factor_binding": "formula_identity_separate_from_request_source_subject_binding",
+    "lineage": "each_role_pins_own_pool_binding_quality_dataset_calendar_and_availability",
+    "quality": "each_source_requires_its_own_passed_profile_no_investment_pool_substitution",
+    "roles": "investment_execution_and_explicit_signal_sources_are_independent",
+    "selection": "each_enabled_branch_requires_explicit_source_selection_no_default",
+    "source_scope": "ohlcv_only_in_current_framework_non_ohlcv_and_multi_input_factors_deferred",
+    "storage": "reuse_canonical_security_dataset_revisions_without_copying_by_role"
+  },
   "identity_policy": {
     "descriptive_metadata_policy": "separate_optional_information_never_an_execution_gate",
     "instrument_family_policy": "open_canonical_execution_family_not_descriptive_taxonomy",
@@ -921,5 +932,5 @@
     "synthetic_fill": "forbidden_unless_a_separately_versioned_data_category_method_permits_it",
     "warning_rule": "warnings_are_non_admission_disclosures_only"
   },
-  "schema_version": "v0.24.asset_contracts.v5"
+  "schema_version": "v0.25.asset_contracts.v1"
 }

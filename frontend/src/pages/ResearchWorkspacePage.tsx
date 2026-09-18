@@ -1,3 +1,4 @@
+import { ResetExperiment } from "../research/ResetExperiment";
 import { usePreparation, prepareFramework, submitPrepared } from "../research/frameworkPreparation";
 import { ExperimentConfigurationSummary } from "../research/ExperimentConfigurationSummary";
 import { AssetDirectory as Subjects } from "../research/AssetDirectory";
@@ -76,6 +77,7 @@ export function ResearchWorkspacePage({view}: {view: ResearchWorkspaceView}) {
     <p className="eyebrow">MIGRATORYBIRD / SESSION RESEARCH</p>
     <h1>{view === "launch" ? (zh ? "策略实验" : "Strategy experiments") : (zh ? "独立策略研究" : "Strategy research")}</h1>
     <p>{zh ? "先确定投资资产，再为每个启用的策略配置独立信号来源、因子与模型。" : "Choose investments, then configure independent sources, factors and models for each framework."}</p>
+    {!legacy && <ResetExperiment zh={zh} onReset={setState}/>}
     {preparation && <section className="framework-notice" role="status">
       <strong>{({checking: "配置校验进行中（尚未启动回测）", ready: "配置校验完成（尚未启动回测）", submitting: "正在提交回测", submitted: "回测已提交", failed: "校验或提交失败", interrupted: "页面刷新中断了状态跟踪"})[preparation.status]}</strong>
       <p>{preparation.startedAt} · {preparation.request.selection.branches.map(b => b.framework === "timing" ? "择时" : "横截面").join(" + ")}</p>

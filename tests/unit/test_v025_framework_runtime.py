@@ -1,7 +1,7 @@
 from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pandas as pd
 import pytest
@@ -361,6 +361,20 @@ def test_manual_buffer_preserves_cross_selection_through_zero_timing_exposure():
     )[0]
     assert all(set(weights) == {last} for weights in result.trace.base_asset_weights if weights)
     assert any(d.target.cash_weight == 1 for d in result.plan.decisions)
+    # A later low-risk signal restores exposure without resetting the cross buffer.
+    recovered_scores = {key: frame.copy() for key, frame in scores.items()}
+    timing = recovered_scores["timing"]
+    timing.loc[
+        timing.decision_id == result.plan.decisions[-1].decision_session, "score"
+    ] = -100.0
+    recovered = build_framework_targets(
+        FrameworkExperimentSelection.model_validate(doc), bundle, recovered_scores,
+        input_fingerprint="a" * 64,
+    )[0]
+    assert any(d.target.cash_weight == 1 for d in recovered.plan.decisions[:-1])
+    assert recovered.plan.decisions[-1].target.cash_weight < 1
+    assert {str(sid) for sid, weight in recovered.plan.decisions[-1].target.asset_weights
+            if weight > 0} == {last}
     doc["branches"][1]["holding_buffer_rank"] = None
     unbuffered = build_framework_targets(
         FrameworkExperimentSelection.model_validate(doc), bundle, scores,
@@ -629,3 +643,26 @@ def test_cn_limit_up_exact_order_waits_then_fills_without_reselection():
     )
     assert weights == {str(selected): 1.0}
     assert not reasons and shortfall == 0
+
+
+def test_tied_selection_float_conversion_closes_budget_without_changing_members():
+    import numpy as np
+
+    from style_rotation.strategy.framework_runtime import _close_full_investment_budget
+    from style_rotation.strategy.runtime import select_ranked_targets
+
+    sids = [str(uuid4()) for _ in range(21)]
+    _, positions = select_ranked_targets(
+        rankable_sids=np.array(sids),
+        rankable_values=np.array([float(i + 1) for i in range(15)] + [0.0] * 6),
+        previous=frozenset(), target_k=20, buffer_rank=30,
+        security_by_text={sid: UUID(sid) for sid in sids},
+    )
+    converted = {str(p.security_sid): Decimal(str(p.slot_share)) / 20 for p in positions}
+    assert sum(converted.values()) > 1  # 5/6 tie shares round upward as floats.
+    closed = _close_full_investment_budget(converted)
+    assert set(closed) == set(sids)
+    assert sum(closed.values()) == 1
+    assert all(abs(closed[sid] - converted[sid]) < Decimal("1e-15") for sid in sids)
+    with pytest.raises(ValueError, match="framework_selection_budget_invalid"):
+        _close_full_investment_budget({sids[0]: Decimal("1.01")})

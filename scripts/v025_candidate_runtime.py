@@ -11,6 +11,9 @@ from accept_v025_p1_product import DATABASE, MANIFEST, OUTPUT, ROOT, SOURCE
 
 
 def compose():
+    from style_rotation.config.current_release import current_release_manifest
+    if current_release_manifest().system_version == "0.25.0":
+        raise ValueError("candidate_entrypoint_retired_use_start_services")
     os.environ.update(
         {
             "STYLE_ROTATION_CANDIDATE_MANIFEST": str(MANIFEST),
@@ -26,6 +29,10 @@ def compose():
 
     from style_rotation.api.app import _production_runtime, create_app
     from style_rotation.catalog.asset_information import AssetInformationService
+    from style_rotation.config.candidate_gate import (
+        historical_deployment,
+        validate_candidate_database,
+    )
     from style_rotation.config.runtime_release import runtime_contract_release
     from style_rotation.data.baseline import V024BaselineRepository
     from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
@@ -38,14 +45,10 @@ def compose():
     from style_rotation.product.runtime import ProductRecommendationService
     from style_rotation.product.timing_plan import TimingAnchorPlanFactory
 
-    document = json.loads(
-        (ROOT / "reports/v0.25/deployment-products.json").read_text(encoding="utf-8")
-    )
     release = runtime_contract_release()
-    assert document["release_sha256"] == release.sha256 and len(document["products"]) == 8
+    document = historical_deployment(ROOT)
     engine = create_postgres_engine(DATABASE)
-    with engine.connect() as c:
-        assert c.scalar(text("SELECT current_database()")) == "style_rotation_v025_p1"
+    validate_candidate_database(engine, release, document)
 
     class RestoredSnapshotSeries(PostgresFactorSeriesRepository):
         # A copied SQL snapshot is not proof that its disposable cache files
@@ -89,32 +92,52 @@ def compose():
     parents = ProductRecommendationService(
         engine,
         compiler=production.compiler,
+        framework_sessions=production.framework_sessions,
         run_contexts=production.run_contexts,
         factors=factors,
         signals=production.signals,
         product_root=OUTPUT / "product-evidence",
         production_refresh=market_refresh,
     )
-    timing = assemble_rotation_timing_service(
-        engine,
-        product_version_ids=tuple(
-            UUID(p["product_version_id"])
-            for p in document["products"].values()
-            if p["role"] == "overlay" and p["candidate_active"]
-        ),
-        product_root=OUTPUT / "product-evidence",
-        refresh=market_refresh,
-        run_contexts=production.run_contexts,
-        factors=factors,
-        plan_factory=TimingAnchorPlanFactory(production.asset_pools, SOURCE),
-        parents=parents,
+    with engine.connect() as connection:
+        existing_versions = set(
+            connection.scalars(text("SELECT product_version_id::text FROM product.product_version"))
+        )
+    legacy_overlay_ids = tuple(
+        UUID(p["product_version_id"])
+        for p in document["products"].values()
+        if p["role"] == "overlay"
+        and p["candidate_active"]
+        and p["product_version_id"] in existing_versions
+    )
+    timing = (
+        assemble_rotation_timing_service(
+            engine,
+            product_version_ids=legacy_overlay_ids,
+            product_root=OUTPUT / "product-evidence",
+            refresh=market_refresh,
+            run_contexts=production.run_contexts,
+            factors=factors,
+            plan_factory=TimingAnchorPlanFactory(production.asset_pools, SOURCE),
+            parents=parents,
+        )
+        if legacy_overlay_ids
+        else None
     )
     internal_parent_keys = set(document["parents"])
 
     class CandidateProducts(ProductManagementService):
         def list(self):
             return tuple(
-                item for item in super().list() if item.product_key not in internal_parent_keys
+                replace(
+                    item,
+                    description=(
+                        "旧版内部依赖父产品；先退役引用它的产品。 " + (item.description or "")
+                    ),
+                )
+                if item.product_key in internal_parent_keys
+                else item
+                for item in super().list()
             )
 
     management = CandidateProducts(engine, product_root=OUTPUT / "product-evidence")

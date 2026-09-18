@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from math import isinf
 from typing import Literal
 from uuid import UUID
@@ -87,13 +87,31 @@ def cross_sectional_eligible(
     return eligible
 
 
+def _close_full_investment_budget(weights: dict[str, Decimal]) -> dict[str, Decimal]:
+    """Close only conversion dust from fully allocated selection slot shares."""
+    if not weights:
+        return {}
+    if any(not w.is_finite() or w < 0 for w in weights.values()):
+        raise ValueError("framework_selection_budget_invalid")
+    total = sum(weights.values(), Decimal(0))
+    if abs(total - 1) > Decimal("1e-12"):
+        raise ValueError("framework_selection_budget_invalid")
+    result = {
+        sid: weight.quantize(Decimal("1e-18"), rounding=ROUND_DOWN)
+        for sid, weight in sorted(weights.items())
+    }
+    largest = max(result, key=lambda sid: result[sid])
+    result[largest] += Decimal(1) - sum(result.values(), Decimal(0))
+    return result
+
+
 def _equal_weights(sids: list[str]) -> dict[str, Decimal]:
     if not sids:
         return {}
     weight = Decimal(1) / len(sids)
     result = {sid: weight for sid in sids}
     result[sids[-1]] = Decimal(1) - weight * (len(sids) - 1)
-    return result
+    return _close_full_investment_budget(result)
 
 
 def cross_sectional_coverage_gaps(
@@ -128,10 +146,15 @@ def build_framework_targets(
     input_fingerprint: str,
     only_pair: tuple[str | None, str | None] | None = None,
     check_cancelled: Callable[[], None] | None = None,
+    next_execution_session: date | None = None,
 ) -> tuple[FrameworkTargetResult, ...]:
     """Scores: decision_id, security_sid, score, known_at; timing has one row per day."""
     calendar = daily_decision_calendar(inputs)
     days = tuple(calendar.decision_id)
+    if next_execution_session is not None:
+        if next_execution_session <= days[-1]:
+            raise ValueError("framework_next_execution_session_not_after_data")
+        days = (*days, next_execution_session)
     cutoffs = dict(zip(calendar.decision_id, calendar.cutoff_at, strict=True))
     cross = next((b for b in selection.branches if isinstance(b, CrossSectionalBranch)), None)
     timing = next((b for b in selection.branches if isinstance(b, TimingBranch)), None)
@@ -195,9 +218,12 @@ def build_framework_targets(
         for day, next_day in zip(days[:-1], days[1:], strict=True):
             if check_cancelled is not None:
                 check_cancelled()
-            in_window = (
-                inputs.context.window.requested_start <= day
-                and next_day <= inputs.context.window.result_end_session
+            in_window = inputs.context.window.requested_start <= day and (
+                next_day <= inputs.context.window.result_end_session
+                or (
+                    next_execution_session == next_day
+                    and day <= inputs.context.window.result_end_session
+                )
             )
             cross_due = _due(day, next_day, cross_frequency) and in_window
             timing_due = _due(day, next_day, timing_frequency)
@@ -254,20 +280,32 @@ def build_framework_targets(
                         "missing_score_security_sids": missing,
                         "selection_warnings": warnings,
                     }
-                    _, positions = select_ranked_targets(
-                        rankable_sids=available.security_sid.to_numpy(dtype=str),
-                        rankable_values=available.score.to_numpy(dtype=float),
-                        previous=frozenset(UUID(sid) for sid in base),
-                        target_k=effective_k,
-                        buffer_rank=cross.holding_buffer_rank,
-                        security_by_text={sid: UUID(sid) for sid in eligible},
-                    ) if effective_k else ((), ())
-                    base = {
+                    _, positions = (
+                        select_ranked_targets(
+                            rankable_sids=available.security_sid.to_numpy(dtype=str),
+                            rankable_values=available.score.to_numpy(dtype=float),
+                            previous=frozenset(UUID(sid) for sid in base),
+                            target_k=effective_k,
+                            buffer_rank=cross.holding_buffer_rank,
+                            security_by_text={sid: UUID(sid) for sid in eligible},
+                        )
+                        if effective_k
+                        else ((), ())
+                    )
+                    base = _close_full_investment_budget({
                         str(p.security_sid): Decimal(str(p.slot_share)) / Decimal(effective_k)
                         for p in positions
-                    }
+                    })
                 else:
                     base = _equal_weights(sorted(eligible))
+                if cross is not None:
+                    selection_evidence["selected_positions"] = {
+                        str(p.security_sid): {
+                            "rank": p.rank,
+                            "retained_by_buffer": p.retained_by_buffer,
+                        }
+                        for p in positions
+                    }
                 parent_day = day
             changed = before != state
             if in_window and parent_day is not None and (base_changed or changed):
@@ -293,6 +331,11 @@ def build_framework_targets(
                 "selection": canonical_selection,
                 "frequencies": (cross_frequency, timing_frequency),
                 "inputs": input_fingerprint,
+                **(
+                    {"next_execution_session": next_execution_session}
+                    if next_execution_session
+                    else {}
+                ),
             }
         )
         results.append(

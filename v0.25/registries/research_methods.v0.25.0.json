@@ -161,6 +161,14 @@
   "decision_schedules": [
     {
       "decision_cutoff": "after_completed_session",
+      "decision_rule": "every_completed_legal_market_session",
+      "execution_rule": "next_common_session_open_adj",
+      "frequency": "daily",
+      "observation_grid": "market_environment_completed_session_daily",
+      "schedule_key": "daily"
+    },
+    {
+      "decision_cutoff": "after_completed_session",
       "decision_rule": "last_completed_session_of_iso_week",
       "execution_rule": "next_common_session_open_adj",
       "frequency": "weekly",
@@ -389,6 +397,847 @@
       "validation_role": "diagnostic_only_never_refit_or_select_on_prediction_rows"
     }
   ],
+  "framework_runtime": {
+    "admission": "valid_inputs_causal_signals_execution_identity_and_complete_cost_cohort_required",
+    "composition": "latest_base_target_times_exposure_apply_both_then_net_once",
+    "configuration_authority": "framework_selection_schema_is_the_only_active_strategy_configuration",
+    "execution": "next_legal_investment_open_self_financing_preserve_frozen_holdings_scale_available_budget",
+    "frequencies": "independent_daily_weekly_monthly_cartesian_product_then_both_cost_profiles",
+    "legacy_catalog_usage": "old_strategy_presets_and_defenses_are_historical_readers_not_new_framework_admission_rules",
+    "population": "small_pool_k_and_score_coverage_are_disclosures_not_promotion_barriers",
+    "result_presentation": "cagr_sharpe_full_metrics_windows_charts_trades_holdings_and_evidence",
+    "selection": "manual_positive_k_and_optional_absolute_buffer_rank_at_least_k_boundary_tie_sharing",
+    "selection_schema": {
+      "$defs": {
+        "CrossEventStep": {
+          "additionalProperties": false,
+          "properties": {
+            "current_operator": {
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ],
+              "title": "Current Operator",
+              "type": "string"
+            },
+            "current_threshold": {
+              "title": "Current Threshold",
+              "type": "number"
+            },
+            "event_score": {
+              "default": 1.0,
+              "title": "Event Score",
+              "type": "number"
+            },
+            "otherwise_score": {
+              "default": 0.0,
+              "title": "Otherwise Score",
+              "type": "number"
+            },
+            "previous_operator": {
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ],
+              "title": "Previous Operator",
+              "type": "string"
+            },
+            "previous_threshold": {
+              "title": "Previous Threshold",
+              "type": "number"
+            },
+            "transform": {
+              "const": "cross_event",
+              "default": "cross_event",
+              "title": "Transform",
+              "type": "string"
+            }
+          },
+          "required": [
+            "previous_operator",
+            "previous_threshold",
+            "current_operator",
+            "current_threshold"
+          ],
+          "title": "CrossEventStep",
+          "type": "object"
+        },
+        "CrossSectionalBranch": {
+          "additionalProperties": false,
+          "properties": {
+            "allocation": {
+              "const": "equal_weight_selected",
+              "title": "Allocation",
+              "type": "string"
+            },
+            "framework": {
+              "const": "cross_sectional",
+              "title": "Framework",
+              "type": "string"
+            },
+            "frequencies": {
+              "items": {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "title": "Frequencies",
+              "type": "array"
+            },
+            "holding_buffer_rank": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Holding Buffer Rank"
+            },
+            "signals": {
+              "$ref": "#/$defs/SignalChain"
+            },
+            "top_k": {
+              "exclusiveMinimum": 0,
+              "title": "Top K",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "signals",
+            "frequencies",
+            "framework",
+            "top_k",
+            "allocation"
+          ],
+          "title": "CrossSectionalBranch",
+          "type": "object"
+        },
+        "CrossSectionalRankStep": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "default": 1,
+              "enum": [
+                -1,
+                1
+              ],
+              "title": "Direction",
+              "type": "integer"
+            },
+            "transform": {
+              "const": "cs_rank",
+              "default": "cs_rank",
+              "title": "Transform",
+              "type": "string"
+            }
+          },
+          "title": "CrossSectionalRankStep",
+          "type": "object"
+        },
+        "CrossSectionalZScoreStep": {
+          "additionalProperties": false,
+          "properties": {
+            "transform": {
+              "const": "cs_zscore",
+              "default": "cs_zscore",
+              "title": "Transform",
+              "type": "string"
+            }
+          },
+          "title": "CrossSectionalZScoreStep",
+          "type": "object"
+        },
+        "ExecutionSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "blocked_execution": {
+              "const": "preserve_frozen_scale_buy_increments_retry_until_superseded",
+              "default": "preserve_frozen_scale_buy_increments_retry_until_superseded",
+              "title": "Blocked Execution",
+              "type": "string"
+            },
+            "cash": {
+              "const": "zero_return_no_leverage",
+              "title": "Cash",
+              "type": "string"
+            },
+            "composition": {
+              "const": "latest_base_target_times_exposure",
+              "title": "Composition",
+              "type": "string"
+            },
+            "execution": {
+              "const": "next_legal_investment_session_open",
+              "title": "Execution",
+              "type": "string"
+            },
+            "independent_timing_base": {
+              "const": "equal_weight_eligible_investments_at_decision",
+              "title": "Independent Timing Base",
+              "type": "string"
+            },
+            "simultaneous_update": {
+              "const": "apply_both_then_net_once",
+              "title": "Simultaneous Update",
+              "type": "string"
+            }
+          },
+          "required": [
+            "composition",
+            "independent_timing_base",
+            "simultaneous_update",
+            "execution",
+            "cash"
+          ],
+          "title": "ExecutionSelection",
+          "type": "object"
+        },
+        "FactorSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "definition_id": {
+              "minLength": 1,
+              "title": "Definition Id",
+              "type": "string"
+            },
+            "signal_key": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Signal Key",
+              "type": "string"
+            },
+            "source_key": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Source Key",
+              "type": "string"
+            },
+            "transforms": {
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "cross_event": "#/$defs/CrossEventStep",
+                    "cs_rank": "#/$defs/CrossSectionalRankStep",
+                    "cs_zscore": "#/$defs/CrossSectionalZScoreStep",
+                    "signed_view": "#/$defs/SignedViewStep",
+                    "threshold_state": "#/$defs/ThresholdStateStep"
+                  },
+                  "propertyName": "transform"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/CrossSectionalRankStep"
+                  },
+                  {
+                    "$ref": "#/$defs/CrossSectionalZScoreStep"
+                  },
+                  {
+                    "$ref": "#/$defs/SignedViewStep"
+                  },
+                  {
+                    "$ref": "#/$defs/ThresholdStateStep"
+                  },
+                  {
+                    "$ref": "#/$defs/CrossEventStep"
+                  }
+                ]
+              },
+              "title": "Transforms",
+              "type": "array"
+            }
+          },
+          "required": [
+            "signal_key",
+            "source_key",
+            "definition_id",
+            "transforms"
+          ],
+          "title": "FactorSelection",
+          "type": "object"
+        },
+        "IdentityOutput": {
+          "additionalProperties": false,
+          "properties": {
+            "axis": {
+              "const": "investment_security",
+              "title": "Axis",
+              "type": "string"
+            },
+            "method": {
+              "const": "same_security_identity",
+              "title": "Method",
+              "type": "string"
+            }
+          },
+          "required": [
+            "method",
+            "axis"
+          ],
+          "title": "IdentityOutput",
+          "type": "object"
+        },
+        "InvestmentSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "activation_channel": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Activation Channel",
+              "type": "string"
+            },
+            "selection": {
+              "$ref": "#/$defs/SubjectSelection"
+            }
+          },
+          "required": [
+            "activation_channel",
+            "selection"
+          ],
+          "title": "InvestmentSelection",
+          "type": "object"
+        },
+        "MappedOutput": {
+          "additionalProperties": false,
+          "properties": {
+            "axis": {
+              "const": "investment_security",
+              "title": "Axis",
+              "type": "string"
+            },
+            "mappings": {
+              "items": {
+                "$ref": "#/$defs/SecurityMapping"
+              },
+              "minItems": 1,
+              "title": "Mappings",
+              "type": "array"
+            },
+            "method": {
+              "const": "explicit_security_mapping",
+              "title": "Method",
+              "type": "string"
+            }
+          },
+          "required": [
+            "method",
+            "axis",
+            "mappings"
+          ],
+          "title": "MappedOutput",
+          "type": "object"
+        },
+        "ModelSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "family_key": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Family Key",
+              "type": "string"
+            },
+            "ordered_signal_keys": {
+              "items": {
+                "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Ordered Signal Keys",
+              "type": "array"
+            },
+            "parameter_preset_key": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Parameter Preset Key"
+            },
+            "target_key": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Key"
+            },
+            "training_preset_key": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-z][a-z0-9_]{1,159}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Training Preset Key"
+            }
+          },
+          "required": [
+            "family_key",
+            "ordered_signal_keys",
+            "parameter_preset_key",
+            "training_preset_key",
+            "target_key"
+          ],
+          "title": "ModelSelection",
+          "type": "object"
+        },
+        "ScalarOutput": {
+          "additionalProperties": false,
+          "properties": {
+            "axis": {
+              "const": "portfolio_scalar",
+              "title": "Axis",
+              "type": "string"
+            },
+            "method": {
+              "enum": [
+                "single_subject",
+                "equal_weight_subject_mean"
+              ],
+              "title": "Method",
+              "type": "string"
+            }
+          },
+          "required": [
+            "method",
+            "axis"
+          ],
+          "title": "ScalarOutput",
+          "type": "object"
+        },
+        "SecurityMapping": {
+          "additionalProperties": false,
+          "properties": {
+            "investment_security_key": {
+              "minLength": 1,
+              "title": "Investment Security Key",
+              "type": "string"
+            },
+            "source_subject_key": {
+              "minLength": 1,
+              "title": "Source Subject Key",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_subject_key",
+            "investment_security_key"
+          ],
+          "title": "SecurityMapping",
+          "type": "object"
+        },
+        "SignalChain": {
+          "additionalProperties": false,
+          "properties": {
+            "factors": {
+              "items": {
+                "$ref": "#/$defs/FactorSelection"
+              },
+              "minItems": 1,
+              "title": "Factors",
+              "type": "array"
+            },
+            "model": {
+              "$ref": "#/$defs/ModelSelection"
+            },
+            "output": {
+              "discriminator": {
+                "mapping": {
+                  "equal_weight_subject_mean": "#/$defs/ScalarOutput",
+                  "explicit_security_mapping": "#/$defs/MappedOutput",
+                  "same_security_identity": "#/$defs/IdentityOutput",
+                  "single_subject": "#/$defs/ScalarOutput"
+                },
+                "propertyName": "method"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/IdentityOutput"
+                },
+                {
+                  "$ref": "#/$defs/MappedOutput"
+                },
+                {
+                  "$ref": "#/$defs/ScalarOutput"
+                }
+              ],
+              "title": "Output"
+            },
+            "sources": {
+              "items": {
+                "$ref": "#/$defs/SignalSourceSelection"
+              },
+              "minItems": 1,
+              "title": "Sources",
+              "type": "array"
+            }
+          },
+          "required": [
+            "sources",
+            "factors",
+            "model",
+            "output"
+          ],
+          "title": "SignalChain",
+          "type": "object"
+        },
+        "SignalSourceSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "activation_channel": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Activation Channel",
+              "type": "string"
+            },
+            "dataset_role": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Dataset Role",
+              "type": "string"
+            },
+            "selection": {
+              "$ref": "#/$defs/SubjectSelection"
+            },
+            "source_key": {
+              "pattern": "^[a-z][a-z0-9_]{1,159}$",
+              "title": "Source Key",
+              "type": "string"
+            },
+            "source_kind": {
+              "const": "ohlcv",
+              "title": "Source Kind",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source_key",
+            "source_kind",
+            "activation_channel",
+            "dataset_role",
+            "selection"
+          ],
+          "title": "SignalSourceSelection",
+          "type": "object"
+        },
+        "SignedViewStep": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "enum": [
+                -1,
+                1
+              ],
+              "title": "Direction",
+              "type": "integer"
+            },
+            "transform": {
+              "const": "signed_view",
+              "default": "signed_view",
+              "title": "Transform",
+              "type": "string"
+            }
+          },
+          "required": [
+            "direction"
+          ],
+          "title": "SignedViewStep",
+          "type": "object"
+        },
+        "SubjectSelection": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "all_pool",
+                "subset"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "subject_keys": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "title": "Subject Keys",
+              "type": "array"
+            }
+          },
+          "required": [
+            "mode",
+            "subject_keys"
+          ],
+          "title": "SubjectSelection",
+          "type": "object"
+        },
+        "ThresholdStateStep": {
+          "additionalProperties": false,
+          "properties": {
+            "false_score": {
+              "default": 0.0,
+              "title": "False Score",
+              "type": "number"
+            },
+            "operator": {
+              "enum": [
+                "gt",
+                "gte",
+                "lt",
+                "lte"
+              ],
+              "title": "Operator",
+              "type": "string"
+            },
+            "threshold": {
+              "title": "Threshold",
+              "type": "number"
+            },
+            "transform": {
+              "const": "threshold_state",
+              "default": "threshold_state",
+              "title": "Transform",
+              "type": "string"
+            },
+            "true_score": {
+              "default": 1.0,
+              "title": "True Score",
+              "type": "number"
+            }
+          },
+          "required": [
+            "operator",
+            "threshold"
+          ],
+          "title": "ThresholdStateStep",
+          "type": "object"
+        },
+        "TimingBranch": {
+          "additionalProperties": false,
+          "properties": {
+            "framework": {
+              "const": "timing",
+              "title": "Framework",
+              "type": "string"
+            },
+            "frequencies": {
+              "items": {
+                "enum": [
+                  "daily",
+                  "weekly",
+                  "monthly"
+                ],
+                "type": "string"
+              },
+              "maxItems": 3,
+              "minItems": 1,
+              "title": "Frequencies",
+              "type": "array"
+            },
+            "neutral_target_exposure_percent": {
+              "const": 100,
+              "title": "Neutral Target Exposure Percent",
+              "type": "integer"
+            },
+            "rule": {
+              "$ref": "#/$defs/TimingRule"
+            },
+            "signals": {
+              "$ref": "#/$defs/SignalChain"
+            },
+            "triggered_target_exposure_percent": {
+              "anyOf": [
+                {
+                  "maximum": 100.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Triggered Target Exposure Percent"
+            }
+          },
+          "required": [
+            "signals",
+            "frequencies",
+            "framework",
+            "rule",
+            "triggered_target_exposure_percent",
+            "neutral_target_exposure_percent"
+          ],
+          "title": "TimingBranch",
+          "type": "object"
+        },
+        "TimingRule": {
+          "additionalProperties": false,
+          "properties": {
+            "entry_percentile": {
+              "anyOf": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Entry Percentile"
+            },
+            "exit_percentile": {
+              "anyOf": [
+                {
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                }
+              ],
+              "title": "Exit Percentile"
+            },
+            "first_ready_policy": {
+              "enum": [
+                "neutral",
+                "apply_thresholds"
+              ],
+              "title": "First Ready Policy",
+              "type": "string"
+            },
+            "method": {
+              "const": "expanding_percentile_hysteresis",
+              "title": "Method",
+              "type": "string"
+            },
+            "minimum_reference_observations": {
+              "exclusiveMinimum": 0,
+              "title": "Minimum Reference Observations",
+              "type": "integer"
+            },
+            "percentile_tie_policy": {
+              "const": "historical_less_than_or_equal",
+              "title": "Percentile Tie Policy",
+              "type": "string"
+            },
+            "post_ready_missing_state": {
+              "const": "carry_last_valid",
+              "title": "Post Ready Missing State",
+              "type": "string"
+            },
+            "pre_ready_state": {
+              "const": "neutral",
+              "title": "Pre Ready State",
+              "type": "string"
+            },
+            "reference_frequency": {
+              "const": "daily",
+              "title": "Reference Frequency",
+              "type": "string"
+            },
+            "reference_policy": {
+              "const": "finite_observations_strictly_before_current",
+              "title": "Reference Policy",
+              "type": "string"
+            },
+            "risk_map": {
+              "maximum": 1,
+              "minimum": -1,
+              "title": "Risk Map",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "method",
+            "minimum_reference_observations",
+            "entry_percentile",
+            "exit_percentile",
+            "risk_map",
+            "first_ready_policy",
+            "reference_frequency",
+            "reference_policy",
+            "percentile_tie_policy",
+            "pre_ready_state",
+            "post_ready_missing_state"
+          ],
+          "title": "TimingRule",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "branches": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "cross_sectional": "#/$defs/CrossSectionalBranch",
+                "timing": "#/$defs/TimingBranch"
+              },
+              "propertyName": "framework"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CrossSectionalBranch"
+              },
+              {
+                "$ref": "#/$defs/TimingBranch"
+              }
+            ]
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "title": "Branches",
+          "type": "array"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionSelection"
+        },
+        "investment": {
+          "$ref": "#/$defs/InvestmentSelection"
+        },
+        "schema_version": {
+          "const": "v0.25.framework_experiment.v1",
+          "title": "Schema Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "investment",
+        "branches",
+        "execution"
+      ],
+      "title": "FrameworkExperimentSelection",
+      "type": "object"
+    },
+    "task_lifecycle": "shared_scheduler_immutable_submission_cancel_retry_isolation_and_explicit_restart_expiry",
+    "timing_history": "daily_reference_strictly_before_current_branch_updates_only_when_due",
+    "timing_only": "equal_weight_eligible_investment_assets_on_timing_decision",
+    "window": "backend_resolved_common_ready_window_auto_fill_with_upstream_validation",
+    "buffer_basis": "previous_cross_sectional_selection_unaffected_by_timing_exposure"
+  },
   "market_execution_environments": [
     {
       "applicable_instrument_families": [

@@ -1,0 +1,866 @@
+{
+  "status": "eleven_products_frontend_deployed_recommended_restart_verified_with_documented_limitations",
+  "products_retired": 0,
+  "products_redeployed": 11,
+  "candidate_release_sha256": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343",
+  "service_account": "LTQ\\17866",
+  "owner_of_blocked_directories": "LTQ\\CodexSandboxOffline",
+  "original_hashes_verified_under_owner_context": true,
+  "referenced_files_verified": 77,
+  "blocked_references": [
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754/manifest.json",
+      "sha256": "9055a0bf5f11461fe6a811cc3fac04e2a170a6c311ea28c2cc8f684fd4f65fc6"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084/manifest.json",
+      "sha256": "10751ccec4a67068c50884e0547292f8a772da137b2e352158d3cc7fd4ef4741"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0/manifest.json",
+      "sha256": "352a0b4d4aeb4ec39d3bfaa4f0446c75dee3777ba0aa4d59d12a45b03fc183e7"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367/manifest.json",
+      "sha256": "a3e3995e2ed8974d0c44d89c746aea08b516f4b0e23c36e3bfb51c3b0ff895e9"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867/manifest.json",
+      "sha256": "3b4ce066fbe1714da6e72b8a86d7ab7881eea6cda38c31157bebbbfded668300"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4/manifest.json",
+      "sha256": "818208e374d4664e3574c5e5f4fb77cad8b0c40592b7b71b131545ddaf346eef"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b/manifest.json",
+      "sha256": "7053d6e654ef8e63e04ef47cea5d7f77fb1456a015412c27f150b4939ed8121d"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c/manifest.json",
+      "sha256": "da4acaec1aeea6a3e97bd3bbdae801c57b67afd96ceaf15e10e9ddcdea536df8"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754/standard_10bps_per_side.parquet",
+      "sha256": "175ebdbb90fe08c2571a08a227b8111c613a7f17a7f190d0a4876e830822bed6"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084/standard_10bps_per_side.parquet",
+      "sha256": "4094314d5b6fe69e428ae645ff350752b9dea142c7fddd46ce3f387fe420a2ed"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0/standard_10bps_per_side.parquet",
+      "sha256": "ac1ccaa943b4cbc25db2eb823558fb5644e05752374e17894646ecb33a8c33e3"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367/standard_10bps_per_side.parquet",
+      "sha256": "d1c39b998fed5038ff134435c674f90af06c11e3c52f7b7b60e5fca2493b93a9"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867/standard_10bps_per_side.parquet",
+      "sha256": "afd92624a2015d3ce5128357778140561a2f3ba06759ae1ca1265842ad992523"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4/standard_10bps_per_side.parquet",
+      "sha256": "bc5d6f86657df1b0cf5c81cfe7a3fe5de7017c362bb5a32ff2279372f72b4c78"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b/standard_10bps_per_side.parquet",
+      "sha256": "0deb209b0cd5919e2c511425711b2c2319ac46d25b43100e8feaaf8d1ca5a88a"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c/standard_10bps_per_side.parquet",
+      "sha256": "3c558945cde948d3ff02360a12029ec08cb41d0377bebeced2723299c997761e"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/d04bc9fcf38cd705ce02b7c4714395f70cbff00f15df8f6187531aaf02bf0754/stress_20bps_per_side.parquet",
+      "sha256": "b0bb47eef66602926d15475c7e775f6774c713fad7515a417dace59d9210d65b"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/6febf1677e2500e9772df8f07ba0ad246a8fc4d376eb46c93985b66d75572084/stress_20bps_per_side.parquet",
+      "sha256": "6f0a66652eaa11d9e68651d524d129dea3487b42b3f08c06e1510ce249a3682f"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/f07e704f354368186adb08cfd0f76e577c4d7eb4f28618ab847372d9403cb6d0/stress_20bps_per_side.parquet",
+      "sha256": "f0415fce1e0c186bf5daa66752d961fb9927b28378bd7fd3babcea2ac0126152"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/21196cbd7aee0868c10d151c3ee72e5c08d3ba4807dbf60c6d6475f143bd4367/stress_20bps_per_side.parquet",
+      "sha256": "da5b930c91755860b2c6798efe7d49cbabd1f260410782d7db4788073b434246"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/80e5b33c8be3a220a64b869bf271c3c4a00b33e6006664a6e87bdb572036c867/stress_20bps_per_side.parquet",
+      "sha256": "3042b2cb2b63c8b070dc5691c46f7db2c98191e9c5ab7bceda0b881c9ebccce4"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/61637561da6af734cbf897dbc8fb74fad23f223fb15cc436d0fe393e05873fd4/stress_20bps_per_side.parquet",
+      "sha256": "913e92dca614a19152cb981068261242d00e847a678a4f3549b369774b873904"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_parent/0a156c00381a4ea505b03e6eaa8d15af7d76277702b9769c3181e5a4208a220b/stress_20bps_per_side.parquet",
+      "sha256": "ab2723d174d836003ffe5b23a962198a108054afe2d6f589e8a94964e516a5cc"
+    },
+    {
+      "uri": "cn_etf_industry_m_ew5_k2_natr20_f0/fb1f6a48bf9060a85abc047e7eb8f4c8057289c12dbea843fdc10327f6a5210c/stress_20bps_per_side.parquet",
+      "sha256": "f5b02816314d4ae4060021e2fc8a81ad72e1a4e0d18d2ee0f5d0563ce059bcb1"
+    }
+  ],
+  "windows_permission_grant_attempt": "Access is denied; no ACL changes applied",
+  "frontend_error_code": "product_archive_persisted_evidence_missing_or_corrupt",
+  "experiments": [
+    {
+      "task_id": "362f88a6-ee24-49a8-bd0c-9c037174e268",
+      "submitted_through_frontend": true,
+      "product_target": "cn_etf_industry_m_ew3_k1_base",
+      "investment_and_signal_source": "research_cn_etf_industry6",
+      "factors": [
+        "qlib.v0_9_7.OPEN0",
+        "qlib.v0_9_7.RESI5",
+        "qlib.v0_9_7.VSTD60"
+      ],
+      "transforms": "cs_rank direction +1",
+      "model": "flat_equal_weight_mean",
+      "top_k": 1,
+      "buffer": null,
+      "frequency": "monthly",
+      "timing_enabled": false,
+      "automatic_start": "2011-01-25",
+      "end": "2026-08-27",
+      "cost_bps": [
+        10,
+        20
+      ],
+      "successful_paths": 0,
+      "failed_paths": 2,
+      "error": "backtest_benchmark_is_unpriced:2011-01-26",
+      "fix": "check benchmark subject price coverage before submission",
+      "regression_tests_passed": 27
+    },
+    {
+      "task_id": "a0bba83b-dc87-44ee-9d75-7406f249d409",
+      "frontend_execution": true,
+      "product_target": "cn_etf_industry_m_ew3_k1_base",
+      "start": "2012-05-28",
+      "end": "2026-08-27",
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "cross_page_return_verified": true,
+      "full_details_both_costs_verified": true,
+      "promotion_form_visible": true,
+      "product_promotion_executed": false,
+      "evidence_zip": "reports\\v0.25\\frontend-a0bba83b-dc87-44ee-9d75-7406f249d409.zip",
+      "evidence_zip_sha256": "ee38be2f2ec472d61714ebd22b9190fe200c1451bf787e6ccbfc689218139de9",
+      "evidence": [
+        {
+          "filename": "framework-e49134da-6318-5b68-9fd5-fd8a69e9a5c1.json",
+          "sha256": "3049a32c90c3bceb14675fa1c59695127edc615a9a7423c8ada985a104d97982",
+          "daily_rows": 3465,
+          "metrics": 20,
+          "windows": 4,
+          "trades": 303,
+          "holdings": 4119
+        },
+        {
+          "filename": "framework-69e45a4f-39fe-5084-88a5-12f5ff72dcfc.json",
+          "sha256": "ad76209b1904563202590e24cfe40d327bba84b8915808027f8a99fe47618e01",
+          "daily_rows": 3465,
+          "metrics": 20,
+          "windows": 4,
+          "trades": 303,
+          "holdings": 4119
+        }
+      ]
+    },
+    {
+      "task_id": "31780dd2-ab0b-466e-8228-417bf96a7e14",
+      "frontend_execution": true,
+      "product_target": "cn_etf_industry_m_ew3_k1_base",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "3fea43b9114e",
+      "start": "2012-05-28",
+      "end": "2026-08-27",
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-08-31",
+      "recommendation_effective": "2026-09-01",
+      "recommendation_asset": "CN:XSHG:510160",
+      "recommendation_weight": 1.0,
+      "cash_weight": 0.0,
+      "product_metrics_both_costs_verified": true,
+      "browser_refresh_verified": true,
+      "server_restart_verified": true,
+      "legacy_archive_required": false,
+      "evidence_storage": "Product v2 durable two-cost evidence; not dependent on temporary experiment session",
+      "metrics_10bps": {
+        "cagr_percent": 12.95,
+        "sharpe": 0.624,
+        "mdd_percent": -54.03
+      },
+      "metrics_20bps": {
+        "cagr_percent": 11.08,
+        "sharpe": 0.556,
+        "mdd_percent": -54.35
+      },
+      "limitations": [
+        "Not a same-window parity comparison against original 2018-11-14 research",
+        "Temporary experiment sessions expire on service restart; promoted product evidence persists",
+        "Remaining ten products and formal release are not accepted"
+      ]
+    },
+    {
+      "task_id": "9f8585d0-f245-4e6a-8f74-718121feee71",
+      "product_target": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "frontend_execution": true,
+      "product_version": 8,
+      "semantic_fingerprint_prefix": "dc7ad97d466b",
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "start": "2013-07-12",
+      "end": "2026-08-27",
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "recommendation_weights": {
+        "CN:XSHG:510660": 0.5,
+        "CN:XSHG:510230": 0.5,
+        "cash": 0
+      },
+      "metrics_10bps": {
+        "cagr_percent": 14.47,
+        "sharpe": 0.918,
+        "mdd_percent": -26.56
+      },
+      "metrics_20bps": {
+        "cagr_percent": 12.98,
+        "sharpe": 0.837,
+        "mdd_percent": -27.45
+      },
+      "research_configuration": "monthly EW5 Top2 no buffer + daily 510300 NATR20 raw single signal; reference252 entry0.8 exit0.6 risk_map+1 exposure0",
+      "restart_verified": false
+    },
+    {
+      "task_id": "917e5dde-f9db-4f60-b784-29bf16dffc81",
+      "product_target": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "d7ec90f703b5",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "start": "2013-07-12",
+      "end": "2026-08-27",
+      "top_k": 2,
+      "triggered_exposure_percent": 50,
+      "metrics_10bps": {
+        "cagr_percent": 13.75,
+        "sharpe": 0.814,
+        "mdd_percent": -31.83
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "70e56615-2fb0-448a-8103-1d92989fc28c",
+      "product_target": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "product_version": 1,
+      "semantic_fingerprint_prefix": null,
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "start": "2013-07-12",
+      "end": "2026-08-27",
+      "top_k": 3,
+      "triggered_exposure_percent": 0,
+      "metrics_10bps": {
+        "cagr_percent": 10.24,
+        "sharpe": 0.718,
+        "mdd_percent": -29.52
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "d12ee486-b00e-4c01-bce4-96391f984eb2",
+      "product_target": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "075f85601448",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "start": "2013-07-19",
+      "end": "2026-08-27",
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "recommendation_weights": {
+        "CN:XSHG:510880": 1,
+        "cash": 0
+      },
+      "triggered_exposure_percent": 0,
+      "metrics_10bps": {
+        "cagr_percent": 14.52,
+        "sharpe": 0.799,
+        "mdd_percent": -42.25
+      },
+      "metrics_20bps": {
+        "cagr_percent": 10.26,
+        "sharpe": 0.603,
+        "mdd_percent": -49.27
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "311bba41-bf2a-48c5-8f24-1d6fec2c5c9a",
+      "product_target": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "da305e9efb9a",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "start": "2013-07-19",
+      "end": "2026-08-27",
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "recommendation_weights": {
+        "CN:XSHG:510880": 1,
+        "cash": 0
+      },
+      "triggered_exposure_percent": 50,
+      "metrics_10bps": {
+        "cagr_percent": 15.99,
+        "sharpe": 0.803,
+        "mdd_percent": -52.02
+      },
+      "metrics_20bps": {
+        "cagr_percent": 11.21,
+        "sharpe": 0.606,
+        "mdd_percent": -58.51
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "45691413-cd30-4396-8193-23ae0e3f1a10",
+      "product_target": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "22921a9456f4",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "start": "2013-07-19",
+      "end": "2026-08-27",
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "recommendation_weights": {
+        "CN:XSHG:510880": 1,
+        "cash": 0
+      },
+      "triggered_exposure_percent": 0,
+      "metrics_10bps": {
+        "cagr_percent": 22.45,
+        "sharpe": 0.997,
+        "mdd_percent": -37.86
+      },
+      "metrics_20bps": {
+        "cagr_percent": 17.47,
+        "sharpe": 0.817,
+        "mdd_percent": -41.23
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "a967dd4b-af70-4b08-9088-5075a135e19a",
+      "product_target": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "product_version": 2,
+      "semantic_fingerprint_prefix": "55dd875305a0",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "start": "2013-12-18",
+      "end": "2026-08-27",
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_decision": "2026-09-16",
+      "recommendation_effective": "2026-09-17",
+      "recommendation_weights": {
+        "CN:XSHG:510880": 1,
+        "cash": 0
+      },
+      "triggered_exposure_percent": 0,
+      "metrics_10bps": {
+        "cagr_percent": 17.08,
+        "sharpe": 0.893,
+        "mdd_percent": -35.7
+      },
+      "metrics_20bps": {
+        "cagr_percent": 12.61,
+        "sharpe": 0.697,
+        "mdd_percent": -38.48
+      },
+      "restart_verified": false
+    },
+    {
+      "task_id": "15bc60cd-4e03-4dcc-ba66-86b1d9135dbb",
+      "product_target": "sp500_mom12_7_raw_defense",
+      "product_version": 5,
+      "semantic_fingerprint_prefix": "514071fc8290",
+      "frontend_execution": true,
+      "start": "2006-11-10",
+      "end": "2026-06-30",
+      "sessions": 4937,
+      "successful_paths": 2,
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_status": "frontend_verified_after_production_refresh",
+      "metrics_10bps": {
+        "cagr_percent": 14.33,
+        "sharpe": 0.756,
+        "mdd_percent": -34.39
+      },
+      "metrics_20bps": {
+        "cagr_percent": 12.88,
+        "sharpe": 0.694,
+        "mdd_percent": -35.22
+      },
+      "substitution": "RSP/SPY63 replaced with SPY RV60 weekly percentile timing, 50 percent exposure; zero cash return. Not original research parity.",
+      "recommendation_decision": "2026-09-11",
+      "recommendation_effective": "2026-09-14",
+      "complete_candidate_count": 502,
+      "selected_count": 20,
+      "selected_weight_each": 0.05,
+      "cash_weight": 0,
+      "server_restart_verified": true
+    },
+    {
+      "task_id": "722101ef-0176-4eb9-be62-2cfad58fe0cd",
+      "product_target": "sp500_mom12_7_ridge_h5_defense",
+      "product_version": 4,
+      "semantic_fingerprint_prefix": "306da948c4c0",
+      "frontend_execution": true,
+      "start": "2006-11-10",
+      "end": "2026-06-30",
+      "sessions": 4937,
+      "successful_paths": 2,
+      "product_promotion_executed": true,
+      "product_activation_verified": true,
+      "recommendation_published": true,
+      "recommendation_status": "frontend_verified",
+      "metrics_10bps": {
+        "cagr_percent": 12.93,
+        "sharpe": 0.696,
+        "mdd_percent": -41.66
+      },
+      "metrics_20bps": {
+        "cagr_percent": 11.47,
+        "sharpe": 0.633,
+        "mdd_percent": -42.35
+      },
+      "substitution": "RSP/SPY63 replaced with SPY RV60 weekly percentile timing, 50 percent exposure; zero cash return. Not original research parity.",
+      "recommendation_decision": "2026-09-11",
+      "recommendation_effective": "2026-09-14",
+      "selected_count": 20,
+      "selected_weight_each": 0.05,
+      "cash_weight": 0,
+      "server_restart_verified": true
+    },
+    {
+      "product_promotion_executed": false,
+      "task_id": "fba9ead0-7eb0-422d-858d-edf306225a77",
+      "failure": "Parent target cannot borrow",
+      "product_target": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "stage": "build_strategy_targets",
+      "frontend_execution": true,
+      "successful_paths": 0,
+      "failed_paths": 2
+    },
+    {
+      "semantic_fingerprint_prefix": "315203e8959f",
+      "recommendation_published": true,
+      "task_id": "20e34516-361d-4413-bcc3-7288a1a2c5ce",
+      "end": "2026-06-30",
+      "metrics_10bps": {
+        "mdd_percent": -45.79,
+        "sharpe": 0.693,
+        "cagr_percent": 12.93
+      },
+      "product_promotion_executed": true,
+      "start": "2006-11-10",
+      "product_target": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "recommendation_status": "frontend_verified",
+      "substitution": "User-authorized SUMD30 and TR252 only; omitted SPY126 return and volatility model inputs. SPY RV60 weekly timing replaces RSP/SPY63, 50 percent exposure and zero cash return. Not original research parity.",
+      "frontend_execution": true,
+      "successful_paths": 2,
+      "failed_paths": 0,
+      "product_version": 4,
+      "metrics_20bps": {
+        "mdd_percent": -46.73,
+        "sharpe": 0.628,
+        "cagr_percent": 11.44
+      },
+      "product_activation_verified": true,
+      "sessions": 4937,
+      "recommendation_decision": "2026-09-11",
+      "recommendation_effective": "2026-09-14",
+      "complete_candidate_count": 502,
+      "selected_count": 20,
+      "selected_weight_each": 0.05,
+      "cash_weight": 0,
+      "server_restart_verified": true
+    }
+  ],
+  "deployment_decisions": [
+    {
+      "date": "2026-09-16",
+      "decision": "User directs redeployment from CN/US research through frontend; legacy archive/ACL repair is deferred and is not a prerequisite. Reuse product keys with new versions where applicable."
+    },
+    {
+      "date": "2026-09-16",
+      "decision": "User confirms US LightGBM retains Top20, manual buffer30 and LightGBM structure with supported SUMD30 and total_return.w252 only. Omit unsupported SPY_RET_126 and SPY_LOG_RV_126 context inputs; disclose simplified acceptance configuration. Timing may be freely configured for verification."
+    }
+  ],
+  "acceptance_findings": [
+    {
+      "date": "2026-09-16",
+      "task_id": "a0bba83b-dc87-44ee-9d75-7406f249d409",
+      "product_key": "cn_etf_industry_m_ew3_k1_base",
+      "stage": "frontend_promotion",
+      "result": "failed",
+      "cause": "Non-selection daily trace rows have NaN selection_warnings; promotion attempted to iterate float.",
+      "fix": "Skip absent warning collections, preserve real warnings, reject invalid non-collection values.",
+      "verification": "2 promotion regression tests passed; ruff passed. Candidate server has not yet reloaded this fix; frontend promotion retry pending."
+    },
+    {
+      "date": "2026-09-16",
+      "stage": "frontend_promotion_retest",
+      "result": "passed",
+      "task_id": "31780dd2-ab0b-466e-8228-417bf96a7e14",
+      "detail": "NaN warning handling fix verified by actual frontend promotion, v2 activation, recommendation, browser refresh and candidate service restart."
+    },
+    {
+      "date": "2026-09-16",
+      "stage": "frontend_version_routing",
+      "result": "fixed_and_retested",
+      "detail": "Legacy timing binding for same product hid framework recommendation action. UI now prefers selected framework configuration. 74 frontend tests passed, real F0 recommendation published."
+    },
+    {
+      "date": "2026-09-16",
+      "stage": "complete_recommendation_population",
+      "result": "open",
+      "detail": "Framework recommendation drops unscored assets; candidate table must preserve missing reasons under product contract."
+    },
+    {
+      "detail": "All eligible assets now retained with missing-score reasons; three runtime regression tests passed. Prior immutable CN recommendations remain historical; do not rewrite evidence.",
+      "result": "unit_verified_ui_pending",
+      "stage": "complete_recommendation_population_fix",
+      "date": "2026-09-16"
+    },
+    {
+      "date": "2026-09-16",
+      "result": "fixed_unit_verified_frontend_retry_pending",
+      "detail": "Legacy selector float slot shares for tied scores can exceed total budget by conversion dust. Close only full-allocation budget residual <=1e-12 at 18 decimal precision; preserve members and reject real over-allocation. 36 framework runtime tests pass.",
+      "stage": "lightgbm_tie_weight_precision"
+    },
+    {
+      "date": "2026-09-16",
+      "result": "frontend_verified",
+      "stage": "us_production_refresh",
+      "detail": "UI-triggered refresh c80ac010-ca87-547b-b48f-8d85a8cd4a10 completed 1006 real acquisition attempts without failures, followed by Raw v5 published recommendation; refreshed FRED source remains separate from research heads."
+    },
+    {
+      "task_id": "20e34516-361d-4413-bcc3-7288a1a2c5ce",
+      "date": "2026-09-16",
+      "stage": "lightgbm_tie_weight_precision_retest",
+      "detail": "Same two-factor full-history configuration completed both costs after restart; v4 saved and activated through frontend.",
+      "result": "frontend_passed"
+    },
+    {
+      "detail": "Evidence panel and promotion form used identical sibling React keys. Namespaced keys include task and result. New regression and actual cross-task/in-task switches confirm one evidence panel and one form, no orphan old detail.",
+      "result": "fixed_and_frontend_retested",
+      "stage": "result_panel_duplicate_key",
+      "date": "2026-09-16"
+    }
+  ],
+  "approval_notes": [
+    "Top3 activation was blocked by automatic review; user explicitly confirmed cn_etf_industry_m_ew5_k3_natr20_f0 activation and recommendation; frontend activation and recommendation then succeeded. F50 earlier rejection resolved by verifying existing planned product identity."
+  ],
+  "products_with_recommendation_verified": 11,
+  "latest_unit_tests": {
+    "report": "final-unit-tests.xml",
+    "failed": 0,
+    "passed": 626
+  },
+  "final_system_tests": [
+    {
+      "task_id": "564491b2-9eba-447b-b4e7-afa8346ea73a",
+      "end": "2026-06-30",
+      "sessions": 123,
+      "note": "Timing frequencies produced same outcome in this window; separate 2020 timing-only case tests stressed risk-state behavior.",
+      "start": "2026-01-02",
+      "frontend_execution": true,
+      "costs_bps": [
+        10,
+        20
+      ],
+      "mode": "cross_sectional_plus_timing",
+      "successful_paths": 18,
+      "metrics_by_cross_frequency": {
+        "daily": {
+          "sharpe": [
+            2.074,
+            1.813
+          ],
+          "cagr_percent": [
+            52.15,
+            43.95
+          ],
+          "mdd_percent": [
+            -8.21,
+            -8.5
+          ]
+        },
+        "monthly": {
+          "sharpe": [
+            1.772,
+            1.724
+          ],
+          "cagr_percent": [
+            35.89,
+            34.68
+          ],
+          "mdd_percent": [
+            -11.77,
+            -11.93
+          ]
+        },
+        "weekly": {
+          "sharpe": [
+            2.378,
+            2.243
+          ],
+          "cagr_percent": [
+            58.36,
+            54.12
+          ],
+          "mdd_percent": [
+            -8.79,
+            -8.98
+          ]
+        }
+      },
+      "sidebar_leave_return_verified": true,
+      "failed_paths": 0,
+      "all_frequency_pairs": [
+        "daily/daily",
+        "daily/weekly",
+        "daily/monthly",
+        "weekly/daily",
+        "weekly/weekly",
+        "weekly/monthly",
+        "monthly/daily",
+        "monthly/weekly",
+        "monthly/monthly"
+      ],
+      "browser_reload_verified": true
+    },
+    {
+      "task_id": "f0c1de2e-99ea-433d-a056-273d16db8163",
+      "download": {
+        "sha256": "45bdbe0a49c0841bea2f4a776b79b965648aefaf9a65a0dd59656d050de1b267",
+        "trades": 111718,
+        "target_decisions": 252,
+        "daily_rows": 253,
+        "holdings": 111710,
+        "path": "C:/Users/17866/Downloads/framework-064e551f-419d-56a1-9990-212ad57c3719.json"
+      },
+      "mode": "timing_only_multi_asset_equal_weight",
+      "metrics_by_frequency": {
+        "monthly": {
+          "mdd_percent": [
+            -39.68,
+            -39.68
+          ],
+          "sharpe": [
+            -0.162,
+            -0.167
+          ],
+          "cagr_percent": [
+            -9.97,
+            -10.13
+          ]
+        },
+        "daily": {
+          "mdd_percent": [
+            -26.28,
+            -26.35
+          ],
+          "sharpe": [
+            0.324,
+            0.306
+          ],
+          "cagr_percent": [
+            4.76,
+            4.35
+          ]
+        },
+        "weekly": {
+          "mdd_percent": [
+            -30.32,
+            -30.36
+          ],
+          "sharpe": [
+            0.062,
+            0.051
+          ],
+          "cagr_percent": [
+            -1.15,
+            -1.4
+          ]
+        }
+      },
+      "end": "2020-12-31",
+      "evidence_checks": {
+        "defensive_days": 211,
+        "neutral_days": 41,
+        "equal_weight_max_spread": "4e-16",
+        "target_exposures": [
+          0.5,
+          1.0
+        ],
+        "execution_after_decision": true,
+        "budget_max_error": "0"
+      },
+      "scope": "Frontend created run; exported evidence independently checked read-only. No deployment via script.",
+      "failed_paths": 0,
+      "successful_paths": 6,
+      "frontend_execution": true,
+      "start": "2020-01-02",
+      "sessions": 253
+    },
+    {
+      "sessions": 253,
+      "task_id": "54d9a826-908b-4a15-85b4-ab8743549520",
+      "successful_paths": 6,
+      "end": "2020-12-31",
+      "mode": "cross_sectional_only",
+      "failed_paths": 0,
+      "frontend_execution": true,
+      "metrics_by_frequency": {
+        "monthly": {
+          "cagr_percent": [
+            63.17,
+            61.46
+          ],
+          "mdd_percent": [
+            -39.24,
+            -39.35
+          ],
+          "sharpe": [
+            1.058,
+            1.042
+          ]
+        },
+        "weekly": {
+          "cagr_percent": [
+            89.91,
+            83.71
+          ],
+          "mdd_percent": [
+            -40.39,
+            -41.09
+          ],
+          "sharpe": [
+            1.281,
+            1.231
+          ]
+        },
+        "daily": {
+          "cagr_percent": [
+            48.39,
+            38.21
+          ],
+          "mdd_percent": [
+            -55.62,
+            -56.71
+          ],
+          "sharpe": [
+            0.909,
+            0.806
+          ]
+        }
+      },
+      "start": "2020-01-02"
+    }
+  ],
+  "final_frontend_tests": {
+    "failed": 0,
+    "build": "passed",
+    "passed": 75,
+    "javascript": "index-C9wp_qGi.js",
+    "lint": "passed",
+    "files": 13
+  },
+  "final_integration_tests": {
+    "failed": 0,
+    "report": "final-integration-tests.xml",
+    "scope": "v0.24 compatibility database integration on isolated test database",
+    "earlier_misconfigured_fixture": "integration-legacy-fixture-candidate-rejection.xml",
+    "passed": 1
+  },
+  "representative_system_evidence": [
+    {
+      "path": "C:\\Users\\17866\\Downloads\\framework-ccfaf890-70c3-57a1-9b95-dae6e4df9fd3.json",
+      "bytes": 6759479,
+      "sha256": "358999648f3b4a545f13ac02409c4ef9520efe6255fbf0cbb21e367715b7553d"
+    },
+    {
+      "path": "C:\\Users\\17866\\Downloads\\framework-5a723c8c-1de2-5271-9dc4-d82eceffa46b.json",
+      "bytes": 9550118,
+      "sha256": "cba2498448609cd174700433dcb8f7a708fe1574396bddbefdf97e1bcab1038b"
+    },
+    {
+      "path": "C:\\Users\\17866\\Downloads\\framework-064e551f-419d-56a1-9990-212ad57c3719.json",
+      "bytes": 92535384,
+      "sha256": "45bdbe0a49c0841bea2f4a776b79b965648aefaf9a65a0dd59656d050de1b267"
+    }
+  ],
+  "final_restart": {
+    "historical_not_activated": 1,
+    "verified": true,
+    "historical_internal_products": 3,
+    "target_recommendations_current": 11,
+    "temporary_task_expiry_notice_verified": true,
+    "candidate_port": 18525,
+    "active_target_products": 11,
+    "historical_suspended": 2,
+    "production_port_8000_unchanged": true
+  },
+  "formal_release_accepted": false,
+  "remaining_limitations": [
+    "D6 formal single-runtime release, old active API/write entry cleanup and formal cutover have not been performed.",
+    "Earlier immutable CN recommendations predate full missing-candidate population fix; selected weights are retained, historical candidate evidence is not rewritten. New US recommendations verify the fixed full population.",
+    "US timing and LightGBM model input substitutions are authorized acceptance variants, not original research parity.",
+    "Ordinary experiment tasks are process-local; report and downloaded evidence persist, and promoted product evidence is durable.",
+    "Historical internal parent products remain inactive; permanent retirement/archive permission repair is deferred by user direction."
+  ]
+}

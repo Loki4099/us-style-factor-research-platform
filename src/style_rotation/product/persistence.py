@@ -13,7 +13,7 @@ from style_rotation.catalog.products import current_product_registry
 from style_rotation.core.canonical import sha256_hexdigest
 
 Sha256 = str
-ScheduleKey = Literal["weekly", "monthly"]
+ScheduleKey = Literal["daily", "weekly", "monthly"]
 CostProfileKey = Literal["standard_10bps_per_side", "stress_20bps_per_side"]
 MemberRole = Literal["risk", "defense", "reserve"]
 

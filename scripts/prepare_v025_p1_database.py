@@ -71,6 +71,9 @@ def main() -> None:
             )
         TIMING_METADATA.create_all(connection)
         connection.execute(
+            text((root / "v0.25/migrations/product_framework_schedule.sql").read_text())
+        )
+        connection.execute(
             text((root / "v0.25/migrations/product_version_release.sql").read_text())
         )
     V024BaselineRepository(engine).register_dataset_definitions(

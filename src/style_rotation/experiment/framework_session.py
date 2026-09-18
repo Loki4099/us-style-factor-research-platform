@@ -36,7 +36,7 @@ from style_rotation.catalog.strategy_framework import (
 )
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.core.contract_types import StrictModel
-from style_rotation.data.asset_pool import AssetPoolService, ResolvedAssetPool
+from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService, ResolvedAssetPool
 from style_rotation.experiment.asset_eligibility import (
     build_dynamic_pool_eligibility,
     build_strict_subset_eligibility,
@@ -54,6 +54,7 @@ from style_rotation.experiment.framework_runtime import (
     prepare_framework_execution,
     run_framework_experiment,
 )
+from style_rotation.experiment.market_environment import resolve_market_execution_environment
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
 from style_rotation.experiment.runtime import (
     CancellationCheck,
@@ -355,7 +356,7 @@ class FrameworkSessionService:
         self.submissions: dict[tuple[str, UUID], UUID] = {}
 
     def _resolve_window(
-        self, draft: FrameworkDraft
+        self, draft: FrameworkDraft, *, profile: AssetPoolProfile = "research_backtest"
     ) -> tuple[ResolvedRunWindow, dict[str, ResolvedAssetPool], tuple[date, ...]]:
         selection = draft.selection
         channels = {
@@ -363,7 +364,7 @@ class FrameworkSessionService:
             *(s.activation_channel for b in selection.branches for s in b.signals.sources),
         }
         pools = {
-            key: self.pools.resolve(profile="research_backtest", activation_channel=key)
+            key: self.pools.resolve(profile=profile, activation_channel=key)
             for key in sorted(channels)
         }
         investment = pools[selection.investment.activation_channel]
@@ -417,6 +418,30 @@ class FrameworkSessionService:
         if not sessions:
             raise ValueError("framework_history_insufficient")
         end = min(end, sessions[-1])
+        # A revision can include many assets with different inception dates.
+        # Its envelope is not evidence that this environment's benchmark is priced.
+        environment = resolve_market_execution_environment(
+            investment.runtime_scope(visible_security_sids=visible)
+        )
+        benchmark = self.pools.load_dataset(
+            investment,
+            role=environment.benchmark_dataset_role,
+            data_root=self.data_root,
+            start=start,
+            end=end,
+            reference_security_key=environment.benchmark_subject_security_key,
+            enforce_asset_state=False,
+        )
+        valid_prices = pd.to_numeric(benchmark["close_adj"], errors="coerce")
+        valid_benchmark_days = frozenset(
+            pd.to_datetime(benchmark.loc[
+                valid_prices.gt(0) & valid_prices.lt(float("inf")), "session_date"
+            ]).dt.date
+        )
+        if not valid_benchmark_days:
+            raise ValueError("framework_benchmark_has_no_valid_prices")
+        benchmark_start = min(valid_benchmark_days)
+        end = min(end, max(valid_benchmark_days))
         definitions = {f.definition_id: f for f in load_factor_registry().definitions}
         try:
             history = max(
@@ -471,9 +496,9 @@ class FrameworkSessionService:
                 )
             timelines.append(timeline.start_qualified)
 
-        population = max(
-            (b.top_k for b in selection.branches if b.framework == "cross_sectional"), default=1
-        )
+        # K is a target count, not a minimum research-population admission gate.
+        # The selector discloses any shortfall and uses the eligible count.
+        population = 1
         qualify(investment, selection.investment.selection, 0, 0, population)
         for configured_branch in selection.branches:
             model_history = (
@@ -503,7 +528,8 @@ class FrameworkSessionService:
                     1,
                 )
         ready_index = next(
-            (i for i in range(len(sessions)) if all(t[i] for t in timelines)), len(sessions)
+            (i for i in range(len(sessions))
+             if sessions[i] >= benchmark_start and all(t[i] for t in timelines)), len(sessions)
         )
         if ready_index + 1 >= len(sessions):
             raise ValueError("framework_history_insufficient")
@@ -514,6 +540,9 @@ class FrameworkSessionService:
                 f"framework_window_outside_ready_coverage:{sessions[ready_index]}:{end}"
             )
         result_days = [s for s in sessions if requested_start <= s <= requested_end]
+        missing_benchmark_days = [d for d in result_days if d not in valid_benchmark_days]
+        if missing_benchmark_days:
+            raise ValueError(f"framework_benchmark_price_gap:{missing_benchmark_days[0]}")
         if len(result_days) < 2:
             raise ValueError("framework_window_needs_two_sessions")
         window = ResolvedRunWindow(

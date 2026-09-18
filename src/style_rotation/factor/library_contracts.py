@@ -5,6 +5,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from style_rotation.catalog.framework_contract import FrameworkInputPolicy
 from style_rotation.core.canonical import sha256_hexdigest
 
 type ExpressionAxis = Literal[
@@ -172,8 +173,7 @@ class FactorInputBinding(StrictModel):
     @model_validator(mode="after")
     def validate_subject_selector(self) -> Self:
         selectors = sum(
-            value is not None
-            for value in (self.subject_security_key, self.dataset_subject_key)
+            value is not None for value in (self.subject_security_key, self.dataset_subject_key)
         )
         environment_resolved = self.subject_resolution == (
             "registered_market_execution_environment_benchmark_resolved_to_security_sid"
@@ -240,24 +240,18 @@ class FactorMaterializationContract(StrictModel):
     decision_frequency_dependency: Literal["forbidden"]
     context_storage_rule: str = Field(min_length=1)
     persistence_unit: Literal["one_factor_definition_series_per_revision"]
-    request_scope_role: Literal[
-        "compute_and_read_plan_only_not_series_or_revision_identity"
-    ]
+    request_scope_role: Literal["compute_and_read_plan_only_not_series_or_revision_identity"]
     definition_semantic_fingerprint_rule: str = Field(min_length=1)
     dependency_closure_rule: str = Field(min_length=1)
     registry_fingerprint_role: Literal["release_lineage_only"]
-    coverage_request_role: Literal[
-        "minimum_required_coverage_not_series_identity"
-    ]
+    coverage_request_role: Literal["minimum_required_coverage_not_series_identity"]
     series_identity_fields: tuple[str, ...] = Field(min_length=1)
     revision_content_fields: tuple[str, ...] = Field(min_length=1)
     long_term_storage: Literal["partitioned_columnar_dataset_revision"]
     partitioning_policy: str = Field(min_length=1)
     incremental_update: str = Field(min_length=1)
     publication_rule: str = Field(min_length=1)
-    profile_refresh_rules: dict[
-        Literal["research_backtest", "production_current"], str
-    ]
+    profile_refresh_rules: dict[Literal["research_backtest", "production_current"], str]
     row_contract_authority: str = Field(min_length=1)
     quality_rule: str = Field(min_length=1)
 
@@ -302,9 +296,7 @@ class FactorMaterializationContract(StrictModel):
             "materialization_session_range",
             "maximum_relative_history_requirement",
         }
-        observed_forbidden = forbidden_identity_fields.intersection(
-            self.series_identity_fields
-        )
+        observed_forbidden = forbidden_identity_fields.intersection(self.series_identity_fields)
         if observed_forbidden:
             raise ValueError(
                 "Request, release-global or decision fields cannot identify a Factor Series: "
@@ -328,7 +320,8 @@ class FeaturePack(StrictModel):
 
 
 class FactorRegistry(StrictModel):
-    schema_version: Literal["v0.24.factor_registry.v4"]
+    framework_inputs: FrameworkInputPolicy | None = None
+    schema_version: Literal["v0.24.factor_registry.v4", "v0.25.factor_registry.v1"]
     contract_kind: Literal["factors"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     status: Literal["active"]
@@ -349,9 +342,7 @@ class FactorRegistry(StrictModel):
     @model_validator(mode="after")
     def validate_registry(self) -> Self:
         major, minor, _patch = self.contract_version.split(".")
-        expected_authority = (
-            f"this_registry_is_the_only_v{major}.{minor}_factor_contract_authority"
-        )
+        expected_authority = f"this_registry_is_the_only_v{major}.{minor}_factor_contract_authority"
         if self.governance.authority != expected_authority:
             raise ValueError("Factor authority differs from its declared contract version")
         definition_ids = tuple(item.definition_id for item in self.definitions)

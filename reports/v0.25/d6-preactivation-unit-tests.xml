@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="3.788" timestamp="2026-09-18T09:44:35.806437+08:00" hostname="ltq"><testcase classname="" name="tests.unit.test_v025_production_rate_refresh" time="0.000"><error message="collection failure">ImportError while importing test module 'C:\Users\17866\OneDrive\桌面\Ltq\求职\澳洲求职\quantanalysis_intelligence_system\.codex_work\worktrees\signalanalysis-v025\tests\unit\test_v025_production_rate_refresh.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\17866\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\Lib\importlib\__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests\unit\test_v025_production_rate_refresh.py:9: in &lt;module&gt;
+    from refresh_v024_production_asset_pool import (
+E   ModuleNotFoundError: No module named 'refresh_v024_production_asset_pool'</error></testcase></testsuite></testsuites>

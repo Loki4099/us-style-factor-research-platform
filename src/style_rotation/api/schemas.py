@@ -436,7 +436,7 @@ class CurrentProductSummary(ApiModel):
     deployment_generation: int = Field(ge=0)
     active_product_version_id: UUID | None
     latest_version_number: int = Field(ge=1)
-    decision_schedule_key: Literal["weekly", "monthly"]
+    decision_schedule_key: Literal["daily", "weekly", "monthly"]
     production_activation_channel: str
     market_key: str | None = None
     instrument_family: str | None = None
@@ -461,7 +461,7 @@ class CurrentProductVersion(ApiModel):
     product_version_id: UUID
     version_number: int = Field(ge=1)
     semantic_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    decision_schedule_key: Literal["weekly", "monthly"]
+    decision_schedule_key: Literal["daily", "weekly", "monthly"]
     production_activation_channel: str
     market_execution_environment_key: str
     model_keys: list[str]
@@ -614,6 +614,7 @@ class CurrentProductRunResponse(ApiModel):
 
 
 class CurrentProductRetirementRequest(ApiModel):
+    archive_id: str = Field(pattern=r"^[0-9a-f]{64}$")
     confirmation: str = Field(min_length=1, max_length=96)
 
 
@@ -794,7 +795,7 @@ class CurrentExperimentBranchResult(CurrentExperimentPerformance):
     strategy_member_id: str
     strategy_variant_key: str
     strategy_preset_key: str
-    schedule_key: Literal["weekly", "monthly"]
+    schedule_key: Literal["daily", "weekly", "monthly"]
     cost_profile_key: Literal["standard_10bps_per_side", "stress_20bps_per_side"]
     defense_variant_key: Literal["none", "rsp_spy63_relative_strength_defense"]
 

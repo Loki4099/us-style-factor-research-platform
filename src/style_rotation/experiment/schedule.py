@@ -17,7 +17,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.experiment.run_context import ResolvedRunContext, ResolvedRunInputs
 
-ScheduleKey = Literal["weekly", "monthly"]
+ScheduleKey = Literal["daily", "weekly", "monthly"]
 
 
 class DecisionScheduleError(ValueError):
@@ -305,6 +305,8 @@ def _sample_decisions(
     *,
     schedule_key: ScheduleKey,
 ) -> tuple[date, ...]:
+    if schedule_key == "daily":
+        return sessions
     grouped: dict[tuple[int, int], date] = {}
     for session in sessions:
         if schedule_key == "weekly":
@@ -330,6 +332,8 @@ def schedule_period_is_complete(
 ) -> bool:
     if next_session <= session:
         raise DecisionScheduleError("decision_schedule_next_session_is_not_later")
+    if schedule_key == "daily":
+        return True
     if schedule_key == "weekly":
         current = session.isocalendar()
         following = next_session.isocalendar()

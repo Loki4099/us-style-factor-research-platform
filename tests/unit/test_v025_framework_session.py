@@ -503,3 +503,25 @@ def test_shared_input_cache_evicts_only_after_last_compilation_reference(service
     assert not evicted
     service.release_compilation(b.compiled_id, actor="one")
     assert evicted and len(evicted) == len(set(evicted))
+
+
+@pytest.mark.parametrize("missing_day", [None, date(2007, 1, 5)])
+def test_benchmark_subject_coverage_is_checked_before_submission(service, monkeypatch, missing_day):
+    original = service.pools.load_dataset
+    def load(pool, *, role, **kwargs):
+        frame = original(pool, role=role, **kwargs)
+        if role == "benchmark_market":
+            frame = frame.loc[frame.session_date.dt.date >= date(2007, 1, 3)].copy()
+            if missing_day:
+                frame = frame.loc[frame.session_date.dt.date != missing_day]
+        return frame
+    monkeypatch.setattr(service.pools, "load_dataset", load)
+    automatic = request().model_copy(update={"start": None, "end": None})
+    if missing_day:
+        with pytest.raises(ValueError, match="framework_benchmark_price_gap:2007-01-05"):
+            service.window(automatic)
+    else:
+        assert service.window(automatic).start == date(2007, 1, 3)
+        assert service.window(automatic).history_start < date(2007, 1, 3)
+        with pytest.raises(ValueError, match="framework_window_outside_ready_coverage:2007-01-03"):
+            service.compile(request(), actor="one")

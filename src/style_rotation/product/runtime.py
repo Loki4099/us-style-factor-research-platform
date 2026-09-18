@@ -10,7 +10,10 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, cast
+
+if TYPE_CHECKING:
+    from style_rotation.experiment.framework_session import FrameworkSessionService
 
 import pandas as pd
 from pydantic import TypeAdapter
@@ -131,6 +134,7 @@ class ProductRecommendationService:
         signals: SignalMaterializationService,
         product_root: Path,
         production_refresh: ProductionCurrentRefreshBoundary | None = None,
+        framework_sessions: FrameworkSessionService | None = None,
     ) -> None:
         self._engine = engine
         self._compiler = compiler
@@ -139,6 +143,7 @@ class ProductRecommendationService:
         self._signals = signals
         self._product_root = product_root.resolve()
         self._production_refresh = production_refresh
+        self._framework_sessions = framework_sessions
         self._lock = threading.RLock()
 
     def active_product_keys(self) -> tuple[str, ...]:
@@ -165,6 +170,13 @@ class ProductRecommendationService:
                 and binding.product_version_id != expected_product_version_id
             ):
                 raise ProductRecommendationError("product_active_version_differs_from_expected")
+            if "framework_selection" in binding.configuration:
+                from style_rotation.product.framework_recommendation import run_framework_due
+
+                return run_framework_due(self, binding)
+            from style_rotation.config.runtime_release import runtime_contract_release
+            if runtime_contract_release().manifest.contract_version == "0.25.0":
+                raise ProductRecommendationError("historical_product_requires_framework_redeployment")
             selection = _draft_from_configuration(binding.configuration)
             if self._production_refresh is not None:
                 try:
@@ -639,13 +651,32 @@ class ProductRecommendationService:
             warning_codes=binding.warning_codes,
             members=ordered_members,
         )
+        return self._persist_recommendation(
+            binding,
+            product_run_id=product_run_id,
+            recommendation=recommendation,
+            model_states=() if model_state_record is None else (model_state_record,),
+        )
+
+    def _persist_recommendation(
+        self,
+        binding: _ProductBinding,
+        *,
+        product_run_id: uuid.UUID,
+        recommendation: ProductRecommendationRecord,
+        model_states: tuple[ProductModelStateRecord, ...] = (),
+    ) -> uuid.UUID:
         recommendation_id = uuid.uuid5(
             uuid.NAMESPACE_URL,
             "migratorybird:v0.24:product-recommendation:"
             f"{recommendation.recommendation_fingerprint}",
         )
         with self._engine.begin() as connection:
-            if model_state_record is not None and model_state_id is not None:
+            for model_state_record in model_states:
+                model_state_id = uuid.uuid5(
+                    uuid.NAMESPACE_URL,
+                    f"migratorybird:v0.24:product-model-state:{model_state_record.model_state_fingerprint}",
+                )
                 document = model_state_record.model_dump(mode="json")
                 connection.execute(
                     postgresql_insert(_MODEL_STATE)
@@ -709,11 +740,11 @@ class ProductRecommendationService:
                         == head["product_recommendation_id"]
                     )
                 ).scalar_one()
-                if decision.decision_session == current_session:
+                if recommendation.decision_session == current_session:
                     raise ProductRecommendationError(
                         "product_same_session_recommendation_conflicts"
                     )
-                if decision.decision_session > current_session:
+                if recommendation.decision_session > current_session:
                     connection.execute(
                         update(_HEAD)
                         .where(_HEAD.c.product_version_id == binding.product_version_id)
@@ -745,22 +776,45 @@ class ProductRecommendationService:
         known_at: datetime,
         decision_session: date | None = None,
     ) -> ProductModelStateRecord:
-        fold = next(item for item in target.model.folds if item.fold_id == state.fold_id)
+        return self._write_model_state(
+            binding,
+            model=target.model,
+            state=state,
+            cutoff_at=cutoff_at,
+            known_at=known_at,
+            decision_session=decision_session or target.strategy.decisions[-1].decision_session,
+            input_revision_ids=target.input_revision_ids,
+            asset_pool_revision_id=target.asset_pool_revision_id,
+        )
+
+    def _write_model_state(
+        self,
+        binding: _ProductBinding,
+        *,
+        model: ModelRuntimeResult,
+        state: ModelStateSummary,
+        cutoff_at: datetime,
+        known_at: datetime,
+        decision_session: date,
+        input_revision_ids: tuple[uuid.UUID, ...],
+        asset_pool_revision_id: uuid.UUID,
+    ) -> ProductModelStateRecord:
+        fold = next(item for item in model.folds if item.fold_id == state.fold_id)
         payload = {
             "schema": "migratory_bird.product_model_state.v0.24",
-            "model_family_key": target.model.request.family_key,
-            "model_member_id": target.model.request.model_member_id,
-            "training_preset_key": target.model.request.training_preset_key,
-            "feature_schema_id": target.model.training_context.feature_schema_id,
+            "model_family_key": model.request.family_key,
+            "model_member_id": model.request.model_member_id,
+            "training_preset_key": model.request.training_preset_key,
+            "feature_schema_id": model.training_context.feature_schema_id,
             "feature_schema_fingerprint": state.feature_schema_fingerprint,
-            "ordered_feature_names": target.model.request.ordered_signal_definition_ids,
+            "ordered_feature_names": model.request.ordered_signal_definition_ids,
             "adapter_key": state.adapter_key,
             "adapter_version": state.adapter_version,
             "model_document": state.model_document,
             "training_start": fold.train_sessions[0],
             "training_end": fold.train_sessions[-1],
             "decision_cutoff_at": cutoff_at,
-            "input_revision_ids": target.input_revision_ids,
+            "input_revision_ids": input_revision_ids,
         }
         encoded = (
             json.dumps(
@@ -799,19 +853,19 @@ class ProductRecommendationService:
                     temporary_path.unlink()
         return ProductModelStateRecord(
             product_version_id=binding.product_version_id,
-            model_member_id=target.model.request.model_member_id,
-            decision_session=decision_session or target.strategy.decisions[-1].decision_session,
+            model_member_id=model.request.model_member_id,
+            decision_session=decision_session,
             decision_cutoff_at=cutoff_at,
             known_at=known_at,
-            feature_schema_id=target.model.training_context.feature_schema_id,
+            feature_schema_id=model.training_context.feature_schema_id,
             training_start=fold.train_sessions[0],
             training_end=fold.train_sessions[-1],
-            asset_pool_revision_id=target.asset_pool_revision_id,
-            source_signal_dataset_id=target.model.training_context.source_signal_dataset_id,
+            asset_pool_revision_id=asset_pool_revision_id,
+            source_signal_dataset_id=model.training_context.source_signal_dataset_id,
             state_schema_version="v0.24.product_model_state.v1",
             state_payload_hash=payload_hash,
             state_payload_uri=relative.as_posix(),
-            input_revision_ids=target.input_revision_ids,
+            input_revision_ids=input_revision_ids,
             published_at=datetime.now(UTC),
         )
 

@@ -9,6 +9,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from style_rotation.catalog.framework_contract import FrameworkResearchPolicy
 from style_rotation.catalog.research_contract_types import (
     DatasetFieldRefSeed,
     DefenseAllocationPolicySeed,
@@ -27,10 +28,11 @@ from style_rotation.core.contract_types import StrictModel
 
 
 class DecisionScheduleSeed(StrictModel):
-    schedule_key: Literal["weekly", "monthly"]
-    frequency: Literal["weekly", "monthly"]
+    schedule_key: Literal["daily", "weekly", "monthly"]
+    frequency: Literal["daily", "weekly", "monthly"]
     observation_grid: Literal["market_environment_completed_session_daily"]
     decision_rule: Literal[
+        "every_completed_legal_market_session",
         "last_completed_session_of_iso_week",
         "last_completed_session_of_calendar_month",
     ]
@@ -753,6 +755,7 @@ class ResearchDefenseTimingPolicySeed(StrictModel):
 
 
 class ResearchMethodRegistry(StrictModel):
+    framework_runtime: FrameworkResearchPolicy | None = None
     schema_version: Literal["v0.24.research_methods.v8", "v0.25.research_methods.v1"]
     contract_kind: Literal["research_methods"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -783,10 +786,10 @@ class ResearchMethodRegistry(StrictModel):
         if self.market_timing_methods and self.schema_version != "v0.25.research_methods.v1":
             raise ValueError("Market timing requires the new Research Method schema")
         _unique("Decision Schedule", [item.schedule_key for item in self.decision_schedules])
-        if {item.schedule_key for item in self.decision_schedules} != {
-            "weekly",
-            "monthly",
-        }:
+        expected_schedules = (
+            {"daily", "weekly", "monthly"} if self.framework_runtime else {"weekly", "monthly"}
+        )
+        if {item.schedule_key for item in self.decision_schedules} != expected_schedules:
             raise ValueError("Research Methods must publish weekly and monthly schedules")
         _unique(
             "Market Execution Environment",

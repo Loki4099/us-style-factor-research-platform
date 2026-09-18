@@ -70,16 +70,25 @@ def current_release_manifest() -> CurrentReleaseManifest:
     )
     if document["schema"] != "migratory_bird.current_release.v2":
         raise ValueError("Current Release uses an unsupported schema")
-    if document["release_key"] != "MigratoryBird-v0.24":
-        raise ValueError("Current Release key is not MigratoryBird-v0.24")
-    if document["system_version"] != "0.24.0" or document["display_version"] != "v0.24":
-        raise ValueError("Current Release version fields differ from v0.24")
+    version = document["system_version"]
+    if version not in {"0.24.0", "0.25.0"}:
+        raise ValueError("Unsupported Current Release version")
+    display = "v" + version.removesuffix(".0")
+    if (
+        document["release_key"] != "MigratoryBird-" + display
+        or document["display_version"] != display
+    ):
+        raise ValueError("Current Release version fields differ")
     if document["api_contract_version"] != "v2":
         raise ValueError("Current Release API contract differs from v2")
-    if document["workspace_epoch"] != "MigratoryBird-v0.24":
-        raise ValueError("Current Release workspace epoch differs from v0.24")
-    if document["database_transition"] != "v024_database_baseline_active":
-        raise ValueError("Current Release must activate the fresh v0.24 database baseline")
+    if document["workspace_epoch"] != "MigratoryBird-" + display:
+        raise ValueError("Current Release workspace epoch differs")
+    transition = {
+        "0.24.0": "v024_database_baseline_active",
+        "0.25.0": "v025_verified_database_active",
+    }[version]
+    if document["database_transition"] != transition:
+        raise ValueError("Current Release database activation differs")
     binding = document["contract_release"]
     if not isinstance(binding, dict):
         raise ValueError("Current Release contract binding must be an object")
@@ -88,11 +97,9 @@ def current_release_manifest() -> CurrentReleaseManifest:
         {"manifest_path", "manifest_sha256"},
         scope="contract_release",
     )
-    if binding["manifest_path"] != "v0.24/contract_release.v0.24.0.json":
+    if binding["manifest_path"] != f"{display}/contract_release.v{version}.json":
         raise ValueError("Current Release points outside the canonical v0.24 contract release")
-    if not isinstance(binding["manifest_sha256"], str) or len(
-        binding["manifest_sha256"]
-    ) != 64:
+    if not isinstance(binding["manifest_sha256"], str) or len(binding["manifest_sha256"]) != 64:
         raise ValueError("Current Release contract manifest hash is invalid")
     if document["workers"] != ["api"]:
         raise ValueError("Current Release worker set differs from the v0.24 contract scope")
@@ -172,7 +179,10 @@ def require_current_database_runtime(operation: str) -> None:
     """Admit database mutations only through the activated v0.24 baseline."""
 
     current = current_release_manifest()
-    if current.database_transition != "v024_database_baseline_active":
+    if current.database_transition not in {
+        "v024_database_baseline_active",
+        "v025_verified_database_active",
+    }:
         raise RuntimeError(
             "v0.24_database_baseline_unavailable: "
             f"{operation} is blocked outside the active v0.24 baseline"

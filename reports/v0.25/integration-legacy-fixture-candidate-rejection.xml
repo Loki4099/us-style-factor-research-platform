@@ -1,0 +1,327 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="2.307" timestamp="2026-09-16T22:52:39.681289+08:00" hostname="ltq"><testcase classname="tests.integration.test_v024_database_baseline" name="test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane" time="1.175"><failure message="LookupError: Dataset revision is absent or lacks current Data Contract attestation">tmp_path = WindowsPath('C:/Users/17866/AppData/Local/Temp/pytest-of-17866/pytest-2573/test_v024_manual_history_and_p0')
+
+    @pytest.mark.integration
+    @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+    def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
+        tmp_path: Path,
+    ) -&gt; None:
+        psycopg_url = _reset()
+        assert DATABASE_URL is not None
+        engine = create_postgres_engine(DATABASE_URL)
+        repository = V024BaselineRepository(engine)
+        catalog = DataContractsCatalog.model_validate_json(
+            Path("v0.24/catalogs/data_contracts.v0.24.0.json").read_text(encoding="utf-8")
+        )
+        try:
+            definitions = repository.register_dataset_definitions(
+                catalog,
+                contract_release_sha256=CONTRACT_RELEASE_SHA256,
+                data_contract_sha256=DATA_CONTRACT_SHA256,
+            )
+            assert len(definitions) == 15
+    
+            payload = tmp_path / "reviewed-history.parquet"
+            payload.write_bytes(b"reviewed-history-fixture")
+            content_hash = hashlib.sha256(payload.read_bytes()).hexdigest()
+            import_manifest = QualifiedImportManifest(
+                source_system_key="migratorybird_v023_read_only",
+                source_release_key="us_sp500_historical_daily_free_research_v1:8",
+                source_schema_fingerprint="a" * 64,
+                extraction_fingerprint="b" * 64,
+                extracted_at=datetime(2026, 9, 3, tzinfo=UTC),
+                knowledge_cutoff_at=datetime(2026, 8, 28, tzinfo=UTC),
+                media_type="application/vnd.apache.parquet",
+                byte_count=payload.stat().st_size,
+                row_count=1,
+                object_uri="objects/qualified-import/reviewed-history.parquet",
+                content_hash=content_hash,
+                reconciliation_document={
+                    "status": "reconciled",
+                    "canonical_adjusted_columns": "recomputed_under_v0.24",
+                },
+                approval_document={
+                    "review_status": "approved",
+                    "reviewed_by": "integration-test",
+                    "provider_raw_claim": False,
+                    "provider_pit_claim": False,
+                    "known_limitations": ["retrospective_price_snapshot"],
+                },
+            )
+            import_id = repository.record_qualified_import(
+                import_manifest,
+                payload_path=payload,
+            )
+            repeated_import_id = repository.record_qualified_import(
+                import_manifest.model_copy(
+                    update={
+                        "extracted_at": datetime(2026, 9, 4, tzinfo=UTC),
+                        "knowledge_cutoff_at": datetime(2026, 8, 29, tzinfo=UTC),
+                    }
+                ),
+                payload_path=payload,
+            )
+            assert repeated_import_id == import_id
+    
+            security_sid = uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-security")
+            listing_sid = uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-listing")
+            sessions = pd.bdate_range(end="2026-08-28", periods=15)
+            ordinal = pd.Series(range(len(sessions)), dtype="float64")
+            frame = pd.DataFrame(
+                {
+                    "listing_sid": str(listing_sid),
+                    "security_sid": str(security_sid),
+                    "session_date": sessions,
+                    "open_adj": 100.0 + ordinal,
+                    "high_adj": 101.0 + ordinal,
+                    "low_adj": 99.0 + ordinal,
+                    "close_adj": 100.5 + ordinal,
+                    "adjustment_factor": 1.0,
+                    "volume_provider_split_normalized": 1_000_000.0 + ordinal,
+                    "source_as_of_at": datetime(2026, 9, 3, tzinfo=UTC),
+                }
+            ).set_index(["listing_sid", "session_date"])
+            revision_manifest = publish_market_daily_revision(
+                object_root=tmp_path / "objects",
+                manifest_root=tmp_path / "manifests",
+                dataset_key="market_daily_bar",
+                frame=frame,
+                generation_fingerprint="c" * 64,
+                schema_fingerprint="d" * 64,
+                cleaning_version_fingerprint="e" * 64,
+                source_identity_by_subject={str(listing_sid): (content_hash,)},
+            )
+            revision_id = repository.publish_dataset_revision(
+                revision_manifest,
+                knowledge_cutoff_at=datetime(2026, 8, 28, tzinfo=UTC),
+                inputs=(
+                    RevisionInput(
+                        input_kind="qualified_import_snapshot",
+                        input_id=import_id,
+                        input_fingerprint=content_hash,
+                        role="reviewed_history",
+                        ordinal=0,
+                    ),
+                ),
+            )
+            research_assessment_id = uuid.uuid4()
+            repository.record_dataset_assessment(
+                DatasetAssessment(
+                    quality_assessment_id=research_assessment_id,
+                    dataset_revision_id=revision_id,
+                    usage_profile="research_backtest",
+                    policy_key="daily_ohlcv_research_v0.24",
+                    policy_fingerprint="f" * 64,
+                    admission_status="passed",
+                    blocker_count=0,
+                    finding_document={"findings": []},
+                    disclosure_document={"historical_pit_claimed": False},
+                    assessed_at=datetime.now(UTC),
+                )
+            )
+            repository.record_dataset_assessment(
+                DatasetAssessment(
+                    quality_assessment_id=uuid.uuid4(),
+                    dataset_revision_id=revision_id,
+                    usage_profile="production_current",
+                    policy_key="daily_ohlcv_production_v0.24",
+                    policy_fingerprint="1" * 64,
+                    admission_status="blocked",
+                    blocker_count=1,
+                    finding_document={"findings": ["fixture_not_fresh"]},
+                    disclosure_document={"freshness": "blocked"},
+                    assessed_at=datetime.now(UTC),
+                )
+            )
+    
+            _seed_passing_research_asset_release(
+                psycopg_url,
+                security_sid=security_sid,
+                listing_sid=listing_sid,
+                revision_id=revision_id,
+                dataset_assessment_id=research_assessment_id,
+                qualified_import_id=import_id,
+            )
+            fixed_membership = repository.publish_fixed_membership(
+                universe_key="us_etf_fixture",
+                methodology_document={
+                    "selection": "fixed",
+                    "time_local_entry": "first_supported_market_session_per_security",
+                },
+                members=(
+                    FixedMembershipRow(
+                        security_sid=security_sid,
+                        effective_from=datetime(2026, 1, 1).date(),
+                        effective_to=None,
+                        source_fingerprint="9" * 64,
+                    ),
+                ),
+                knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+                coverage_end=datetime(2026, 8, 28).date(),
+                qualified_import_snapshot_id=import_id,
+            )
+            assert not fixed_membership.reused
+            assert repository.publish_fixed_membership(
+                universe_key="us_etf_fixture",
+                methodology_document={
+                    "selection": "fixed",
+                    "time_local_entry": "first_supported_market_session_per_security",
+                },
+                members=(
+                    FixedMembershipRow(
+                        security_sid=security_sid,
+                        effective_from=datetime(2026, 1, 1).date(),
+                        effective_to=None,
+                        source_fingerprint="9" * 64,
+                    ),
+                ),
+                knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+                coverage_end=datetime(2026, 8, 28).date(),
+                qualified_import_snapshot_id=import_id,
+            ).reused
+            production_assessment_id = uuid.uuid4()
+            repository.record_dataset_assessment(
+                DatasetAssessment(
+                    quality_assessment_id=production_assessment_id,
+                    dataset_revision_id=revision_id,
+                    usage_profile="production_current",
+                    policy_key="daily_ohlcv_production_fixture_pass_v0.24",
+                    policy_fingerprint="2" * 64,
+                    admission_status="passed",
+                    blocker_count=0,
+                    finding_document={"findings": []},
+                    disclosure_document={"freshness": "fixture_current"},
+                    assessed_at=datetime.now(UTC),
+                )
+            )
+            production_time = datetime.now(UTC)
+            production = repository.publish_production_asset_pool(
+                universe_definition_id=fixed_membership.universe_definition_id,
+                membership_revision_id=fixed_membership.membership_revision_id,
+                bindings=(
+                    ResearchAssetBinding(
+                        dataset_role="valuation_market",
+                        data_category="daily_ohlcv_market_bar",
+                        dataset_key="market_daily_bar",
+                        dataset_revision_id=revision_id,
+                        quality_assessment_id=production_assessment_id,
+                    ),
+                ),
+                eligibility=(
+                    ProductionEligibilityRow(
+                        security_sid=security_sid,
+                        listing_sid=listing_sid,
+                        is_current_member=True,
+                        is_quotable=True,
+                        is_tradable=True,
+                        freshness_state="fresh",
+                    ),
+                ),
+                observed_at=production_time,
+                knowledge_cutoff_at=production_time,
+                coverage_start=date(2026, 1, 1),
+                coverage_end=date(2026, 8, 28),
+                disclosure_document={"fixture": True},
+                activation_channel="production_us_etf_fixture",
+            )
+            assert (
+                repository.compare_and_swap_asset_pool_head(
+                    usage_profile="production_current",
+                    activation_channel="production_us_etf_fixture",
+                    asset_pool_revision_id=production.asset_pool_revision_id,
+                    expected_generation=None,
+                )
+                == 1
+            )
+            release_id = uuid.uuid5(uuid.NAMESPACE_URL, "v024-test-asset-release")
+            assert (
+                repository.compare_and_swap_asset_pool_head(
+                    usage_profile="research_backtest",
+                    activation_channel="research_default",
+                    asset_pool_revision_id=release_id,
+                    expected_generation=None,
+                )
+                == 1
+            )
+            with pytest.raises(RuntimeError, match="compare_and_swap_conflict"):
+                repository.compare_and_swap_asset_pool_head(
+                    usage_profile="research_backtest",
+                    activation_channel="research_default",
+                    asset_pool_revision_id=release_id,
+                    expected_generation=0,
+                )
+    
+            asset_pools = AssetPoolService(engine)
+            production_pool = asset_pools.resolve(
+                profile="production_current",
+                activation_channel="production_us_etf_fixture",
+            )
+            assert production_pool.head_generation == 1
+            assert production_pool.available_security_sids == frozenset({security_sid})
+            assert production_pool.binding("valuation_market").dataset_revision_id == revision_id
+&gt;           loaded = asset_pools.load_dataset(
+                production_pool,
+                role="valuation_market",
+                data_root=tmp_path,
+            )
+
+tests\integration\test_v024_database_baseline.py:347: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+src\style_rotation\data\asset_pool.py:706: in load_dataset
+    frame = self._dataset_reader.read(
+src\style_rotation\data\revision\reader.py:120: in read
+    location = self._resolve_location(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = &lt;style_rotation.data.revision.reader.DatasetRevisionReader object at 0x0000028C14C3EA20&gt;
+
+    def _resolve_location(
+        self,
+        *,
+        dataset_revision_id: uuid.UUID,
+        revision_fingerprint: str,
+        data_root: Path,
+    ) -&gt; _DatasetLocation:
+        root = data_root.resolve()
+        with self._engine.connect() as connection:
+            identity = (
+                connection.execute(
+                    select(
+                        _REVISION.c.dataset_revision_id,
+                        _REVISION.c.revision_fingerprint,
+                        _REVISION.c.dataset_key,
+                        _DEFINITION.c.definition_fingerprint,
+                        _ATTESTATION.c.dataset_definition_fingerprint,
+                    )
+                    .join(_DEFINITION, _DEFINITION.c.dataset_key == _REVISION.c.dataset_key)
+                    .join(
+                        _ATTESTATION,
+                        and_(
+                            _ATTESTATION.c.dataset_key == _DEFINITION.c.dataset_key,
+                            _ATTESTATION.c.data_contract_sha256
+                            == self._data_contract_sha256,
+                        ),
+                    )
+                    .where(_REVISION.c.dataset_revision_id == dataset_revision_id)
+                )
+                .mappings()
+                .one_or_none()
+            )
+            locator_row = (
+                connection.execute(
+                    select(_LOCATOR).where(
+                        _LOCATOR.c.dataset_revision_id == dataset_revision_id
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+        locator: dict[str, object] | None = (
+            None if locator_row is None else dict(locator_row)
+        )
+        if identity is None:
+&gt;           raise LookupError(
+                "Dataset revision is absent or lacks current Data Contract attestation"
+            )
+E           LookupError: Dataset revision is absent or lacks current Data Contract attestation
+
+src\style_rotation\data\revision\reader.py:195: LookupError</failure></testcase></testsuite></testsuites>

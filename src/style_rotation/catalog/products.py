@@ -135,7 +135,10 @@ class ProductPromotionSeed(StrictModel):
     transaction: Literal["atomically_create_product_version_and_product_owned_research_evidence"]
     evidence_transfer: Literal["copy_and_verify_never_retain_a_required_experiment_fk"]
     experiment_after_success: Literal["may_expire_without_affecting_the_product"]
-    branch_cohort: Literal["exactly_one_decision_schedule_with_both_required_cost_profiles"]
+    branch_cohort: Literal[
+        "exactly_one_decision_schedule_with_both_required_cost_profiles",
+        "exactly_one_framework_frequency_pair_with_both_required_cost_profiles",
+    ]
     membership_admission: Literal[
         "source_experiment_membership_evidence_and_warnings_are_preserved_without_product_requalification"
     ]
@@ -247,7 +250,9 @@ class ProductDeploymentSeed(StrictModel):
         "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version"
     ]
     activation_permission: Literal["user_controlled_and_never_blocked_by_quality_warnings"]
-    schedule_source: Literal["research_methods_decision_schedule"]
+    schedule_source: Literal[
+        "research_methods_decision_schedule", "union_of_explicit_framework_frequencies"
+    ]
     production_binding: Literal[
         "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version"
     ]
@@ -277,7 +282,10 @@ class ProductDeploymentSeed(StrictModel):
 
 class ProductModelRefreshSeed(StrictModel):
     persisted_state_dataset: DatasetContractRef
-    supervised_refresh: Literal["retrain_only_when_the_bound_weekly_or_monthly_decision_is_due"]
+    supervised_refresh: Literal[
+        "retrain_only_when_the_bound_weekly_or_monthly_decision_is_due",
+        "pinned_training_preset_on_each_due_framework_decision",
+    ]
     deterministic_refresh: Literal["no_fitted_state_required"]
     training_batch_retention: Literal["ephemeral_until_the_atomic_recommendation_attempt_finishes"]
     state_publication: Literal[
@@ -418,6 +426,21 @@ class ProductTimingRuntimeSeed(StrictModel):
         return self
 
 
+class ProductFrameworkRuntimeSeed(StrictModel):
+    configuration_schema: Literal["migratory_bird.product_framework_configuration.v0.25"]
+    input_binding: Literal["investment_and_each_signal_source_pinned_independently"]
+    execution: Literal[
+        "shared_framework_target_engine_and_original_product_publication_transaction"
+    ]
+    evidence: Literal["both_costs_full_paths_targets_trades_holdings_metrics_models_and_lineage"]
+    retirement: Literal[
+        "verified_archive_of_all_versions_then_unchanged_product_guard_and_dependency_order"
+    ]
+    substitution: Literal[
+        "explicit_new_experiment_with_original_and_replacement_recorded_never_relabel_original"
+    ]
+
+
 class ProductRegistry(StrictModel):
     schema_version: Literal["v0.24.products.v3", "v0.25.products.v1"]
     contract_kind: Literal["products"]
@@ -434,6 +457,7 @@ class ProductRegistry(StrictModel):
     failure_policy: ProductFailurePolicySeed
     deployment_candidates: tuple[RotationProductCandidateSeed, ...] = ()
     timing_runtime: ProductTimingRuntimeSeed | None = None
+    framework_runtime: ProductFrameworkRuntimeSeed | None = None
 
     @model_validator(mode="after")
     def validate_candidates(self) -> ProductRegistry:
@@ -546,7 +570,9 @@ class ProductRegistry(StrictModel):
             str(item["schedule_key"])
             for item in _mapping_items(research_methods, "decision_schedules")
         }
-        if schedules != {"weekly", "monthly"}:
+        if schedules != (
+            {"daily", "weekly", "monthly"} if self.framework_runtime else {"weekly", "monthly"}
+        ):
             raise ValueError("Product requires the canonical weekly and monthly schedules")
         backtest = research_methods.get("backtest_policy")
         if not isinstance(backtest, Mapping):

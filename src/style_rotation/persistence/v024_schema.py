@@ -997,7 +997,7 @@ product_version = Table(
         name="evidence_hash",
     ),
     CheckConstraint(HASH_CHECK.format(column="semantic_fingerprint"), name="semantic_hash"),
-    CheckConstraint("decision_schedule_key IN ('weekly','monthly')", name="schedule"),
+    CheckConstraint("decision_schedule_key IN ('daily','weekly','monthly')", name="schedule"),
     CheckConstraint(
         "production_usage_profile_key = 'production_current'",
         name="production_profile",
@@ -1096,7 +1096,7 @@ product_research_evidence = Table(
     ),
     UniqueConstraint("product_version_id"),
     CheckConstraint("dataset_key = 'product_research_evidence_daily'", name="dataset_key"),
-    CheckConstraint("decision_schedule_key IN ('weekly','monthly')", name="schedule"),
+    CheckConstraint("decision_schedule_key IN ('daily','weekly','monthly')", name="schedule"),
     CheckConstraint("coverage_end >= coverage_start", name="coverage_order"),
     CheckConstraint("row_count > 0", name="row_count_positive"),
     CheckConstraint(HASH_CHECK.format(column="source_plan_fingerprint"), name="plan_hash"),

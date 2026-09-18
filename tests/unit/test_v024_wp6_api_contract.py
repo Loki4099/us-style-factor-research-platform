@@ -400,3 +400,21 @@ def test_product_catalog_and_manual_recommendation_use_current_typed_api() -> No
     assert run.json()["status"] == "completed"
     assert run.json()["reused"] is True
     assert run.json()["product_recommendation_id"] == ("44444444-4444-4444-8444-444444444444")
+
+
+def test_production_refresh_failure_returns_public_retryable_error() -> None:
+    from style_rotation.data.refresh.production_current import ProductionCurrentRefreshError
+
+    class FailingRecommendations:
+        def run_due(self, product_key: str) -> ProductRecommendationRunResult:
+            raise ProductionCurrentRefreshError("production_refresh_process_failed")
+
+    app = create_app(
+        _Reader(), actor_context=_FullActor(),
+        product_recommendations=FailingRecommendations(),
+    )
+    with TestClient(app) as client:
+        response = client.post("/api/v2/current/products/weekly_etf/run")
+    assert response.status_code == 503
+    assert response.json()["code"] == "production_refresh_process_failed"
+    assert "Traceback" not in response.text

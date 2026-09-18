@@ -1,0 +1,27 @@
+{
+  "kind": "historical_evidence_file_recovery_not_product_deployment",
+  "database_rows_modified": false,
+  "original_source": "SignalAnalysis(American)/data/v024/product-evidence",
+  "recovered_files": [
+    {
+      "relative_path": "sp500_mom12_7_raw_defense/35751e2de80fbe025dab7011ba16933518c18cf9ab42f8584e7c87bc65fd341d/manifest.json",
+      "sha256": "693b9c147e0d379431154cea88cb73f3965f239f661d3889c41477ed0ac8df4a"
+    },
+    {
+      "relative_path": "sp500_mom12_7_ridge_h5_defense/090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d/manifest.json",
+      "sha256": "5a3087bee622389295f7e49e922cea855de8f2d970e1214fe35de6fb1ee01d42"
+    },
+    {
+      "relative_path": "sp500_sumd30_tr252_lgbm_h10_defense/2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4/manifest.json",
+      "sha256": "52d37dc5b1a1cb2d6216d3e7bcada8d65c227b4a79f45b0e7ecfeb5ba3588c7e"
+    },
+    {
+      "relative_path": "sp500_mom12_7_ridge_h5_defense/090df0e30c4ff13a824f88109f82e1758ccd715190ced5ceff4cbb615c07465d/model-states/ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869.json",
+      "sha256": "ff1df5953eb644e971af63f8bd91af100c06643366780760a024a37e55944869"
+    },
+    {
+      "relative_path": "sp500_sumd30_tr252_lgbm_h10_defense/2788a1c17ab4324e12af55dfe56b25617f0b548042c56214f8c6ddd358531ca4/model-states/694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4.json",
+      "sha256": "694006c77db1719b4b6541d7fd58a78fb2d72dd7bf5ed61a898c9d53494e98c4"
+    }
+  ]
+}

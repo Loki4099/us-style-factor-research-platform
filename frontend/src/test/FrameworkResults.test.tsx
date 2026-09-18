@@ -42,3 +42,27 @@ test("comparison and deep-linked detail use server metrics and only download ful
   expect(fetcher.mock.calls.filter(([u])=>String(u)===endpoint)).toHaveLength(1);
   click.mockRestore();
 });
+
+
+test("switching promotable paths removes previous evidence and resets promotion form", async () => {
+  await i18n.changeLanguage("zh-CN");
+  sessionStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({}, {status:404})));
+  const client = new QueryClient({defaultOptions:{queries:{retry:false, staleTime:Infinity}}});
+  client.setQueryData(["framework-task",task], {task_id:task,status:"completed",stage:"completed",completed_units:2,total_units:2,product_promotion_allowed:true});
+  const paths = [path, "77777777-7777-4777-8777-777777777777"];
+  client.setQueryData(["framework-result",task], {paths:paths.map((result_id,i)=>({result_id,cross_frequency:i ? "monthly" : "daily",timing_frequency:null,cost_profile:"standard_10bps_per_side",cagr:.1,sharpe_ratio:1,maximum_drawdown:-.1,sessions:10}))});
+  for (const result_id of paths) client.setQueryData(["framework-detail",task,result_id], {
+    task_id:task,result_id,configuration:{selection:frameworkSelection(blankFramework()),maximum_signal_age_days:10},provenance:{},execution_summary:{},targets:[],timing_trace:[],recent_trades:[],
+    performance:{quality_status:"passed",total_path_points:1,returned_path_points:1,series:[{session_date:"2020-01-02",gross_nav:1,net_nav:1,benchmark_nav:1,drawdown:0}],windows:[],execution_stats:{session_count:0,decision_count:0,trade_count:0,unique_traded_security_count:0}},
+  });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/experiments?framework_task=${task}&framework_result=${path}`]}><FrameworkExperimentsPage/></MemoryRouter></QueryClientProvider>);
+  expect(await screen.findByRole("heading",{name:"晋级为产品"})).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("textbox",{name:"产品名称"}), {target:{value:"First result only"}});
+  fireEvent.click(screen.getAllByRole("button",{name:"查看完整表现"})[1]);
+  await waitFor(()=>expect(screen.getByText("横截面 月 · 择时 — · 10 bps")).toBeInTheDocument());
+  expect(screen.queryByText("横截面 日 · 择时 — · 10 bps")).not.toBeInTheDocument();
+  expect(screen.getAllByRole("button",{name:"下载完整回测证据"})).toHaveLength(1);
+  expect(screen.getAllByRole("heading",{name:"晋级为产品"})).toHaveLength(1);
+  expect(screen.getByRole("textbox",{name:"产品名称"})).toHaveValue("");
+});

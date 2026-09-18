@@ -47,10 +47,10 @@ def main() -> int:
         raise ValueError("FRED DGS3MO response is empty")
 
     output_root = args.output_root.resolve()
-    raw_path = output_root / "raw" / "dgs3mo.csv"
+    content_hash = hashlib.sha256(payload).hexdigest()
+    raw_path = output_root / "raw" / f"{content_hash}.csv"
     raw_path.parent.mkdir(parents=True, exist_ok=True)
     raw_path.write_bytes(payload)
-    content_hash = hashlib.sha256(payload).hexdigest()
     frame = parse_fred_rate_payload(
         payload,
         series_key="dgs3mo_daily",
@@ -167,10 +167,11 @@ def main() -> int:
 
     asset_pools = AssetPoolService(engine)
     activated: dict[str, str] = {}
-    for channel in (
+    channels = () if args.dataset_only else (
         "research_us_etf_exact20",
         "research_us_stock_sp500_historical",
-    ):
+    )
+    for channel in channels:
         pool = asset_pools.resolve(profile="research_backtest", activation_channel=channel)
         benchmark = pool.binding("benchmark_market")
         bindings = [
@@ -256,6 +257,7 @@ def main() -> int:
             {
                 "status": "published",
                 "dataset_revision_id": str(revision_id),
+                "quality_assessment_id": str(assessment_id),
                 "revision_fingerprint": manifest.revision_fingerprint,
                 "coverage_start": manifest.coverage_start.isoformat(),
                 "coverage_end": manifest.coverage_end.isoformat(),
@@ -270,6 +272,8 @@ def main() -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--database-url", required=True)
+    parser.add_argument("--dataset-only", action="store_true",
+                        help="Publish immutable rate data without changing research pool heads.")
     parser.add_argument(
         "--contract",
         type=Path,

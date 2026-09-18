@@ -22,9 +22,14 @@ def main() -> None:
     registry = FactorRegistry.model_validate(
         json.loads(args.registry.read_text(encoding="utf-8"))
     )
+    document = registry.model_dump(mode="json")
+    # The historical v0.24 document predates this optional v0.25 field.
+    # Preserve its original canonical bytes; active v0.25 bindings remain serialized.
+    if document.get("framework_inputs") is None:
+        document.pop("framework_inputs", None)
     payload = (
         json.dumps(
-            registry.model_dump(mode="json"),
+            document,
             ensure_ascii=False,
             indent=2,
             sort_keys=True,

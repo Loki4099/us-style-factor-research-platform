@@ -7,6 +7,7 @@ from typing import Literal, Self, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from style_rotation.catalog.framework_contract import FrameworkInputPolicy
 from style_rotation.core.canonical import sha256_hexdigest
 
 
@@ -55,9 +56,7 @@ class AssetInventoryPolicy(StrictModel):
         "configuration_specific_readiness_is_owned_by_research_or_product_runtime"
     ]
     unsupported_asset_claims: Literal["forbidden"]
-    instrument_extensibility: Literal[
-        "open_operational_family_key_without_schema_change"
-    ]
+    instrument_extensibility: Literal["open_operational_family_key_without_schema_change"]
     data_category_extensibility: Literal[
         "new_versioned_category_contract_without_asset_identity_schema_change"
     ]
@@ -73,12 +72,8 @@ class AssetIdentityPolicy(StrictModel):
     terminal_security: Literal["retained_with_history_and_lifecycle_not_deleted"]
     runtime_coordinate: Literal["listing_market_key_plus_security_instrument_family"]
     market_key_policy: Literal["open_canonical_operational_key"]
-    instrument_family_policy: Literal[
-        "open_canonical_execution_family_not_descriptive_taxonomy"
-    ]
-    descriptive_metadata_policy: Literal[
-        "separate_optional_information_never_an_execution_gate"
-    ]
+    instrument_family_policy: Literal["open_canonical_execution_family_not_descriptive_taxonomy"]
+    descriptive_metadata_policy: Literal["separate_optional_information_never_an_execution_gate"]
     legacy_asset_id: Literal["forbidden"]
 
 
@@ -187,7 +182,8 @@ class AssetDownstreamOutputContract(StrictModel):
 
 
 class AssetContracts(StrictModel):
-    schema_version: Literal["v0.24.asset_contracts.v5"]
+    framework_inputs: FrameworkInputPolicy | None = None
+    schema_version: Literal["v0.24.asset_contracts.v5", "v0.25.asset_contracts.v1"]
     contract_kind: Literal["assets"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     purpose: str = Field(min_length=1)

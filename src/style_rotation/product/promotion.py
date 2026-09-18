@@ -416,6 +416,8 @@ class ProductPromotionService:
         self,
         prepared: _PreparedPromotion,
         paths: Mapping[str, pd.DataFrame],
+        *,
+        attachments: Mapping[str, bytes] | None = None,
     ) -> _PreparedPromotion:
         fingerprint = prepared.version.semantic_fingerprint
         relative_root = Path(prepared.version.stable_product_key) / fingerprint
@@ -439,6 +441,25 @@ class ProductPromotionService:
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = Path(tempfile.mkdtemp(prefix=f".{fingerprint}.", dir=target.parent))
         try:
+            expected_attachments = prepared.evidence.resolved_configuration.get(
+                "complete_evidence_files", {}
+            )
+            if not isinstance(expected_attachments, dict):
+                raise ProductPromotionError("product_evidence_attachment_manifest_invalid")
+            for name, payload in (attachments or {}).items():
+                if Path(name).name != name or name in {
+                    "manifest.json",
+                    *[f"{c}.parquet" for c in _COST_PROFILES],
+                }:
+                    raise ProductPromotionError("product_evidence_attachment_name_invalid")
+                if (
+                    not isinstance(expected_attachments, dict)
+                    or expected_attachments.get(name) != hashlib.sha256(payload).hexdigest()
+                ):
+                    raise ProductPromotionError("product_evidence_attachment_hash_mismatch")
+                (temporary / name).write_bytes(payload)
+            if set(attachments or {}) != set(expected_attachments):
+                raise ProductPromotionError("product_evidence_attachment_missing")
             partitions: list[ProductResearchEvidencePartition] = []
             for cost in _COST_PROFILES:
                 filename = f"{cost}.parquet"
@@ -1010,6 +1031,13 @@ def _load_existing_evidence(
         path = (root / item.object_uri).resolve()
         if not path.is_relative_to(root) or _file_sha256(path) != item.payload_hash:
             raise ProductPromotionError("product_promotion_existing_payload_failed_verification")
+    attachment_hashes = prepared.evidence.resolved_configuration.get("complete_evidence_files", {})
+    if not isinstance(attachment_hashes, dict):
+        raise ProductPromotionError("product_evidence_attachment_manifest_invalid")
+    for name, expected_hash in attachment_hashes.items():
+        attachment = (target / name).resolve()
+        if attachment.parent != target.resolve() or _file_sha256(attachment) != expected_hash:
+            raise ProductPromotionError("product_evidence_attachment_failed_verification")
     promoted_at = datetime.fromisoformat(str(document["promoted_at"]))
     evidence = prepared.evidence.model_copy(
         update={

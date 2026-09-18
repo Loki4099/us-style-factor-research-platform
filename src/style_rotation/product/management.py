@@ -11,11 +11,11 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, delete, insert, select, update
+from sqlalchemy import Engine, delete, insert, inspect, select, update
 from sqlalchemy.engine import Connection
 
 from style_rotation.catalog.research_methods import current_research_method_registry
@@ -383,6 +383,10 @@ class ProductManagementService:
             )
             if version is None:
                 raise ProductManagementError("product_version_not_found")
+            from style_rotation.config.runtime_release import runtime_contract_release
+            if (runtime_contract_release().manifest.contract_version == "0.25.0"
+                and "framework_selection" not in version["resolved_configuration"]):
+                raise ProductManagementError("historical_product_requires_framework_redeployment")
             promotion = version["resolved_configuration"].get("rotation_promotion", {})
             if promotion.get("deployment_grade") == "RESEARCH_ONLY":
                 raise ProductManagementError("product_research_only_cannot_activate")
@@ -511,6 +515,30 @@ class ProductManagementService:
             target.replace(tombstone)
         try:
             with self._engine.begin() as connection:
+                versions = tuple(
+                    connection.scalars(
+                        select(_VERSION.c.product_version_id).where(
+                            _VERSION.c.product_definition_id == definition_id
+                        )
+                    )
+                )
+                version_keys = {str(v) for v in versions}
+                for row in connection.execute(select(_VERSION)).mappings():
+                    if row["product_definition_id"] == definition_id:
+                        continue
+                    timing = row["resolved_configuration"].get("market_timing", {})
+                    if timing.get("parent_product_version_id") in version_keys:
+                        raise ProductManagementError(
+                            "product_retirement_requires_dependent_products_first"
+                        )
+                from style_rotation.product.timing import TIMING_METADATA
+
+                for name in ("timing_daily_state", "timing_configuration"):
+                    table = TIMING_METADATA.tables[f"product.{name}"]
+                    if inspect(connection).has_table(name, schema="product"):
+                        connection.execute(
+                            delete(table).where(table.c.product_version_id.in_(version_keys))
+                        )
                 removed = connection.execute(
                     delete(_DEFINITION).where(_DEFINITION.c.product_definition_id == definition_id)
                 )
@@ -846,6 +874,35 @@ def _method_snapshot(configuration: dict[str, object]) -> ProductMethodSnapshot:
         for key in factor_ids
         if (item := factors_by_id.get(key)) is not None
     )
+    framework = configuration.get("framework_selection")
+    if isinstance(framework, dict):
+        branches = cast(list[dict[str, object]], framework["branches"])
+        return ProductMethodSnapshot(
+            factors=factors,
+            signals=tuple(cast(dict[str, object], b["signals"]) for b in branches),
+            model={
+                "name": " / ".join(
+                    str(
+                        cast(dict[str, Any], cast(dict[str, Any], b["signals"])["model"])[
+                            "family_key"
+                        ]
+                    )
+                    for b in branches
+                ),
+                "branches": branches,
+            },
+            strategy={
+                "name": " / ".join(str(b["framework"]) for b in branches),
+                "parameters": framework,
+                "framework_configuration": {
+                    "selection": framework,
+                    "maximum_signal_age_days": configuration["maximum_signal_age_days"],
+                },
+                "substitution_note": configuration.get("substitution_note"),
+                "predecessor": configuration.get("predecessor"),
+            },
+            defense=None,
+        )
     signal_rows = configuration.get("selected_signal_bindings", ())
     signals = tuple(cast(list[dict[str, object]], signal_rows))
     model_request = cast(dict[str, object], configuration.get("model_request", {}))

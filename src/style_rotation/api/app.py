@@ -97,7 +97,10 @@ from style_rotation.config.current_release import validate_current_release_repos
 from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.config.settings import get_settings
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService
-from style_rotation.data.refresh.production_current import ProductionCurrentRefreshCommand
+from style_rotation.data.refresh.production_current import (
+    ProductionCurrentRefreshCommand,
+    ProductionCurrentRefreshError,
+)
 from style_rotation.experiment.compilation import ExperimentCompilationError, ExperimentCompiler
 from style_rotation.experiment.framework_session import FrameworkSessionService
 from style_rotation.experiment.market_environment import (
@@ -140,6 +143,11 @@ from style_rotation.factor.library_contracts import OperatorSpec
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.persistence.database import database_status_from_engine
 from style_rotation.persistence.session import create_postgres_engine
+from style_rotation.product.archive import (
+    ProductArchiveError,
+    ProductArchiveReceipt,
+    ProductArchiveService,
+)
 from style_rotation.product.management import ProductManagementError, ProductManagementService
 from style_rotation.product.persistence import ProductDefinitionSeed
 from style_rotation.product.promotion import (
@@ -304,6 +312,11 @@ def create_app(
     enable_product_timing_scheduler: bool = False,
 ) -> FastAPI:
     """Build the only executable MigratoryBird v0.24 HTTP application."""
+    if reader is None:
+        from style_rotation.config.current_release import current_release_manifest
+        if current_release_manifest().system_version == "0.25.0":
+            from style_rotation.runtime.application import compose_active
+            return compose_active()
     if enable_product_timing_scheduler and product_timing is None:
         raise ValueError("timing_scheduler_requires_an_explicit_service")
 
@@ -340,6 +353,7 @@ def create_app(
         recommendation_service_instance = ProductRecommendationService(
             application_engine,
             compiler=production.compiler,
+            framework_sessions=production.framework_sessions,
             run_contexts=production.run_contexts,
             factors=production.factors,
             signals=production.signals,
@@ -454,10 +468,10 @@ def create_app(
                 application_engine.dispose()
 
     app = FastAPI(
-        title="MigratoryBird v0.24 Research API",
+        title=f"{runtime_release.manifest.release_key} Research API",
         version=runtime_release.manifest.contract_version,
         description=(
-            "The sole v0.24 Asset Pool, Factor, Research Method, ephemeral "
+            "The sole Asset Pool, Factor, Research Method, ephemeral "
             "Experiment and Product promotion interface."
         ),
         docs_url="/api/v2/docs",
@@ -480,6 +494,10 @@ def create_app(
             framework_sessions,
             actor=lambda: require_actor_role(actor_context, required_role="researcher"),
             mutation=require_research_mutation,
+            promotions=product_promotions
+            if isinstance(product_promotions, ProductPromotionService)
+            else None,
+            product_mutation=require_product_mutation,
         )
     )
     app.state.framework_sessions = framework_sessions
@@ -608,6 +626,16 @@ def create_app(
             message_key="not_found" if status == 404 else "conflict",
         )
 
+    @app.exception_handler(ProductionCurrentRefreshError)
+    async def production_refresh_error(
+        request: Request, error: ProductionCurrentRefreshError
+    ) -> JSONResponse:
+        return error_response(
+            request, status_code=503,
+            code=domain_error_code(error, fallback="production_refresh_unavailable"),
+            message_key="conflict",
+        )
+
     @app.exception_handler(ProductRecommendationError)
     async def product_recommendation_error(
         request: Request, error: ProductRecommendationError
@@ -628,8 +656,18 @@ def create_app(
             message_key="conflict",
         )
 
+    @app.exception_handler(ProductArchiveError)
+    async def product_archive_error(request: Request, error: ProductArchiveError) -> JSONResponse:
+        LOGGER.warning("Product archive rejected request_id=%s: %s", request_id(request), error)
+        return error_response(
+            request, status_code=409,
+            code="product_" + str(error).partition(":")[0],
+            message_key="conflict",
+        )
+
     @app.exception_handler(ValueError)
     async def value_error(request: Request, _error: ValueError) -> JSONResponse:
+        LOGGER.warning("Invalid request request_id=%s", request_id(request), exc_info=_error)
         return error_response(
             request,
             status_code=422,
@@ -1347,6 +1385,41 @@ def create_app(
             context=context(),
         )
 
+    def archives() -> ProductArchiveService:
+        service = management_service()
+        return ProductArchiveService(service._engine, product_root=service._product_root)
+
+    @app.post(
+        "/api/v2/current/product-archives",
+        response_model=ProductArchiveReceipt,
+        tags=["product-current"],
+    )
+    def archive_products() -> ProductArchiveReceipt:
+        require_actor_role(actor_context, required_role="operator")
+        require_product_mutation()
+        return archives().create()
+
+    @app.get(
+        "/api/v2/current/product-archives/{archive_id}",
+        response_model=ProductArchiveReceipt,
+        tags=["product-current"],
+    )
+    def verify_product_archive(archive_id: str) -> ProductArchiveReceipt:
+        require_actor_role(actor_context, required_role="operator")
+        return archives().verify(archive_id)
+
+    @app.get("/api/v2/current/product-archives/{archive_id}/download", tags=["product-current"])
+    def download_product_archive(archive_id: str) -> FileResponse:
+        require_actor_role(actor_context, required_role="operator")
+        store = archives()
+        receipt = store.verify(archive_id)
+        return FileResponse(
+            store.path(archive_id),
+            media_type="application/zip",
+            filename=f"products-{archive_id}.zip",
+            headers={"X-Archive-SHA256": receipt.archive_sha256},
+        )
+
     @app.delete(
         "/api/v2/current/products/{product_key}",
         status_code=204,
@@ -1358,6 +1431,7 @@ def create_app(
     ) -> Response:
         require_actor_role(actor_context, required_role="operator")
         require_product_mutation()
+        archives().require_unchanged_product(request.archive_id, product_key)
         management_service().retire(product_key, confirmation=request.confirmation)
         return Response(status_code=204)
 
@@ -1462,5 +1536,9 @@ def create_app(
                     detail={"code": "static_resource_not_found"},
                 )
             return FileResponse(static_dir / "index.html")
+
+    if runtime_release.manifest.contract_version == "0.25.0":
+        from style_rotation.api.release_routes import retire_legacy_writes
+        retire_legacy_writes(app)
 
     return app

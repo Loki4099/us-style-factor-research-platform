@@ -228,6 +228,9 @@ function installApi(timing = false, catalogItems: Array<Record<string, unknown>>
         failure_code: null,
       });
     }
+    if (url === "/api/v2/current/product-archives" && method === "POST") {
+      return Response.json({archive_id: "a".repeat(64), archive_sha256: "b".repeat(64), verified: true, product_keys: [PRODUCT_KEY], file_count: 4, byte_count: 100});
+    }
     if (url === `/api/v2/current/products/${PRODUCT_KEY}` && method === "DELETE") {
       retired = true;
       return new Response(null, { status: 204 });
@@ -306,13 +309,15 @@ test("Product retirement submits the exact confirmation and clears stale detail"
   expect(retire).toBeDisabled();
 
   fireEvent.change(confirmation, { target: { value: PRODUCT_KEY } });
-  expect(retire).toBeEnabled();
+  expect(retire).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", {name: /归档并核验全部产品/}));
+  await waitFor(() => expect(retire).toBeEnabled());
   fireEvent.click(retire);
 
   await waitFor(() => expect(calls).toContainEqual({
     url: `/api/v2/current/products/${PRODUCT_KEY}`,
     method: "DELETE",
-    body: JSON.stringify({ confirmation: PRODUCT_KEY }),
+    body: JSON.stringify({ confirmation: PRODUCT_KEY, archive_id: "a".repeat(64) }),
   }));
   expect(await screen.findByRole("heading", { name: "还没有产品" })).toBeInTheDocument();
   expect(screen.queryByText("操作失败")).not.toBeInTheDocument();
@@ -382,4 +387,26 @@ test("an active product can activate a different selected version without runnin
   render(<App />);
   expect(await screen.findByRole("button", { name: "激活此版本 · v2" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "立即生成推荐" })).toBeDisabled();
+});
+
+
+test("framework version ignores a legacy timing binding for the same product", async () => {
+  installApi(true);
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    if (String(input).startsWith(`/api/v2/current/products/${PRODUCT_KEY}?`)) {
+      const body = await response.json();
+      body.method.strategy.framework_configuration = {selection: {
+        investment: {activation_channel: "production_us_etf_exact20", selection: {mode: "all_pool"}},
+        branches: [],
+      }};
+      return Response.json(body);
+    }
+    return response;
+  });
+  render(<App />);
+  expect(await screen.findByRole("heading", {name: "上游配置总览"})).toBeInTheDocument();
+  expect(screen.getByRole("button", {name: "立即生成推荐"})).toBeEnabled();
+  expect(screen.queryByText("当前择时绑定与所选版本不同，请切换到当前产品版本。")).not.toBeInTheDocument();
 });

@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { api, ApiClientError, type FrameworkDraft, type FrameworkCompiled } from "../api/client";
-import { readFramework, writeFramework } from "./frameworkState";
+import { blankFramework, readFramework, writeFramework } from "./frameworkState";
 
 export const EXPERIMENT_VIEW_KEY = "MigratoryBird:experiment-view";
 export const PREPARATION_KEY = "MigratoryBird:framework-preparation";
@@ -90,4 +90,28 @@ export function reconcileFrameworkEpoch(epoch: string) {
   const record = read();
   if (record) save({...record, compiled: undefined, status: "interrupted",
     error: "系统契约已更新，请重新校验配置；原草稿已保留。"});
+}
+
+// Clear only the editable draft. Submitted task identities and evidence survive.
+export async function resetFrameworkDraft() {
+  if (inFlight) throw new Error("配置校验或提交进行中，请完成后再重置。");
+  const record = read();
+  if (record?.compiled && !record.taskId && ["submitting", "interrupted"].includes(record.status)) {
+    throw new Error("上次提交状态尚未确认，请先重试原提交以恢复任务状态。");
+  }
+  inFlight = true;
+  try {
+    if (record?.compiled && !record.taskId) {
+      try { await api.releaseFrameworkCompilation(record.compiled.compiled_id); }
+      catch (e) { if (!(e instanceof ApiClientError && [404, 409].includes(e.status))) throw e; }
+    }
+    const fresh = {...blankFramework(), taskIds: readFramework().taskIds};
+    writeFramework(fresh);
+    sessionStorage.removeItem(PREPARATION_KEY);
+    sessionStorage.setItem(EXPERIMENT_VIEW_KEY, "configure");
+    return fresh;
+  } finally {
+    inFlight = false;
+    listeners.forEach(fn => fn());
+  }
 }

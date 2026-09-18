@@ -1,0 +1,43 @@
+{
+  "stage": "D5_product_chain",
+  "status": "final_contract_confirmed_candidate_ready_for_frontend_product_acceptance",
+  "candidate_contract_previous": "99c0b3ecce6e8b103aa872657a2a136ead937bf10332ba836490cd9ac13c7a73",
+  "candidate_contract_current": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343",
+  "automated_validation": {
+    "backend_tests_passed": 100,
+    "frontend_tests_passed": 73,
+    "frontend_build": true,
+    "frontend_lint": true,
+    "new_product_modules_mypy": true,
+    "new_product_modules_ruff": true
+  },
+  "frontend_acceptance": {
+    "product_rebuilds_completed": 0,
+    "product_retirements_completed": 0,
+    "promotion_activation_recommendation_restart": "not_executed"
+  },
+  "historical_inventory": {
+    "definitions": 13,
+    "versions": 24,
+    "evidence_partitions": 48,
+    "recovered_original_files": 5,
+    "recovery_report": "reports/v0.25/product-evidence-recovery.json"
+  },
+  "blocker": {
+    "candidate_18525_running": true,
+    "previous_startup_guard_issue": "resolved_with_strict_current_and_historical_checks_under_new_user_authorization",
+    "pending_user_decision": null,
+    "audit_report": "reports/v0.25/unified-contract-audit.json"
+  },
+  "formal_release": {
+    "port_8000_untouched": true,
+    "D6_completed": false
+  },
+  "contract_finalization_validation": {
+    "targeted_backend_tests_passed": 47,
+    "buffer_zero_exposure_then_recovery": true,
+    "candidate_startup_strict_gate": true,
+    "experiments_http_status": 200,
+    "frontend_product_acceptance_performed": false
+  }
+}

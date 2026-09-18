@@ -19,6 +19,8 @@ from style_rotation.experiment.framework_session import (
     FrameworkTaskDetail,
     FrameworkWindow,
 )
+from style_rotation.product.framework_promotion import FrameworkPromotionRequest, promote_framework
+from style_rotation.product.promotion import ProductPromotionResult, ProductPromotionService
 
 
 def framework_router(
@@ -26,6 +28,8 @@ def framework_router(
     *,
     actor: Callable[[], str],
     mutation: Callable[[], None],
+    promotions: ProductPromotionService | None = None,
+    product_mutation: Callable[[], None] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v2/current/framework", tags=["experiment-current"])
 
@@ -177,5 +181,16 @@ def framework_router(
         mutation()
         runtime().release(task_id, actor=actor())
         return Response(status_code=204)
+
+    @router.post("/tasks/{task_id}/promote-product", response_model=ProductPromotionResult)
+    def promote(task_id: UUID, request: FrameworkPromotionRequest) -> ProductPromotionResult:
+        owner = actor()
+        if product_mutation is not None:
+            product_mutation()
+        else:
+            mutation()
+        if promotions is None:
+            raise HTTPException(503, detail={"code": "product_promotion_runtime_unavailable"})
+        return promote_framework(promotions, runtime(), task_id, request, actor=owner)
 
     return router

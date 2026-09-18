@@ -6,6 +6,8 @@ param(
 $ErrorActionPreference = "Stop"
 $workspace = Split-Path -Parent $PSScriptRoot
 $runner = Join-Path $PSScriptRoot "run-service.ps1"
+$env:PYTHONPATH = Join-Path $workspace "src"
+$env:PYTHONUTF8 = "1"
 $runtimeDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $env:LOCALAPPDATA "style-rotation\current-services"
 } else {
@@ -38,9 +40,9 @@ try {
 }
 if (
     $contractReleaseAttestation.status -ne "validated" -or
-    $contractReleaseAttestation.release_key -ne "MigratoryBird-v0.24" -or
-    $contractReleaseAttestation.contract_version -ne "0.24.0" -or
-    $contractReleaseAttestation.database_transition -ne "v024_database_baseline_active"
+    $contractReleaseAttestation.release_key -ne "MigratoryBird-v0.25" -or
+    $contractReleaseAttestation.contract_version -ne "0.25.0" -or
+    $contractReleaseAttestation.database_transition -ne "v025_verified_database_active"
 ) {
     throw "Current v0.24 contract release validation returned a different release"
 }

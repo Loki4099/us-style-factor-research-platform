@@ -1,3 +1,5 @@
+import { ExperimentConfigurationSummary } from "../research/ExperimentConfigurationSummary";
+import type { FrameworkDraft } from "../api/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,7 +94,8 @@ function ProductChart({ backtest }: { backtest: ProductBacktest }) {
 }
 
 export function ProductsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const zh = i18n.resolvedLanguage === "zh-CN";
   const client = useQueryClient();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
@@ -127,7 +130,6 @@ export function ProductsPage() {
     queryKey: ["product-timing-availability"], queryFn: api.productTimingAvailability,
     staleTime: 0, retry: false,
   });
-  const timingBinding = timingAvailability.data?.find(item => item.product_key === selectedKey);
   const catalogParams = new URLSearchParams();
   for (const key of ["lang", "market", "asset"]) {
     if (search.get(key)) catalogParams.set(key, search.get(key)!);
@@ -138,8 +140,13 @@ export function ProductsPage() {
     queryFn: () => api.product(selectedKey!, selectedVersion),
     enabled: Boolean(selectedKey),
   });
+  // New framework versions use the unified recommendation path, even when
+  // an older version of the same product has a legacy timing binding.
+  const timingBinding = detail.data?.method.strategy.framework_configuration ? undefined
+    : timingAvailability.data?.find(item => item.product_key === selectedKey);
   const [costProfile, setCostProfile] = useState("standard_10bps_per_side");
   const [retirement, setRetirement] = useState("");
+  const archive = useMutation({mutationFn: api.archiveProducts, onSuccess: receipt => sessionStorage.setItem("product-retirement-archive", receipt.archive_id)});
 
   const refresh = async () => {
     await Promise.all([
@@ -171,7 +178,7 @@ export function ProductsPage() {
     onSuccess: refresh,
   });
   const retire = useMutation({
-    mutationFn: () => api.retireProduct(selectedKey!, retirement),
+    mutationFn: () => api.retireProduct(selectedKey!, retirement, archive.data!.archive_id),
     onSuccess: async () => {
       const retiredKey = selectedKey;
       setRetirement("");
@@ -419,12 +426,16 @@ export function ProductsPage() {
 
           <section className="product-section methodology">
             <header><div><p className="eyebrow">METHODOLOGY</p><h2>{t("product.method")}</h2></div></header>
-            <div className="method-grid">
+            {detail.data.method.strategy.framework_configuration ? <>
+              <ExperimentConfigurationSummary request={detail.data.method.strategy.framework_configuration as unknown as FrameworkDraft} zh={zh}/>
+              {!!detail.data.method.strategy.substitution_note && <p role="note">{zh ? "因子替代说明：" : "Factor substitution: "}{String(detail.data.method.strategy.substitution_note)}</p>}
+              <details><summary>{zh ? "归档前驱与版本血缘" : "Archived predecessor and lineage"}</summary><pre>{JSON.stringify(detail.data.method.strategy.predecessor, null, 2)}</pre></details>
+            </> : <div className="method-grid">
               <article><span>FACTORS</span>{detail.data.method.factors.map((factor) => <div key={String(factor.definition_id)}><strong>{String(factor.display_name ?? factor.definition_id)}</strong><code>{String(factor.source_formula ?? "")}</code></div>)}</article>
                <article><span>MODEL</span><strong>{String(detail.data.method.model.name ?? detail.data.method.model.family_key ?? "—")}</strong><p>{documentText(detail.data.method.model.objective_semantics)}</p><code>{String(detail.data.method.model.training_preset_key ?? "deterministic")}</code></article>
               <article><span>STRATEGY</span><strong>{String(detail.data.method.strategy.name ?? detail.data.method.strategy.variant_key ?? "—")}</strong><p>{String(detail.data.method.strategy.research_hypothesis ?? "")}</p><code>{JSON.stringify(detail.data.method.strategy.parameters ?? {})}</code></article>
               <article><span>DEFENSE</span><strong>{detail.data.method.defense ? String(detail.data.method.defense.name) : t("product.none")}</strong><p>{detail.data.method.defense ? String(detail.data.method.defense.research_hypothesis ?? "") : ""}</p></article>
-            </div>
+            </div>}
             <details><summary>{t("product.signalTransforms")}</summary><pre>{JSON.stringify(detail.data.method.signals, null, 2)}</pre></details>
           </section>
 
@@ -461,9 +472,12 @@ export function ProductsPage() {
                 <button className="primary" disabled={metadata.isPending}>{t("product.save")}</button>
               </form>
               <div className="danger-zone">
+                <button disabled={archive.isPending} onClick={() => archive.mutate()}>{archive.isPending ? (zh ? "正在归档并核验…" : "Archiving…") : (zh ? "归档并核验全部产品" : "Archive and verify all products")}</button>
+                {archive.error && <p role="alert">{archive.error instanceof ApiClientError ? `${archive.error.code}: ${archive.error.message}` : String(archive.error)}</p>}
+                {archive.data && <p role="status">{archive.data.product_keys.length} products · {archive.data.file_count} files · SHA256 <code>{archive.data.archive_sha256}</code> <a href={`/api/v2/current/product-archives/${archive.data.archive_id}/download`} download>下载归档 / Download archive</a></p>}
                 <strong>{t("product.retireTitle")}</strong><p>{t("product.retireBody")}</p>
                 <label><span>{t("product.typeKey")}: <code>{selectedKey}</code></span><input value={retirement} onChange={(event) => setRetirement(event.target.value)} /></label>
-                <button disabled={retire.isPending || retirement !== selectedKey} onClick={() => retire.mutate()}>{t("product.retire")}</button>
+                <button disabled={retire.isPending || retirement !== selectedKey || !archive.data?.verified || !archive.data.product_keys.includes(selectedKey!)} onClick={() => retire.mutate()}>{t("product.retire")}</button>
               </div>
             </div>
           </section>

@@ -1,0 +1,151 @@
+{
+  "status": "canonical_five_component_contracts_validated_not_product_release_acceptance",
+  "release_sha256": {
+    "v0.24": "1543f949cea493aa91b63d7be809c20b3ef12fc0500f3349d710ccfcca54a230",
+    "v0.25": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343"
+  },
+  "components": {
+    "data_contracts": {
+      "retained_root_sections": [
+        "artifact_identity_boundary_policy",
+        "canonical_price_policy",
+        "cleaning",
+        "contract_kind",
+        "daily_ohlcv_quality_policy",
+        "dataset_revision_envelope_policy",
+        "missing_reason_policy",
+        "providers",
+        "qualified_import_schema",
+        "series",
+        "source_snapshot_schema",
+        "storage_retention_policy",
+        "subject_identity_policy",
+        "usage_profiles"
+      ],
+      "changed_root_sections": [
+        "contract_scope_policy",
+        "contract_version",
+        "data_categories",
+        "datasets",
+        "schema_version"
+      ],
+      "added_root_sections": [
+        "framework_inputs"
+      ],
+      "removed_root_sections": []
+    },
+    "assets": {
+      "retained_root_sections": [
+        "consumption_profiles",
+        "contract_kind",
+        "data_binding_policy",
+        "downstream_output",
+        "entities",
+        "identity_policy",
+        "inventory_policy",
+        "purpose",
+        "quality_gate"
+      ],
+      "changed_root_sections": [
+        "contract_version",
+        "schema_version"
+      ],
+      "added_root_sections": [
+        "framework_inputs"
+      ],
+      "removed_root_sections": []
+    },
+    "factors": {
+      "retained_root_sections": [
+        "contract_kind",
+        "input_contract",
+        "materialization_contract",
+        "status"
+      ],
+      "changed_root_sections": [
+        "contract_version",
+        "definitions",
+        "feature_packs",
+        "governance",
+        "operator_registry",
+        "provenance_sources",
+        "schema_version"
+      ],
+      "added_root_sections": [
+        "framework_inputs"
+      ],
+      "removed_root_sections": []
+    },
+    "research_methods": {
+      "retained_root_sections": [
+        "backtest_policy",
+        "contract_kind",
+        "defense_allocation_policies",
+        "defense_timing_policies",
+        "defenses",
+        "experiment_retention",
+        "experiment_window_policy",
+        "fold_policies",
+        "market_execution_environments",
+        "model_parameter_presets",
+        "models",
+        "result_evaluation",
+        "run_pipeline",
+        "runtime_identity_policy",
+        "signal_policy",
+        "strategies",
+        "strategy_presets",
+        "targets",
+        "training_presets"
+      ],
+      "changed_root_sections": [
+        "contract_version",
+        "decision_schedules",
+        "schema_version"
+      ],
+      "added_root_sections": [
+        "framework_runtime",
+        "market_timing_methods"
+      ],
+      "removed_root_sections": []
+    },
+    "products": {
+      "retained_root_sections": [
+        "contract_kind",
+        "failure_policy",
+        "identity",
+        "recommendation",
+        "research_evidence",
+        "retention",
+        "runtime_identity_policy",
+        "scope"
+      ],
+      "changed_root_sections": [
+        "contract_version",
+        "deployment",
+        "model_refresh",
+        "promotion",
+        "schema_version"
+      ],
+      "added_root_sections": [
+        "deployment_candidates",
+        "framework_runtime",
+        "timing_runtime"
+      ],
+      "removed_root_sections": []
+    }
+  },
+  "policy_explanation": "v0.25/FINAL_CONTRACT.md",
+  "contract_finalized": true,
+  "pending_business_decisions": [],
+  "confirmed_business_decisions": [
+    {
+      "key": "holding_buffer_eligibility_basis",
+      "v024_contract": "actual_pretrade_holdings",
+      "v025_implementation": "previous_cross_sectional_base_selection",
+      "status": "user_confirmed_previous_cross_sectional_selection_timing_independent"
+    }
+  ],
+  "production_release_activated": false,
+  "product_frontend_acceptance_completed": false
+}

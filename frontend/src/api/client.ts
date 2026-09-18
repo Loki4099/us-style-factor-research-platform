@@ -1,5 +1,8 @@
 import type { components } from "./schema.generated";
 
+export type ProductArchiveReceipt = components["schemas"]["ProductArchiveReceipt"];
+export type FrameworkPromotionRequest = components["schemas"]["FrameworkPromotionRequest"];
+
 export type ProductTimingView = components["schemas"]["ProductTimingView"];
 export type ProductTimingAvailability = components["schemas"]["ProductTimingAvailability"];
 
@@ -298,9 +301,15 @@ export const api = {
     `/api/v2/current/products/${encodeURIComponent(productKey)}/timing/run?expected_product_version_id=${encodeURIComponent(versionId)}`,
     { method: "POST" },
   ),
-  retireProduct: (productKey: string, confirmation: string) => requestJson<void>(
+  promoteFramework: (taskId: string, input: FrameworkPromotionRequest) => requestJson<components["schemas"]["ProductPromotionResult"]>(
+    `/api/v2/current/framework/tasks/${encodeURIComponent(taskId)}/promote-product`,
+    {method: "POST", body: JSON.stringify(input)},
+  ),
+  archiveProducts: () => requestJson<ProductArchiveReceipt>("/api/v2/current/product-archives", {method: "POST"}),
+  verifyProductArchive: (id: string) => requestJson<ProductArchiveReceipt>(`/api/v2/current/product-archives/${encodeURIComponent(id)}`),
+  retireProduct: (productKey: string, confirmation: string, archiveId: string) => requestJson<void>(
     `/api/v2/current/products/${encodeURIComponent(productKey)}`,
-    { method: "DELETE", body: JSON.stringify({ confirmation }) },
+    { method: "DELETE", body: JSON.stringify({ confirmation, archive_id: archiveId }) },
   ),
   cancelCurrentExperimentTask: (taskId: string) => requestJson<CurrentExperimentTask>(
     `/api/v2/current/experiment-tasks/${encodeURIComponent(taskId)}/cancel`,

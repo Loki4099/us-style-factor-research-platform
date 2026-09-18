@@ -4,7 +4,7 @@
       "depends_on": [],
       "kind": "data_contracts",
       "path": "catalogs/data_contracts.v0.25.0.json",
-      "sha256": "409e8a12d94d9dd0279665c85e70b2e7ab22d323aecc61728a8ca926fec4483b"
+      "sha256": "cb9cf2dc66c3f77b444a9c37b388c5314f197ce975f42859b5b0b884eccece62"
     },
     {
       "depends_on": [
@@ -12,7 +12,7 @@
       ],
       "kind": "assets",
       "path": "registries/assets.v0.25.0.json",
-      "sha256": "94f7ad7691fcb9adeeec265ac5c7011ee2e6e99cc97914ba711f48eed3113893"
+      "sha256": "254255406185321261a135ae763022dc8f43e90337b8ebb93f7ecd6d3378645f"
     },
     {
       "depends_on": [
@@ -21,7 +21,7 @@
       ],
       "kind": "factors",
       "path": "registries/factors.v0.25.0.json",
-      "sha256": "d56ec2e2516398ec62aef9f58ae0f6d0415bea93b7ce88da99a93d232d702d5a"
+      "sha256": "0ebc8d0ef8da06240bc8a180238dfa16d354acc7ce872db1cdc406efcbaa8714"
     },
     {
       "depends_on": [
@@ -31,7 +31,7 @@
       ],
       "kind": "research_methods",
       "path": "registries/research_methods.v0.25.0.json",
-      "sha256": "97dfdf30bec768a328fb73e3f45db7318d222158604071e73c85ccb62a2efab3"
+      "sha256": "5e6fbcf680f186d8415556b8b45483aafd128db8c6caf31397ce8d11ccde3baa"
     },
     {
       "depends_on": [
@@ -42,7 +42,7 @@
       ],
       "kind": "products",
       "path": "registries/products.v0.25.0.json",
-      "sha256": "1ea5894df463382b214d862ec25e94173bb6a6312b890131e0e39e3ff4c512d9"
+      "sha256": "10aff6618e1901637a032c1406d3505d433a87b9b194b0d67b39f6066fb47200"
     }
   ],
   "contract_kind": "contract_release",

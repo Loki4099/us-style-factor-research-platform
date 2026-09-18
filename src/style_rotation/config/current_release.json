@@ -1,17 +1,17 @@
 {
-  "active_instance_started_at": "2026-09-02T00:00:00Z",
+  "active_instance_started_at": "2026-09-18T01:49:58.082037+00:00",
   "api_contract_version": "v2",
   "contract_release": {
-    "manifest_path": "v0.24/contract_release.v0.24.0.json",
-    "manifest_sha256": "1543f949cea493aa91b63d7be809c20b3ef12fc0500f3349d710ccfcca54a230"
+    "manifest_path": "v0.25/contract_release.v0.25.0.json",
+    "manifest_sha256": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343"
   },
-  "database_transition": "v024_database_baseline_active",
-  "display_version": "v0.24",
-  "release_key": "MigratoryBird-v0.24",
+  "database_transition": "v025_verified_database_active",
+  "display_version": "v0.25",
+  "release_key": "MigratoryBird-v0.25",
   "schema": "migratory_bird.current_release.v2",
-  "system_version": "0.24.0",
+  "system_version": "0.25.0",
   "workers": [
     "api"
   ],
-  "workspace_epoch": "MigratoryBird-v0.24"
+  "workspace_epoch": "MigratoryBird-v0.25"
 }

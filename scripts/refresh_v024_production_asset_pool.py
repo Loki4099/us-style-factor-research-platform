@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
+import subprocess
+import sys
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
@@ -13,7 +16,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pandas as pd
-from sqlalchemy import and_, select
+from sqlalchemy import and_, or_, select
 
 from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
@@ -27,13 +30,13 @@ from style_rotation.data.baseline import (
 from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.current_membership import (
-    PublicEvidenceUnavailableError,
     CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS,
     NASDAQ_LISTED_URL,
     OTHER_LISTED_URL,
     STATE_STREET_SPY_HOLDINGS_URL,
     CurrentMembershipPublication,
     CurrentSp500MembershipRepository,
+    PublicEvidenceUnavailableError,
     fetch_public_evidence,
     parse_current_sp500_evidence,
 )
@@ -194,6 +197,12 @@ def main() -> int:
             }
             print(json.dumps(result, sort_keys=True))
             return 2
+        if lane.market_key == "US" and not arguments.dry_run:
+            context["shared_research_bindings"]["treasury_3mo"] = _refresh_shared_rate_if_stale(
+                context["shared_research_bindings"]["treasury_3mo"],
+                target_session=target_session, database_url=arguments.database_url,
+                object_root=arguments.object_root, contract_path=catalog_path,
+            )
         refresh_policy = load_daily_refresh_policy(lane.market_key)
         asset_history_retention = refresh_policy.production_history_retention_sessions
         if arguments.history_start is not None:
@@ -769,17 +778,27 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
             )
             .where(
                 and_(
-                    _HEAD.c.usage_profile == "research_backtest",
-                    _HEAD.c.activation_channel == lane.research_source_channel,
+                    or_(
+                        and_(_HEAD.c.usage_profile == "research_backtest",
+                             _HEAD.c.activation_channel == lane.research_source_channel),
+                        and_(_HEAD.c.usage_profile == "production_current",
+                             _HEAD.c.activation_channel == "production_us_etf_exact20"),
+                    ),
                     _BINDING.c.dataset_role.in_(("treasury_3mo",)),
                 )
             )
         ).mappings()
     context = dict(research)
     context["shared_research_bindings"] = {
-        str(item["dataset_role"]): dict(item) for item in shared_research_rows
+        str(item["dataset_role"]): dict(item)
+        for item in sorted(shared_research_rows, key=lambda item: item["coverage_end"])
     }
     if production is not None:
+        current_rate = bindings.get("treasury_3mo")
+        research_rate = context["shared_research_bindings"].get("treasury_3mo")
+        if current_rate and (not research_rate or
+                             current_rate["coverage_end"] > research_rate["coverage_end"]):
+            context["shared_research_bindings"]["treasury_3mo"] = current_rate
         context.update(
             {
                 "production_head_generation": int(production["generation"]),
@@ -1502,6 +1521,40 @@ def _market_assessment(
         },
         assessed_at=assessed_at,
     )
+
+
+def _refresh_shared_rate_if_stale(
+    binding: dict[str, Any], *, target_session: date, database_url: str,
+    object_root: Path, contract_path: Path,
+) -> dict[str, Any]:
+    """Refresh real rate observations without rebinding historical research inputs."""
+    if (target_session - binding["coverage_end"]).days <= 5:
+        return binding
+    command = [
+        sys.executable, str(Path(__file__).with_name("publish_v024_dgs3mo_research_baseline.py")),
+        "--database-url", database_url, "--contract", str(contract_path),
+        "--output-root", str(object_root / "shared" / "reference-rate"),
+        "--end", target_session.isoformat(), "--dataset-only",
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                               timeout=120, check=False)
+    if completed.returncode:
+        logging.getLogger(__name__).error(
+            "Reference rate refresh failed: %s",
+            getattr(completed, "stderr", "").replace(database_url, "[database]")[-3000:],
+        )
+        raise ValueError("production_reference_rate_refresh_failed")
+    payload = json.loads(completed.stdout.strip().splitlines()[-1])
+    if payload.get("status") != "published":
+        raise ValueError("production_reference_rate_refresh_not_published")
+    return {
+        **binding,
+        "dataset_revision_id": uuid.UUID(payload["dataset_revision_id"]),
+        "quality_assessment_id": uuid.UUID(payload["quality_assessment_id"]),
+        "revision_fingerprint": payload["revision_fingerprint"],
+        "coverage_start": date.fromisoformat(payload["coverage_start"]),
+        "coverage_end": date.fromisoformat(payload["coverage_end"]),
+    }
 
 
 def _assess_shared_production_rate(

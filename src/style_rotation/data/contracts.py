@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from style_rotation.catalog.framework_contract import FrameworkInputPolicy
+
 UsageProfile = Literal["research_backtest", "production_current"]
 
 
@@ -285,7 +287,8 @@ class DatasetContract(StrictModel):
 
 
 class DataContractsCatalog(StrictModel):
-    schema_version: Literal["v0.24.data_contracts.v4"]
+    framework_inputs: FrameworkInputPolicy | None = None
+    schema_version: Literal["v0.24.data_contracts.v4", "v0.25.data_contracts.v1"]
     contract_kind: Literal["data_contracts"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     contract_scope_policy: ContractScopePolicy

@@ -1527,7 +1527,7 @@
         "cell_request_id_experiment_run_id_and_cost_profile_key_are_forbidden",
         "score_is_sampled_from_model_score_daily_on_decision_schedule",
         "complete_candidate_priority_is_frozen_at_decision_time",
-        "selection_buffer_uses_actual_pretrade_holdings_not_prior_target_intent",
+        "selection_buffer_uses_previous_cross_sectional_selection_unaffected_by_timing_exposure",
         "boundary_score_ties_preserve_declared_fractional_slot_shares_and_target_weights",
         "untradeable_selected_candidate_remains_pending_without_lower_rank_substitution",
         "strategy_does_not_recompute_factor_signal_or_model",
@@ -2353,6 +2353,17 @@
       "time_axis": "decision_session"
     }
   ],
+  "framework_inputs": {
+    "alignment": "explicit_identity_mapping_or_portfolio_scalar_no_implicit_broadcast",
+    "availability": "source_available_at_not_after_investment_decision_cutoff",
+    "factor_binding": "formula_identity_separate_from_request_source_subject_binding",
+    "lineage": "each_role_pins_own_pool_binding_quality_dataset_calendar_and_availability",
+    "quality": "each_source_requires_its_own_passed_profile_no_investment_pool_substitution",
+    "roles": "investment_execution_and_explicit_signal_sources_are_independent",
+    "selection": "each_enabled_branch_requires_explicit_source_selection_no_default",
+    "source_scope": "ohlcv_only_in_current_framework_non_ohlcv_and_multi_input_factors_deferred",
+    "storage": "reuse_canonical_security_dataset_revisions_without_copying_by_role"
+  },
   "missing_reason_policy": {
     "codes": [
       "insufficient_history",
@@ -2494,7 +2505,7 @@
     ],
     "storage": "content_addressed_reviewed_export_with_postgresql_metadata"
   },
-  "schema_version": "v0.24.data_contracts.v4",
+  "schema_version": "v0.25.data_contracts.v1",
   "series": [
     {
       "description": "Exact Yahoo Chart daily observations for any supported US Listing, independent of whether the Security is a stock or ETF. Provider split-normalized OHLCV and declared cash actions are canonical inputs; provider adjusted close is reconciliation evidence only.",

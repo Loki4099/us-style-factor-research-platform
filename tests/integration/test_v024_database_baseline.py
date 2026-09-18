@@ -855,6 +855,7 @@ def _promotion_snapshot(
     )
     context = SimpleNamespace(
         run_context_id="4" * 64,
+        contract_release_sha256=CONTRACT_RELEASE_SHA256,
         activation_channel="research_us_stock_sp500_historical",
         market_keys=("US",),
         instrument_families=("stock",),
@@ -908,6 +909,7 @@ def _promotion_snapshot(
         cells.append(
             SimpleNamespace(
                 experiment_run_id=uuid.uuid4(),
+                timing=None,
                 strategy=SimpleNamespace(
                     target_fingerprint=target_fingerprint,
                     request=strategy_request,
