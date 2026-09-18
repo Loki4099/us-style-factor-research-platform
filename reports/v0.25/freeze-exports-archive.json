@@ -1,0 +1,17 @@
+[
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\exports\\build_sp500_handoff.py",
+    "destination": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\archive\\exports\\build_sp500_handoff.py",
+    "sha256": "609b5fbdb20576d1ff10732bf2f9b060521dafd6dabeb16ff277ccd062c899a4"
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\exports\\houniao_sp500_history_20260911.zip.sha256",
+    "destination": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\archive\\exports\\houniao_sp500_history_20260911.zip.sha256",
+    "sha256": "767386b789557932ac48e13ef59e4fd52a05ef78b684027129a18bf14659f436"
+  },
+  {
+    "source": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)\\exports\\sp500_history_20260911.zip",
+    "destination": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\archive\\exports\\sp500_history_20260911.zip",
+    "sha256": "8e45a1f9498b3824ee2d3174736b1b6dce731fdfdd4c5ec47f2e28aa61149aae"
+  }
+]

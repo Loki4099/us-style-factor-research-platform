@@ -1,6 +1,7 @@
 # v0.25 统一契约与迁移验收基线
 
-日期：2026-09-16。状态：已确认业务规则已汇总进唯一候选五组件；持仓缓冲资格已由用户确认，业务契约定稿。仍为 candidate_not_active，未正式发布。
+> 2026-09-18 正式冻结：发布、完整回归及数据迁移已完成。当前状态以 [RELEASE_FREEZE.md](RELEASE_FREEZE.md) 为准；以下开发时间线中的“候选/未发布/实施中”和旧路径均为历史阶段记录，不是当前运行指令。
+日期：2026-09-18。状态：正式发布并冻结；机器清单保留构建时 candidate_not_active，正式激活由独立记录和唯一版本指针确定。
 
 本文件解释运行契约，不是第六个配置组件。唯一机器权威为本目录 contract_release.v0.25.0.json 列出的五个 JSON；所有 SHA、模式及依赖必须通过 load_contract_release。运行时不得叠加旧契约或依据旧报告改写新契约。STRATEGY_FRAMEWORK_PLAN.md 管理进度，DOWNSTREAM_ACCEPTANCE.md 管理产品/发布验收，历史 WP 文档不再定义当前规则。
 
