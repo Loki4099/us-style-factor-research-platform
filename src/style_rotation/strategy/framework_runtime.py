@@ -12,6 +12,11 @@ from uuid import UUID
 
 import pandas as pd
 
+from style_rotation.catalog.factor_selection import (
+    FactorCrossSectionalBranch,
+    FactorExperimentSelection,
+    FactorTimingBranch,
+)
 from style_rotation.catalog.research_contract_types import (
     ExpandingPercentileTimingRuleSeed,
     ScalarRiskOverlayRuleSeed,
@@ -115,11 +120,18 @@ def _equal_weights(sids: list[str]) -> dict[str, Decimal]:
 
 
 def cross_sectional_coverage_gaps(
-    selection: FrameworkExperimentSelection,
+    selection: FrameworkExperimentSelection | FactorExperimentSelection,
     inputs: ResolvedRunInputs,
     scores: dict[str, pd.DataFrame],
 ) -> tuple[date, ...]:
-    cross = next((b for b in selection.branches if isinstance(b, CrossSectionalBranch)), None)
+    cross = next(
+        (
+            b
+            for b in selection.branches
+            if isinstance(b, (CrossSectionalBranch, FactorCrossSectionalBranch))
+        ),
+        None,
+    )
     if cross is None:
         return ()
     indexed = {day: frame for day, frame in scores["cross_sectional"].groupby("decision_id")}
@@ -139,7 +151,7 @@ def cross_sectional_coverage_gaps(
 
 
 def build_framework_targets(
-    selection: FrameworkExperimentSelection,
+    selection: FrameworkExperimentSelection | FactorExperimentSelection,
     inputs: ResolvedRunInputs,
     daily_scores: dict[str, pd.DataFrame],
     *,
@@ -156,8 +168,17 @@ def build_framework_targets(
             raise ValueError("framework_next_execution_session_not_after_data")
         days = (*days, next_execution_session)
     cutoffs = dict(zip(calendar.decision_id, calendar.cutoff_at, strict=True))
-    cross = next((b for b in selection.branches if isinstance(b, CrossSectionalBranch)), None)
-    timing = next((b for b in selection.branches if isinstance(b, TimingBranch)), None)
+    cross = next(
+        (
+            b
+            for b in selection.branches
+            if isinstance(b, (CrossSectionalBranch, FactorCrossSectionalBranch))
+        ),
+        None,
+    )
+    timing = next(
+        (b for b in selection.branches if isinstance(b, (TimingBranch, FactorTimingBranch))), None
+    )
     indexed = {}
     for key, frame in daily_scores.items():
         if not {"decision_id", "security_sid", "score", "known_at"} <= set(frame):
@@ -292,10 +313,12 @@ def build_framework_targets(
                         if effective_k
                         else ((), ())
                     )
-                    base = _close_full_investment_budget({
-                        str(p.security_sid): Decimal(str(p.slot_share)) / Decimal(effective_k)
-                        for p in positions
-                    })
+                    base = _close_full_investment_budget(
+                        {
+                            str(p.security_sid): Decimal(str(p.slot_share)) / Decimal(effective_k)
+                            for p in positions
+                        }
+                    )
                 else:
                     base = _equal_weights(sorted(eligible))
                 if cross is not None:

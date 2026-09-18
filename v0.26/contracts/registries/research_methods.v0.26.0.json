@@ -609,6 +609,15 @@
         "FactorSignalChain": {
           "additionalProperties": false,
           "properties": {
+            "dimension_policy": {
+              "default": "catalog_v026",
+              "enum": [
+                "catalog_v026",
+                "v025_snapshot"
+              ],
+              "title": "Dimension Policy",
+              "type": "string"
+            },
             "factors": {
               "items": {
                 "$ref": "#/$defs/OwnedFactorSelection"
@@ -620,6 +629,14 @@
             },
             "model": {
               "$ref": "#/$defs/ModelSelection"
+            },
+            "model_dimension_keys": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Model Dimension Keys",
+              "type": "array"
             },
             "output": {
               "enum": [

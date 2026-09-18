@@ -10,6 +10,7 @@ from uuid import NAMESPACE_URL, uuid5
 import numpy as np
 import pandas as pd
 
+from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import (
     FrameworkExperimentSelection,
@@ -35,6 +36,7 @@ from style_rotation.experiment.run_context import (
     RunContextService,
 )
 from style_rotation.experiment.runtime import ExperimentCancelled, StageKey
+from style_rotation.factor.data_access import CatalogFactorDataService
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import (
@@ -100,7 +102,7 @@ def factor_ready_subjects(
 
 
 def prepare_framework_execution(
-    selection: FrameworkExperimentSelection,
+    selection: FrameworkExperimentSelection | FactorExperimentSelection,
     *,
     window: ResolvedRunWindow,
     resolver: FrameworkInputResolver,
@@ -109,8 +111,18 @@ def prepare_framework_execution(
     signals: SignalMaterializationService,
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
+    owned_data: CatalogFactorDataService | None = None,
     on_progress: Callable[[str, int, int], None] | None = None,
 ) -> PreparedFrameworkExecution:
+    if isinstance(selection, FactorExperimentSelection):
+        from style_rotation.experiment.factor_execution import prepare_factor_execution
+
+        if owned_data is None or resolved_inputs is not None:
+            raise ValueError("factor_owned_execution_requires_own_data_plan")
+        return prepare_factor_execution(
+            selection, window=window, resolver=resolver, contexts=contexts, data=owned_data,
+            signals=signals, maximum_signal_age=maximum_signal_age, on_progress=on_progress,
+        )
     selection = selection.model_copy(
         update={"branches": tuple(sorted(selection.branches, key=lambda b: b.framework))}
     )
@@ -260,7 +272,7 @@ def prepare_framework_execution(
 
 
 def run_framework_experiment(
-    selection: FrameworkExperimentSelection,
+    selection: FrameworkExperimentSelection | FactorExperimentSelection,
     *,
     window: ResolvedRunWindow,
     resolver: FrameworkInputResolver,
@@ -269,6 +281,7 @@ def run_framework_experiment(
     signals: SignalMaterializationService,
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
+    owned_data: CatalogFactorDataService | None = None,
     on_progress: Callable[[str, int, int], None] | None = None,
     check_cancelled: Callable[[], None] | None = None,
     prepared_execution: PreparedFrameworkExecution | None = None,
@@ -282,6 +295,7 @@ def run_framework_experiment(
         signals=signals,
         maximum_signal_age=maximum_signal_age,
         resolved_inputs=resolved_inputs,
+        owned_data=owned_data,
         on_progress=on_progress,
     )
     investment, scores, identity, trained_models = (

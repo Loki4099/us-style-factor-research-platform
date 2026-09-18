@@ -12,6 +12,7 @@ import pandas as pd
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import (
     FrameworkExperimentSelection,
+    InvestmentSelection,
     MappedOutput,
     ScalarOutput,
     StrategyBranch,
@@ -102,6 +103,16 @@ class FrameworkInputResolver:
     def __init__(self, pools: PoolResolver, contexts: RunContextService) -> None:
         self._pools = pools
         self._contexts = contexts
+
+    def resolve_investment(
+        self, selection: InvestmentSelection, *, window: ResolvedRunWindow,
+        profile: AssetPoolProfile = "research_backtest",
+    ) -> ResolvedRunContext:
+        pool = self._pools.resolve(profile=profile, activation_channel=selection.activation_channel)
+        if pool.profile != profile or pool.activation_channel != selection.activation_channel:
+            raise FrameworkInputError("investment_resolution_scope_mismatch")
+        _, sids = _subjects(pool, selection.selection)
+        return self._context(pool, selection.selection, sids, window, ())
 
     def resolve(
         self,

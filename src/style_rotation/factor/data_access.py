@@ -145,6 +145,10 @@ class CatalogFactorDataService:
         if any(e.formula_definition_id not in self._definitions for e in self._catalog.entries):
             raise FactorDataError("catalog_formula_not_in_compute_release")
 
+    @property
+    def catalog(self) -> FactorCatalogContract:
+        return self._catalog
+
     def resolve(
         self,
         factor_ids: tuple[str, ...],
@@ -153,6 +157,7 @@ class CatalogFactorDataService:
         start: date,
         end: date,
         profile: AssetPoolProfile = "research_backtest",
+        investment_pool_revision_id: UUID | None = None,
     ) -> FactorDataPlan:
         if not factor_ids or len(set(factor_ids)) != len(factor_ids) or start >= end:
             raise FactorDataError("invalid_factor_data_request")
@@ -165,6 +170,11 @@ class CatalogFactorDataService:
 
         def pool_for(channel: str, revision: UUID | None = None) -> ResolvedAssetPool:
             if channel not in pinned:
+                if (
+                    channel == investment.activation_channel
+                    and investment_pool_revision_id is not None
+                ):
+                    revision = investment_pool_revision_id
                 pool = self._pools.resolve(
                     profile=profile, activation_channel=channel, asset_pool_revision_id=revision
                 )
@@ -338,4 +348,3 @@ class CatalogFactorDataService:
                 )
                 results.append(MaterializedCatalogFactor(entry, result, identity))
         return tuple(results)
-

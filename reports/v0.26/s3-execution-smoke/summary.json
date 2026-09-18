@@ -1,0 +1,38 @@
+{
+  "status": "passed",
+  "database_access": "read_only_transactions",
+  "publication": "local_validation_artifacts_only",
+  "compute_release": "0.25.0",
+  "catalog_release": "0.26.0",
+  "investment_assets": [
+    "v024:iwm",
+    "v024:qqq",
+    "v024:spy"
+  ],
+  "requested_start": "2026-05-04",
+  "requested_end": "2026-06-30",
+  "history_start": "2024-01-02",
+  "cases": [
+    {
+      "case": "ridge_cross_sectional_regression+timing",
+      "folds": 2,
+      "predicted_rows": 120,
+      "market_temporal_std": 0.033738526852349925,
+      "backtests": 2,
+      "fingerprint": "afcdcdafa2e72b3be8d6c9814be01dcdec52b744f446a2acc9cef60843621353"
+    },
+    {
+      "case": "lightgbm_cross_sectional_regression+timing",
+      "folds": 2,
+      "predicted_rows": 120,
+      "market_temporal_std": 0.033738526852349925,
+      "backtests": 2,
+      "fingerprint": "bf59dd98baf752737d6f0e41fd464d5878b203457a746ef74aa3760b87c7cfa4"
+    },
+    {
+      "case": "independent_market_timing",
+      "backtests": 2,
+      "fingerprint": "a9ca6163fe4756e35fe7ede957aacfcd936dd0fe88c28e4bf57bd57db5d3a8da"
+    }
+  ]
+}

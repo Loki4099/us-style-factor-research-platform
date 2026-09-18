@@ -162,11 +162,14 @@ class SignalMaterializationService:
                 reused=True,
             )
 
-        security_source = _load_source(factor_materialization, "factor_value_daily")
+        security_source = _load_source(
+            factor_materialization, "factor_value_daily",
+            required=any(b["axis"] == "security_panel" for b in bindings),
+        )
         context_source = _load_source(
             factor_materialization,
             "factor_context_value_daily",
-            required=False,
+            required=any(b["axis"] == "global_context" for b in bindings),
         )
         security_rows: list[pd.DataFrame] = []
         context_rows: list[pd.DataFrame] = []

@@ -31,7 +31,7 @@
       ],
       "kind": "research_methods",
       "path": "registries/research_methods.v0.26.0.json",
-      "sha256": "d77038b608173229867fdb52f1a953c1a50094b898588356f1b414f9998201a7"
+      "sha256": "26070db81f3cdab8cc94c34461139ba4342eff3adfb8baa8674fb9177c095ffb"
     },
     {
       "depends_on": [

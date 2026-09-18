@@ -108,6 +108,9 @@ def preview_factor_selection_migration(
             entries[old_by_signal[key]].legacy_model_dimension
             for key in branch.signals.model.ordered_signal_keys
         )
+        if branch.signals.model.family_key == "hierarchical_weighted_mean":
+            converted["signals"]["model_dimension_keys"] = dimensions[branch.framework]
+            converted["signals"]["dimension_policy"] = "v025_snapshot"
     result = FactorExperimentSelection.model_validate(
         {
             "schema_version": "v0.26.framework_experiment.v1",

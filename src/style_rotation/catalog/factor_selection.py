@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from itertools import product
 from typing import Annotated, Literal
 
 from pydantic import Field, StrictInt, model_validator
@@ -27,6 +28,8 @@ class OwnedFactorSelection(StrictModel):
 class FactorSignalChain(StrictModel):
     factors: tuple[OwnedFactorSelection, ...] = Field(min_length=1, max_length=256)
     model: ModelSelection
+    model_dimension_keys: tuple[str, ...] = ()
+    dimension_policy: Literal["catalog_v026", "v025_snapshot"] = "catalog_v026"
     output: Literal["investment_security", "market_scalar", "equal_weight_analysis_assets"]
 
     @model_validator(mode="after")
@@ -37,6 +40,14 @@ class FactorSignalChain(StrictModel):
             raise ValueError("duplicate_factor_signal")
         if set(keys) != set(model_keys):
             raise ValueError("model_inputs_must_reference_all_selected_signals")
+        if self.model_dimension_keys and (
+            self.model.family_key != "hierarchical_weighted_mean"
+            or len(self.model_dimension_keys) != len(model_keys)
+            or any(not key.strip() for key in self.model_dimension_keys)
+        ):
+            raise ValueError("model_dimension_snapshot_invalid")
+        if self.dimension_policy == "v025_snapshot" and not self.model_dimension_keys:
+            raise ValueError("legacy_dimensions_require_snapshot")
         return self
 
 
@@ -95,3 +106,13 @@ class FactorExperimentSelection(StrictModel):
         if len({b.framework for b in self.branches}) != len(self.branches):
             raise ValueError("duplicate_frameworks")
         return self
+
+    def frequency_pairs(self) -> tuple[tuple[Frequency | None, Frequency | None], ...]:
+        order: tuple[Frequency, ...] = ("daily", "weekly", "monthly")
+        choices: dict[str, tuple[Frequency | None, ...]] = {
+            "cross_sectional": (None,),
+            "timing": (None,),
+        }
+        for branch in self.branches:
+            choices[branch.framework] = tuple(f for f in order if f in branch.frequencies)
+        return tuple(product(choices["cross_sectional"], choices["timing"]))
