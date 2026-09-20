@@ -66,7 +66,27 @@ def framework_router(
         svc = runtime()
         try:
             window, _, _ = svc._resolve_window(request)
-            svc.resolver.resolve(request.selection, window=window)
+            from style_rotation.catalog.factor_selection import FactorExperimentSelection
+
+            if isinstance(request.selection, FactorExperimentSelection):
+                from style_rotation.experiment.factor_session import data_service
+
+                data_service(svc).resolve(
+                    tuple(
+                        sorted(
+                            {
+                                f.factor_id
+                                for b in request.selection.branches
+                                for f in b.signals.factors
+                            }
+                        )
+                    ),
+                    investment=request.selection.investment,
+                    start=window.input_history_start,
+                    end=window.result_end_session,
+                )
+            else:
+                svc.resolver.resolve(request.selection, window=window)
             return {"status": "valid"}
         except (ValueError, LookupError) as error:
             return error_response(  # type: ignore[return-value]

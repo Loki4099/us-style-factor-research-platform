@@ -1,0 +1,29 @@
+{
+  "stage": "S5",
+  "date": "2026-09-20",
+  "branch": "codex/v0.26-factor-library",
+  "backend_unit_tests_passed": 693,
+  "frontend_tests_passed": 82,
+  "mypy_source_files": 151,
+  "catalog_selectable_count": 220,
+  "browser_fixture": "synthetic_no_database",
+  "browser_task_id": "8222ff44-9cdf-431b-b039-8bcf2102b4d9",
+  "browser_successful_paths": 8,
+  "browser_failed_paths": 0,
+  "browser_checked_result_id": "92626b6f-d14e-5c7b-a5e8-d748bc575df8",
+  "browser_checks": [
+    "source_free_navigation",
+    "bilingual_names_and_search",
+    "historical_id_and_rsp_spy_search",
+    "vix_formula_dialog_and_escape",
+    "selection_persistence_across_navigation",
+    "mixed_asset_market_cross_sectional_inputs",
+    "independent_market_timing",
+    "compile_submit_poll_complete",
+    "performance_and_configuration_provenance"
+  ],
+  "formal_activation_changed": false,
+  "formal_database_changed": false,
+  "owned_product_promotion": "disabled_until_S6_production_integration",
+  "merged_to_v025": false
+}

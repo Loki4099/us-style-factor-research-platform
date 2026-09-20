@@ -28,6 +28,7 @@ from style_rotation.api.schemas import (
     CurrentExperimentTaskAttempt,
     CurrentExperimentTaskFailure,
 )
+from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import (
     FrameworkExperimentSelection,
@@ -55,7 +56,11 @@ from style_rotation.experiment.framework_runtime import (
     run_framework_experiment,
 )
 from style_rotation.experiment.market_environment import resolve_market_execution_environment
-from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
+from style_rotation.experiment.run_context import (
+    ResolvedRunContext,
+    ResolvedRunWindow,
+    RunContextService,
+)
 from style_rotation.experiment.runtime import (
     CancellationCheck,
     ExperimentCancelled,
@@ -79,7 +84,7 @@ from style_rotation.strategy.market_timing import TimingTargetDecision
 
 
 class FrameworkDraft(StrictModel):
-    selection: FrameworkExperimentSelection
+    selection: FrameworkExperimentSelection | FactorExperimentSelection
     start: date | None = None
     end: date | None = None
     maximum_signal_age_days: int = Field(default=10, ge=1, le=60)
@@ -104,7 +109,7 @@ class FrameworkCompiled(StrictModel):
     end: date
     history_start: date
     branch_count: int
-    selection: FrameworkExperimentSelection
+    selection: FrameworkExperimentSelection | FactorExperimentSelection
     window_notes: list[str] = Field(default_factory=list)
 
 
@@ -210,6 +215,7 @@ class _Plan:
     resolved: ResolvedFrameworkInputs
     request_fingerprint: str
     prepared: PreparedFrameworkExecution | None = None
+    owned_contexts: tuple[ResolvedRunContext, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -356,9 +362,25 @@ class FrameworkSessionService:
         self.submissions: dict[tuple[str, UUID], UUID] = {}
 
     def _resolve_window(
-        self, draft: FrameworkDraft, *, profile: AssetPoolProfile = "research_backtest"
+        self,
+        draft: FrameworkDraft,
+        *,
+        profile: AssetPoolProfile = "research_backtest",
+        dependency_bounds: tuple[date, date] | None = None,
     ) -> tuple[ResolvedRunWindow, dict[str, ResolvedAssetPool], tuple[date, ...]]:
         selection = draft.selection
+        if isinstance(selection, FactorExperimentSelection):
+            from style_rotation.experiment.factor_session import (
+                dependency_coverage,
+                window_projection,
+            )
+
+            projection = window_projection(self, selection)
+            return self._resolve_window(
+                draft.model_copy(update={"selection": projection}),
+                profile=profile,
+                dependency_bounds=dependency_coverage(self, projection),
+            )
         channels = {
             selection.investment.activation_channel,
             *(s.activation_channel for b in selection.branches for s in b.signals.sources),
@@ -370,6 +392,8 @@ class FrameworkSessionService:
         investment = pools[selection.investment.activation_channel]
         start = max(p.coverage_start for p in pools.values())
         end = min(p.coverage_end for p in pools.values())
+        if dependency_bounds is not None:
+            start, end = max(start, dependency_bounds[0]), min(end, dependency_bounds[1])
         for branch in selection.branches:
             for source in branch.signals.sources:
                 pool = pools[source.activation_channel]
@@ -434,9 +458,9 @@ class FrameworkSessionService:
         )
         valid_prices = pd.to_numeric(benchmark["close_adj"], errors="coerce")
         valid_benchmark_days = frozenset(
-            pd.to_datetime(benchmark.loc[
-                valid_prices.gt(0) & valid_prices.lt(float("inf")), "session_date"
-            ]).dt.date
+            pd.to_datetime(
+                benchmark.loc[valid_prices.gt(0) & valid_prices.lt(float("inf")), "session_date"]
+            ).dt.date
         )
         if not valid_benchmark_days:
             raise ValueError("framework_benchmark_has_no_valid_prices")
@@ -528,8 +552,12 @@ class FrameworkSessionService:
                     1,
                 )
         ready_index = next(
-            (i for i in range(len(sessions))
-             if sessions[i] >= benchmark_start and all(t[i] for t in timelines)), len(sessions)
+            (
+                i
+                for i in range(len(sessions))
+                if sessions[i] >= benchmark_start and all(t[i] for t in timelines)
+            ),
+            len(sessions),
         )
         if ready_index + 1 >= len(sessions):
             raise ValueError("framework_history_insufficient")
@@ -568,6 +596,10 @@ class FrameworkSessionService:
         )
 
     def compile(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+        if isinstance(draft.selection, FactorExperimentSelection):
+            from style_rotation.experiment.factor_session import compile_owned
+
+            return compile_owned(self, draft, actor=actor)
         window, pools, result_days = self._resolve_window(draft)
         selection = draft.selection
         investment = pools[selection.investment.activation_channel]
@@ -743,7 +775,8 @@ class FrameworkSessionService:
                 result_available=bool(result and result.backtests),
                 successful_branch_count=len(result.backtests) if result else 0,
                 failed_branch_count=len(result.branch_failures) if result else 0,
-                product_promotion_allowed=snapshot.promotion_allowed,
+                product_promotion_allowed=snapshot.promotion_allowed
+                and not isinstance(plan.draft.selection, FactorExperimentSelection),
                 failure=_failure_response(snapshot.failure),
                 error=public_diagnostic_summary(snapshot.error),
             )
@@ -983,6 +1016,7 @@ def _provenance(plan: _Plan) -> dict[str, object]:
                     "resolved_input_fingerprint": plan.resolved.fingerprint,
                     "run_context_id": context.run_context_id,
                     "investment_context": context.identity_document(),
+                    "factor_contexts": [c.identity_document() for c in plan.owned_contexts],
                     "source_contexts": [
                         {
                             "framework": branch.framework,
@@ -1009,6 +1043,7 @@ def _provenance(plan: _Plan) -> dict[str, object]:
 def _context_ids(plan: _Plan) -> set[str]:
     return {
         plan.resolved.investment.run_context_id,
+        *(c.run_context_id for c in plan.owned_contexts),
         *(
             source.context.run_context_id
             for branch in plan.resolved.branches

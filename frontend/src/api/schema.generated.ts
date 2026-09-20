@@ -140,6 +140,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/current/factor-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Page */
+        get: operations["page_api_v2_current_factor_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-catalog/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capabilities */
+        get: operations["capabilities_api_v2_current_factor_catalog_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-catalog/migrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Migrate */
+        post: operations["migrate_api_v2_current_factor_catalog_migrate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/current/factor-catalog/{factor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profile */
+        get: operations["profile_api_v2_current_factor_catalog__factor_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/current/factor-library": {
         parameters: {
             query?: never;
@@ -909,6 +977,47 @@ export interface components {
             /** Languages */
             languages: ("zh-CN" | "en")[];
             quality: components["schemas"]["QualitySummary"];
+        };
+        /** CatalogCapabilities */
+        CatalogCapabilities: {
+            catalog: components["schemas"]["FactorCatalogContract"] | null;
+            /** Enabled */
+            enabled: boolean;
+            /** Version */
+            version: string;
+        };
+        /** CatalogLabel */
+        CatalogLabel: {
+            /** En */
+            en: string;
+            /** Zh */
+            zh: string;
+        };
+        /** CatalogMigration */
+        CatalogMigration: {
+            /** Factor Mapping */
+            factor_mapping: {
+                [key: string]: string;
+            };
+            /** Original Fingerprint */
+            original_fingerprint: string;
+            selection: components["schemas"]["FactorExperimentSelection-Output"];
+        };
+        /** CatalogPage */
+        CatalogPage: {
+            /** Items */
+            items: components["schemas"]["FactorCatalogEntry"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total Count */
+            total_count: number;
+        };
+        /** CatalogProfile */
+        CatalogProfile: {
+            catalog: components["schemas"]["FactorCatalogDetail"];
+            computation: components["schemas"]["FactorDefinitionDetail"];
         };
         /**
          * CompiledFeaturePackSelection
@@ -2797,6 +2906,121 @@ export interface components {
             /** Unit */
             unit: string;
         };
+        /** FactorCatalogContract */
+        FactorCatalogContract: {
+            /**
+             * Alignment Policy
+             * @constant
+             */
+            alignment_policy: "native_calendar_then_available_at_decision_cutoff";
+            /**
+             * Cache Identity
+             * @constant
+             */
+            cache_identity: "formula_subject_parameters_data_revision_and_time_policy";
+            /** Categories */
+            categories: {
+                [key: string]: components["schemas"]["CatalogLabel"];
+            };
+            /** Collections */
+            collections: {
+                [key: string]: components["schemas"]["CatalogLabel"];
+            };
+            /** Entries */
+            entries: components["schemas"]["FactorCatalogEntry"][];
+            /**
+             * Input Policy
+             * @constant
+             */
+            input_policy: "server_resolves_factor_owned_dependencies";
+            /**
+             * Model Group Policy
+             * @constant
+             */
+            model_group_policy: "snapshot_dimensions_separate_from_display_categories";
+            qlib_disclosure: components["schemas"]["CatalogLabel"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "v0.26.factor_catalog.v1";
+        };
+        /** FactorCatalogDetail */
+        FactorCatalogDetail: {
+            /** Dependency Roles */
+            dependency_roles: string[];
+            entry: components["schemas"]["FactorCatalogEntry"];
+            /** Formula */
+            formula: string;
+            /** Formula Fingerprint */
+            formula_fingerprint: string;
+            /** Full History Required */
+            full_history_required: boolean;
+            /** Input History Sessions */
+            input_history_sessions: number;
+            /** Notes */
+            notes: components["schemas"]["CatalogLabel"][];
+            /** Required History Sessions */
+            required_history_sessions: number;
+            /** Same Expression Factor Ids */
+            same_expression_factor_ids: string[];
+            /** Source Identity */
+            source_identity: string;
+            /** Source Urls */
+            source_urls: string[];
+            /** Unit */
+            unit: string;
+        };
+        /** FactorCatalogEntry */
+        FactorCatalogEntry: {
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: string[];
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "price_geometry" | "trend_momentum" | "range_strength" | "risk" | "volume_liquidity" | "relative_strength_breadth" | "rates";
+            /**
+             * Collection
+             * @enum {string}
+             */
+            collection: "classic" | "qlib_alpha158" | "macro";
+            /** Factor Id */
+            factor_id: string;
+            /** Formula Definition Id */
+            formula_definition_id: string;
+            /** Inputs */
+            inputs: components["schemas"]["FactorOwnedInput"][];
+            /** Legacy Model Dimension */
+            legacy_model_dimension: string;
+            name: components["schemas"]["CatalogLabel"];
+            /** Native Universe Key */
+            native_universe_key?: string | null;
+            /**
+             * Output
+             * @enum {string}
+             */
+            output: "analysis_assets" | "market_series";
+            /**
+             * Parameter Policy
+             * @default fixed_formula_variant
+             * @constant
+             */
+            parameter_policy: "fixed_formula_variant";
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "asset_technical" | "market_technical" | "macro";
+            /**
+             * Visibility
+             * @enum {string}
+             */
+            visibility: "selectable" | "historical_only";
+        };
         /** FactorClosurePreview */
         FactorClosurePreview: {
             /** Blockers */
@@ -2883,6 +3107,26 @@ export interface components {
             stored_terminal: "raw" | "score";
             /** Stored Terminal Fingerprint */
             stored_terminal_fingerprint: string;
+        };
+        /** FactorCrossSectionalBranch */
+        FactorCrossSectionalBranch: {
+            /**
+             * Allocation
+             * @constant
+             */
+            allocation: "equal_weight_selected";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "cross_sectional";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            /** Holding Buffer Rank */
+            holding_buffer_rank?: number | null;
+            signals: components["schemas"]["FactorSignalChain"];
+            /** Top K */
+            top_k: number;
         };
         /** FactorDefinitionDetail */
         FactorDefinitionDetail: {
@@ -2979,6 +3223,30 @@ export interface components {
             research_status: string;
             taxonomy: components["schemas"]["FactorResearchTaxonomy"];
         };
+        /** FactorExperimentSelection */
+        "FactorExperimentSelection-Input": {
+            /** Branches */
+            branches: (components["schemas"]["FactorCrossSectionalBranch"] | components["schemas"]["FactorTimingBranch-Input"])[];
+            execution: components["schemas"]["ExecutionSelection"];
+            investment: components["schemas"]["InvestmentSelection"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "v0.26.framework_experiment.v1";
+        };
+        /** FactorExperimentSelection */
+        "FactorExperimentSelection-Output": {
+            /** Branches */
+            branches: (components["schemas"]["FactorCrossSectionalBranch"] | components["schemas"]["FactorTimingBranch-Output"])[];
+            execution: components["schemas"]["ExecutionSelection"];
+            investment: components["schemas"]["InvestmentSelection"];
+            /**
+             * Schema Version
+             * @constant
+             */
+            schema_version: "v0.26.framework_experiment.v1";
+        };
         /** FactorLibraryFacets */
         FactorLibraryFacets: {
             /** Asset Type */
@@ -3034,6 +3302,18 @@ export interface components {
             offset: number;
             /** Total Count */
             total_count: number;
+        };
+        /** FactorOwnedInput */
+        FactorOwnedInput: {
+            /**
+             * Binding
+             * @enum {string}
+             */
+            binding: "analysis_assets" | "environment_benchmark" | "fixed_security" | "fixed_series" | "fixed_universe";
+            /** Field Key */
+            field_key: string;
+            /** Subject Key */
+            subject_key?: string | null;
         };
         /** FactorResearchTaxonomy */
         FactorResearchTaxonomy: {
@@ -3108,6 +3388,66 @@ export interface components {
             asset_type: "stock" | "adr" | "etf" | "etp";
             /** Definition Ids */
             definition_ids: string[];
+        };
+        /** FactorSignalChain */
+        FactorSignalChain: {
+            /**
+             * Dimension Policy
+             * @default catalog_v026
+             * @enum {string}
+             */
+            dimension_policy: "catalog_v026" | "v025_snapshot";
+            /** Factors */
+            factors: components["schemas"]["OwnedFactorSelection"][];
+            model: components["schemas"]["ModelSelection"];
+            /**
+             * Model Dimension Keys
+             * @default []
+             */
+            model_dimension_keys: string[];
+            /**
+             * Output
+             * @enum {string}
+             */
+            output: "investment_security" | "market_scalar" | "equal_weight_analysis_assets";
+        };
+        /** FactorTimingBranch */
+        "FactorTimingBranch-Input": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "timing";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            /**
+             * Neutral Target Exposure Percent
+             * @constant
+             */
+            neutral_target_exposure_percent: 100;
+            rule: components["schemas"]["TimingRule-Input"];
+            signals: components["schemas"]["FactorSignalChain"];
+            /** Triggered Target Exposure Percent */
+            triggered_target_exposure_percent: number | string;
+        };
+        /** FactorTimingBranch */
+        "FactorTimingBranch-Output": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            framework: "timing";
+            /** Frequencies */
+            frequencies: ("daily" | "weekly" | "monthly")[];
+            /**
+             * Neutral Target Exposure Percent
+             * @constant
+             */
+            neutral_target_exposure_percent: 100;
+            rule: components["schemas"]["TimingRule-Output"];
+            signals: components["schemas"]["FactorSignalChain"];
+            /** Triggered Target Exposure Percent */
+            triggered_target_exposure_percent: string;
         };
         /** FeaturePack */
         FeaturePack: {
@@ -3258,7 +3598,8 @@ export interface components {
              * Format: date
              */
             history_start: string;
-            selection: components["schemas"]["FrameworkExperimentSelection-Output"];
+            /** Selection */
+            selection: components["schemas"]["FrameworkExperimentSelection-Output"] | components["schemas"]["FactorExperimentSelection-Output"];
             /**
              * Start
              * Format: date
@@ -3276,7 +3617,8 @@ export interface components {
              * @default 10
              */
             maximum_signal_age_days: number;
-            selection: components["schemas"]["FrameworkExperimentSelection-Input"];
+            /** Selection */
+            selection: components["schemas"]["FrameworkExperimentSelection-Input"] | components["schemas"]["FactorExperimentSelection-Input"];
             /** Start */
             start?: string | null;
         };
@@ -3289,7 +3631,8 @@ export interface components {
              * @default 10
              */
             maximum_signal_age_days: number;
-            selection: components["schemas"]["FrameworkExperimentSelection-Output"];
+            /** Selection */
+            selection: components["schemas"]["FrameworkExperimentSelection-Output"] | components["schemas"]["FactorExperimentSelection-Output"];
             /** Start */
             start?: string | null;
         };
@@ -3786,6 +4129,18 @@ export interface components {
             /** Schema Fingerprint */
             schema_fingerprint: string;
             values_ref: components["schemas"]["ModelTrainingFeatureValuesRef"];
+        };
+        /** OwnedFactorSelection */
+        OwnedFactorSelection: {
+            /** Factor Id */
+            factor_id: string;
+            /** Signal Key */
+            signal_key: string;
+            /**
+             * Transforms
+             * @default []
+             */
+            transforms: (components["schemas"]["CrossSectionalRankStep"] | components["schemas"]["CrossSectionalZScoreStep"] | components["schemas"]["SignedViewStep"] | components["schemas"]["ThresholdStateStep"] | components["schemas"]["CrossEventStep"])[];
         };
         /** ProductArchiveReceipt */
         ProductArchiveReceipt: {
@@ -4883,6 +5238,387 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CurrentExperimentResultResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    page_api_v2_current_factor_catalog_get: {
+        parameters: {
+            query?: {
+                search?: string;
+                scope?: string | null;
+                collection?: string | null;
+                category?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    capabilities_api_v2_current_factor_catalog_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogCapabilities"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    migrate_api_v2_current_factor_catalog_migrate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrameworkExperimentSelection-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMigration"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Maintenance read-only */
+            423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    profile_api_v2_current_factor_catalog__factor_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                factor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProfile"];
                 };
             };
             /** @description Invalid request */

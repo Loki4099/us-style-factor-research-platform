@@ -46,12 +46,13 @@ export class ApiClientError extends Error {
 async function apiError(response: Response): Promise<ApiClientError> {
   const payload = await response.json().catch(() => ({})) as {
     message?: string;
+    detail?: unknown;
     code?: string;
     request_id?: string;
     details?: Record<string, unknown>;
   };
   return new ApiClientError(
-    payload.message ?? `${response.status} ${response.statusText}`,
+    payload.message ?? (typeof payload.detail === "string" ? payload.detail : `${response.status} ${response.statusText}`),
     response.status,
     payload.code,
     payload.request_id ?? response.headers.get("X-Request-ID") ?? undefined,
@@ -109,6 +110,10 @@ export type FrameworkPathDetail = components["schemas"]["FrameworkPathDetail"];
 export type FrameworkEvidence = components["schemas"]["FrameworkEvidence"];
 
 export const api = {
+  factorCapabilities: () => requestJson<components["schemas"]["CatalogCapabilities"]>("/api/v2/current/factor-catalog/capabilities"),
+  ownedFactorPage: (filters: Record<string, string>) => requestJson<components["schemas"]["CatalogPage"]>(`/api/v2/current/factor-catalog?${new URLSearchParams(filters)}`),
+  ownedFactorDetail: (id: string) => requestJson<components["schemas"]["CatalogProfile"]>(`/api/v2/current/factor-catalog/${encodeURIComponent(id)}`),
+  migrateFactors: (selection: FrameworkSelection) => requestJson<components["schemas"]["CatalogMigration"]>("/api/v2/current/factor-catalog/migrate", {method: "POST", body: JSON.stringify(selection)}),
   checkFramework: (draft: FrameworkDraft) => requestJson<Record<string,string>>("/api/v2/current/framework/configuration-check", {method: "POST", body: JSON.stringify(draft)}),
   sourceReadiness: (channel: string) => requestJson<Record<string,string>>(`/api/v2/current/framework/source-readiness/${encodeURIComponent(channel)}`),
   frameworkWindow: (draft: FrameworkDraft) => requestJson<components["schemas"]["FrameworkWindow"]>("/api/v2/current/framework/window", {method: "POST", body: JSON.stringify(draft)}),

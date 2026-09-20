@@ -88,3 +88,13 @@
 .result-chart-legend .legend-net {color:var(--accent);}
 .result-chart-legend .legend-gross {color:var(--amber);}
 .result-chart-legend .legend-benchmark {color:var(--muted);}
+
+.owned-factor-list {list-style:none; padding:0; display:grid; gap:.6rem;}
+.owned-factor-list li {display:grid; grid-template-columns:minmax(16rem, 2fr) minmax(12rem, 1fr) auto; align-items:center; gap:1rem; padding:1rem; border:1px solid var(--border); border-radius:.5rem;}
+.owned-factor-list li label {display:flex; align-items:center; gap:.7rem; margin:0;}
+.owned-factor-list li span {font-size:.85rem; color:var(--muted);}
+.owned-factor-list li button {max-width:20rem; overflow-wrap:anywhere;}
+.owned-factor-dialog {max-width:min(52rem, 90vw); max-height:85vh; overflow:auto; background:var(--surface, #fff); color:var(--text, #172234); padding:1.5rem; border:1px solid var(--border); border-radius:.8rem;}
+.owned-factor-dialog::backdrop {background:#13223866;}
+.owned-factor-dialog pre {white-space:pre-wrap; overflow-wrap:anywhere; padding:1rem; background:var(--bg, #f2f5f8);}
+@media (max-width:900px) {.owned-factor-list li {grid-template-columns:1fr;} .owned-factor-list li button {max-width:100%;}}

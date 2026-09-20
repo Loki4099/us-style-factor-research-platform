@@ -1,3 +1,4 @@
+import { useFactorCapabilities } from "../research/OwnedFactorCatalog";
 import { FRAMEWORK_SESSION_KEY } from "../research/frameworkState";
 import { readCurrentExperimentTaskId } from "../experiment/session";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -71,6 +72,7 @@ export function AppShell() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const runtime = useCurrentRuntimeStatus();
+  const factorCapabilities = useFactorCapabilities();
   const version = runtime.data?.context?.system_version ? `v${runtime.data.context.system_version.split(".").slice(0, 2).join(".")}` : "—";
   const neutralMode = runtime.isLoading || runtime.isError || runtime.data?.maintenance_read_only === true;
   const language = (i18n.resolvedLanguage ?? "zh-CN") as SupportedLanguage;
@@ -78,7 +80,7 @@ export function AppShell() {
   const frequency = requestedFrequency === "monthly" ? "monthly" : "weekly";
   const navigation = neutralMode
     ? neutralNavigation
-    : workspaceNavigation();
+    : workspaceNavigation().map(section => ({...section, items: section.items.filter(item => !factorCapabilities.data?.enabled || item[1] !== "/signal-sources")}));
   const [navigationOpen, setNavigationOpen] = useState(false);
 
   return (

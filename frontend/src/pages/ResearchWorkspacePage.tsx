@@ -1,3 +1,6 @@
+import { ErrorState, LoadingState } from "../components/QueryState";
+import { OwnedResearchWorkspacePage } from "./OwnedResearchWorkspacePage";
+import { useFactorCapabilities } from "../research/OwnedFactorCatalog";
 import { ResetExperiment } from "../research/ResetExperiment";
 import { usePreparation, prepareFramework, submitPrepared } from "../research/frameworkPreparation";
 import { ExperimentConfigurationSummary } from "../research/ExperimentConfigurationSummary";
@@ -37,6 +40,14 @@ function download(name: string, text: string) {
 }
 
 export function ResearchWorkspacePage({view}: {view: ResearchWorkspaceView}) {
+  const capabilities = useFactorCapabilities();
+  if (capabilities.isPending) return <LoadingState/>;
+  if (capabilities.error && !(capabilities.error instanceof ApiClientError && capabilities.error.status === 404)) return <ErrorState error={capabilities.error} retry={() => void capabilities.refetch()}/>;
+  if (capabilities.data?.enabled && capabilities.data.catalog) return <OwnedResearchWorkspacePage view={view} catalog={capabilities.data.catalog}/>;
+  return <LegacyResearchWorkspacePage view={view}/>;
+}
+
+function LegacyResearchWorkspacePage({view}: {view: ResearchWorkspaceView}) {
   const zh = useTranslation().i18n.resolvedLanguage === "zh-CN";
   const navigate = useNavigate();
   const location = useLocation();

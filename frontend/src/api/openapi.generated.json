@@ -206,6 +206,132 @@
         "title": "CapabilitiesResponse",
         "type": "object"
       },
+      "CatalogCapabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactorCatalogContract"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "version",
+          "catalog"
+        ],
+        "title": "CatalogCapabilities",
+        "type": "object"
+      },
+      "CatalogLabel": {
+        "additionalProperties": false,
+        "properties": {
+          "en": {
+            "minLength": 1,
+            "title": "En",
+            "type": "string"
+          },
+          "zh": {
+            "minLength": 1,
+            "title": "Zh",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zh",
+          "en"
+        ],
+        "title": "CatalogLabel",
+        "type": "object"
+      },
+      "CatalogMigration": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_mapping": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Factor Mapping",
+            "type": "object"
+          },
+          "original_fingerprint": {
+            "title": "Original Fingerprint",
+            "type": "string"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/FactorExperimentSelection-Output"
+          }
+        },
+        "required": [
+          "selection",
+          "original_fingerprint",
+          "factor_mapping"
+        ],
+        "title": "CatalogMigration",
+        "type": "object"
+      },
+      "CatalogPage": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FactorCatalogEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total_count": {
+            "title": "Total Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total_count",
+          "offset",
+          "limit"
+        ],
+        "title": "CatalogPage",
+        "type": "object"
+      },
+      "CatalogProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/FactorCatalogDetail"
+          },
+          "computation": {
+            "$ref": "#/components/schemas/FactorDefinitionDetail"
+          }
+        },
+        "required": [
+          "catalog",
+          "computation"
+        ],
+        "title": "CatalogProfile",
+        "type": "object"
+      },
       "CompiledFeaturePackSelection": {
         "additionalProperties": false,
         "description": "Compiler expansion that keeps every selected definition visible in lineage.",
@@ -5070,6 +5196,279 @@
         "title": "ExpressionNode",
         "type": "object"
       },
+      "FactorCatalogContract": {
+        "additionalProperties": false,
+        "properties": {
+          "alignment_policy": {
+            "const": "native_calendar_then_available_at_decision_cutoff",
+            "title": "Alignment Policy",
+            "type": "string"
+          },
+          "cache_identity": {
+            "const": "formula_subject_parameters_data_revision_and_time_policy",
+            "title": "Cache Identity",
+            "type": "string"
+          },
+          "categories": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CatalogLabel"
+            },
+            "propertyNames": {
+              "enum": [
+                "price_geometry",
+                "trend_momentum",
+                "range_strength",
+                "risk",
+                "volume_liquidity",
+                "relative_strength_breadth",
+                "rates"
+              ]
+            },
+            "title": "Categories",
+            "type": "object"
+          },
+          "collections": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CatalogLabel"
+            },
+            "title": "Collections",
+            "type": "object"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/FactorCatalogEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "input_policy": {
+            "const": "server_resolves_factor_owned_dependencies",
+            "title": "Input Policy",
+            "type": "string"
+          },
+          "model_group_policy": {
+            "const": "snapshot_dimensions_separate_from_display_categories",
+            "title": "Model Group Policy",
+            "type": "string"
+          },
+          "qlib_disclosure": {
+            "$ref": "#/components/schemas/CatalogLabel"
+          },
+          "schema_version": {
+            "const": "v0.26.factor_catalog.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "categories",
+          "collections",
+          "qlib_disclosure",
+          "input_policy",
+          "alignment_policy",
+          "cache_identity",
+          "model_group_policy",
+          "entries"
+        ],
+        "title": "FactorCatalogContract",
+        "type": "object"
+      },
+      "FactorCatalogDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "dependency_roles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dependency Roles",
+            "type": "array"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/FactorCatalogEntry"
+          },
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "formula_fingerprint": {
+            "title": "Formula Fingerprint",
+            "type": "string"
+          },
+          "full_history_required": {
+            "title": "Full History Required",
+            "type": "boolean"
+          },
+          "input_history_sessions": {
+            "title": "Input History Sessions",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogLabel"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "required_history_sessions": {
+            "title": "Required History Sessions",
+            "type": "integer"
+          },
+          "same_expression_factor_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Same Expression Factor Ids",
+            "type": "array"
+          },
+          "source_identity": {
+            "title": "Source Identity",
+            "type": "string"
+          },
+          "source_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Urls",
+            "type": "array"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "formula",
+          "formula_fingerprint",
+          "unit",
+          "required_history_sessions",
+          "input_history_sessions",
+          "full_history_required",
+          "dependency_roles",
+          "source_identity",
+          "source_urls",
+          "notes",
+          "same_expression_factor_ids"
+        ],
+        "title": "FactorCatalogDetail",
+        "type": "object"
+      },
+      "FactorCatalogEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "category": {
+            "enum": [
+              "price_geometry",
+              "trend_momentum",
+              "range_strength",
+              "risk",
+              "volume_liquidity",
+              "relative_strength_breadth",
+              "rates"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "collection": {
+            "enum": [
+              "classic",
+              "qlib_alpha158",
+              "macro"
+            ],
+            "title": "Collection",
+            "type": "string"
+          },
+          "factor_id": {
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "formula_definition_id": {
+            "title": "Formula Definition Id",
+            "type": "string"
+          },
+          "inputs": {
+            "items": {
+              "$ref": "#/components/schemas/FactorOwnedInput"
+            },
+            "minItems": 1,
+            "title": "Inputs",
+            "type": "array"
+          },
+          "legacy_model_dimension": {
+            "minLength": 1,
+            "title": "Legacy Model Dimension",
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/CatalogLabel"
+          },
+          "native_universe_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Universe Key"
+          },
+          "output": {
+            "enum": [
+              "analysis_assets",
+              "market_series"
+            ],
+            "title": "Output",
+            "type": "string"
+          },
+          "parameter_policy": {
+            "const": "fixed_formula_variant",
+            "default": "fixed_formula_variant",
+            "title": "Parameter Policy",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "asset_technical",
+              "market_technical",
+              "macro"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "visibility": {
+            "enum": [
+              "selectable",
+              "historical_only"
+            ],
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factor_id",
+          "formula_definition_id",
+          "name",
+          "scope",
+          "collection",
+          "category",
+          "visibility",
+          "inputs",
+          "output",
+          "legacy_model_dimension"
+        ],
+        "title": "FactorCatalogEntry",
+        "type": "object"
+      },
       "FactorClosurePreview": {
         "additionalProperties": false,
         "properties": {
@@ -5305,6 +5704,64 @@
           "graph_fingerprint"
         ],
         "title": "FactorConstructionGraph",
+        "type": "object"
+      },
+      "FactorCrossSectionalBranch": {
+        "additionalProperties": false,
+        "properties": {
+          "allocation": {
+            "const": "equal_weight_selected",
+            "title": "Allocation",
+            "type": "string"
+          },
+          "framework": {
+            "const": "cross_sectional",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "holding_buffer_rank": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holding Buffer Rank"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/FactorSignalChain"
+          },
+          "top_k": {
+            "exclusiveMinimum": 0.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "top_k",
+          "allocation"
+        ],
+        "title": "FactorCrossSectionalBranch",
         "type": "object"
       },
       "FactorDefinitionDetail": {
@@ -5566,6 +6023,100 @@
         "title": "FactorDefinitionSummary",
         "type": "object"
       },
+      "FactorExperimentSelection-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_sectional": "#/components/schemas/FactorCrossSectionalBranch",
+                  "timing": "#/components/schemas/FactorTimingBranch-Input"
+                },
+                "propertyName": "framework"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FactorCrossSectionalBranch"
+                },
+                {
+                  "$ref": "#/components/schemas/FactorTimingBranch-Input"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Branches",
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSelection"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/InvestmentSelection"
+          },
+          "schema_version": {
+            "const": "v0.26.framework_experiment.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "investment",
+          "branches",
+          "execution"
+        ],
+        "title": "FactorExperimentSelection",
+        "type": "object"
+      },
+      "FactorExperimentSelection-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "branches": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_sectional": "#/components/schemas/FactorCrossSectionalBranch",
+                  "timing": "#/components/schemas/FactorTimingBranch-Output"
+                },
+                "propertyName": "framework"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/FactorCrossSectionalBranch"
+                },
+                {
+                  "$ref": "#/components/schemas/FactorTimingBranch-Output"
+                }
+              ]
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "title": "Branches",
+            "type": "array"
+          },
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionSelection"
+          },
+          "investment": {
+            "$ref": "#/components/schemas/InvestmentSelection"
+          },
+          "schema_version": {
+            "const": "v0.26.framework_experiment.v1",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "investment",
+          "branches",
+          "execution"
+        ],
+        "title": "FactorExperimentSelection",
+        "type": "object"
+      },
       "FactorLibraryFacets": {
         "additionalProperties": false,
         "properties": {
@@ -5694,6 +6245,43 @@
           "library_fingerprint"
         ],
         "title": "FactorLibraryPage",
+        "type": "object"
+      },
+      "FactorOwnedInput": {
+        "additionalProperties": false,
+        "properties": {
+          "binding": {
+            "enum": [
+              "analysis_assets",
+              "environment_benchmark",
+              "fixed_security",
+              "fixed_series",
+              "fixed_universe"
+            ],
+            "title": "Binding",
+            "type": "string"
+          },
+          "field_key": {
+            "title": "Field Key",
+            "type": "string"
+          },
+          "subject_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject Key"
+          }
+        },
+        "required": [
+          "field_key",
+          "binding"
+        ],
+        "title": "FactorOwnedInput",
         "type": "object"
       },
       "FactorResearchTaxonomy": {
@@ -5910,6 +6498,165 @@
           "definition_ids"
         ],
         "title": "FactorSelectionResolveRequest",
+        "type": "object"
+      },
+      "FactorSignalChain": {
+        "additionalProperties": false,
+        "properties": {
+          "dimension_policy": {
+            "default": "catalog_v026",
+            "enum": [
+              "catalog_v026",
+              "v025_snapshot"
+            ],
+            "title": "Dimension Policy",
+            "type": "string"
+          },
+          "factors": {
+            "items": {
+              "$ref": "#/components/schemas/OwnedFactorSelection"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "title": "Factors",
+            "type": "array"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "model_dimension_keys": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Model Dimension Keys",
+            "type": "array"
+          },
+          "output": {
+            "enum": [
+              "investment_security",
+              "market_scalar",
+              "equal_weight_analysis_assets"
+            ],
+            "title": "Output",
+            "type": "string"
+          }
+        },
+        "required": [
+          "factors",
+          "model",
+          "output"
+        ],
+        "title": "FactorSignalChain",
+        "type": "object"
+      },
+      "FactorTimingBranch-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "framework": {
+            "const": "timing",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "neutral_target_exposure_percent": {
+            "const": 100,
+            "title": "Neutral Target Exposure Percent",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/TimingRule-Input"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/FactorSignalChain"
+          },
+          "triggered_target_exposure_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Triggered Target Exposure Percent"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "rule",
+          "triggered_target_exposure_percent",
+          "neutral_target_exposure_percent"
+        ],
+        "title": "FactorTimingBranch",
+        "type": "object"
+      },
+      "FactorTimingBranch-Output": {
+        "additionalProperties": false,
+        "properties": {
+          "framework": {
+            "const": "timing",
+            "title": "Framework",
+            "type": "string"
+          },
+          "frequencies": {
+            "items": {
+              "enum": [
+                "daily",
+                "weekly",
+                "monthly"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Frequencies",
+            "type": "array"
+          },
+          "neutral_target_exposure_percent": {
+            "const": 100,
+            "title": "Neutral Target Exposure Percent",
+            "type": "integer"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/TimingRule-Output"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/FactorSignalChain"
+          },
+          "triggered_target_exposure_percent": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Triggered Target Exposure Percent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signals",
+          "frequencies",
+          "framework",
+          "rule",
+          "triggered_target_exposure_percent",
+          "neutral_target_exposure_percent"
+        ],
+        "title": "FactorTimingBranch",
         "type": "object"
       },
       "FeaturePack": {
@@ -6254,7 +7001,15 @@
             "type": "string"
           },
           "selection": {
-            "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+              },
+              {
+                "$ref": "#/components/schemas/FactorExperimentSelection-Output"
+              }
+            ],
+            "title": "Selection"
           },
           "start": {
             "format": "date",
@@ -6304,7 +7059,15 @@
             "type": "integer"
           },
           "selection": {
-            "$ref": "#/components/schemas/FrameworkExperimentSelection-Input"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkExperimentSelection-Input"
+              },
+              {
+                "$ref": "#/components/schemas/FactorExperimentSelection-Input"
+              }
+            ],
+            "title": "Selection"
           },
           "start": {
             "anyOf": [
@@ -6348,7 +7111,15 @@
             "type": "integer"
           },
           "selection": {
-            "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkExperimentSelection-Output"
+              },
+              {
+                "$ref": "#/components/schemas/FactorExperimentSelection-Output"
+              }
+            ],
+            "title": "Selection"
           },
           "start": {
             "anyOf": [
@@ -7644,6 +8415,61 @@
           "schema_fingerprint"
         ],
         "title": "OrderedModelFeatureSchema",
+        "type": "object"
+      },
+      "OwnedFactorSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "factor_id": {
+            "minLength": 1,
+            "title": "Factor Id",
+            "type": "string"
+          },
+          "signal_key": {
+            "pattern": "^[a-z][a-z0-9_]{1,159}$",
+            "title": "Signal Key",
+            "type": "string"
+          },
+          "transforms": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "cross_event": "#/components/schemas/CrossEventStep",
+                  "cs_rank": "#/components/schemas/CrossSectionalRankStep",
+                  "cs_zscore": "#/components/schemas/CrossSectionalZScoreStep",
+                  "signed_view": "#/components/schemas/SignedViewStep",
+                  "threshold_state": "#/components/schemas/ThresholdStateStep"
+                },
+                "propertyName": "transform"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CrossSectionalRankStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossSectionalZScoreStep"
+                },
+                {
+                  "$ref": "#/components/schemas/SignedViewStep"
+                },
+                {
+                  "$ref": "#/components/schemas/ThresholdStateStep"
+                },
+                {
+                  "$ref": "#/components/schemas/CrossEventStep"
+                }
+              ]
+            },
+            "title": "Transforms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "signal_key",
+          "factor_id"
+        ],
+        "title": "OwnedFactorSelection",
         "type": "object"
       },
       "ProductArchiveReceipt": {
@@ -9655,6 +10481,515 @@
         "summary": "Current Experiment Task Result",
         "tags": [
           "experiment-current"
+        ]
+      }
+    },
+    "/api/v2/current/factor-catalog": {
+      "get": {
+        "operationId": "page_api_v2_current_factor_catalog_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "collection",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Collection"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 40,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "factor-current"
+        ]
+      }
+    },
+    "/api/v2/current/factor-catalog/capabilities": {
+      "get": {
+        "operationId": "capabilities_api_v2_current_factor_catalog_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogCapabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Capabilities",
+        "tags": [
+          "factor-current"
+        ]
+      }
+    },
+    "/api/v2/current/factor-catalog/migrate": {
+      "post": {
+        "operationId": "migrate_api_v2_current_factor_catalog_migrate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameworkExperimentSelection-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMigration"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Migrate",
+        "tags": [
+          "factor-current"
+        ]
+      }
+    },
+    "/api/v2/current/factor-catalog/{factor_id}": {
+      "get": {
+        "operationId": "profile_api_v2_current_factor_catalog__factor_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "factor_id",
+            "required": true,
+            "schema": {
+              "title": "Factor Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Invalid request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Validation failed"
+          },
+          "423": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Maintenance read-only"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Internal server error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service unavailable"
+          }
+        },
+        "summary": "Profile",
+        "tags": [
+          "factor-current"
         ]
       }
     },

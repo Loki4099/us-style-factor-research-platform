@@ -215,9 +215,7 @@ def formula_display_document(definition: FactorDefinition) -> FormulaDisplayDocu
         for key, value in sorted(_parameters(root).items())
     )
     steps = _formula_steps(root)
-    research_view_steps = (
-        _formula_steps(research_view) if research_view is not None else ()
-    )
+    research_view_steps = _formula_steps(research_view) if research_view is not None else ()
     payload = {
         "compiler": "v0.24.factor_formula_display.v1",
         "expression_fingerprint": definition.expression_fingerprint,
@@ -228,9 +226,7 @@ def formula_display_document(definition: FactorDefinition) -> FormulaDisplayDocu
         "legend": tuple(item.model_dump(mode="json") for item in legend),
         "parameters": tuple(item.model_dump(mode="json") for item in parameters),
         "steps": tuple(item.model_dump(mode="json") for item in steps),
-        "research_view_steps": tuple(
-            item.model_dump(mode="json") for item in research_view_steps
-        ),
+        "research_view_steps": tuple(item.model_dump(mode="json") for item in research_view_steps),
     }
     return FormulaDisplayDocument(
         formula_plain=formula,
@@ -352,6 +348,21 @@ def _render(node: ExpressionNode, parent_precedence: int = 0) -> str:
 
 def _field_symbol(field: str) -> FormulaSymbol:
     mapping = {
+        "vix.close_reference": (
+            "VIXₜ",
+            "t 日VIX指数收盘值（年化百分数点）",
+            "VIX closing index value in annualized percentage points",
+        ),
+        "SPY.close_adj": (
+            "SPYₜ",
+            "t 日SPY总收益复权收盘价",
+            "SPY total-return adjusted closing price",
+        ),
+        "RSP.close_adj": (
+            "RSPₜ",
+            "t 日RSP总收益复权收盘价",
+            "RSP total-return adjusted closing price",
+        ),
         "close_adj": ("Cₜ", "t 日总收益复权收盘价", "total-return adjusted close"),
         "open_adj": ("Oₜ", "t 日总收益复权开盘价", "total-return adjusted open"),
         "high_adj": ("Hₜ", "t 日总收益复权最高价", "total-return adjusted high"),
@@ -528,8 +539,7 @@ def _formula_steps(root: ExpressionNode) -> tuple[FormulaStep, ...]:
     meaningful = [
         node
         for node in _walk_postorder(root)
-        if node.op
-        not in {"Field", "Constant", "Add", "Sub", "Mul", "Div", "SafeDiv", "Neg"}
+        if node.op not in {"Field", "Constant", "Add", "Sub", "Mul", "Div", "SafeDiv", "Neg"}
     ]
     if root not in meaningful:
         meaningful.append(root)

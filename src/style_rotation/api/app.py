@@ -489,6 +489,8 @@ def create_app(
             503: {"model": ApiError, "description": "Service unavailable"},
         },
     )
+    from style_rotation.api.factor_catalog import factor_catalog_router
+    app.include_router(factor_catalog_router())
     app.include_router(
         framework_router(
             framework_sessions,

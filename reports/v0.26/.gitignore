@@ -4,3 +4,6 @@ s3-execution-smoke/signals/
 s4-reference-data/raw/
 s4-reference-data/objects/
 s4-catalog-smoke/factors/
+
+s5-browser-fixture/
+s5-debug.log

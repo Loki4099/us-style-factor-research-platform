@@ -1,3 +1,4 @@
+import { blankOwned, OWNED_WORKSPACE_KEY } from "./ownedFrameworkState";
 import { useMemo, useSyncExternalStore } from "react";
 import { api, ApiClientError, type FrameworkDraft, type FrameworkCompiled } from "../api/client";
 import { blankFramework, readFramework, writeFramework } from "./frameworkState";
@@ -60,8 +61,10 @@ export async function submitPrepared(explain: (e: unknown) => string) {
   inFlight = true; save({...record, status: "submitting"});
   try {
     const task = await api.submitFramework(record.compiled.compiled_id, record.key);
-    const fresh = readFramework();
-    writeFramework({...fresh, taskIds: [...new Set([...fresh.taskIds, task.task_id])]});
+    if (record.request.selection.schema_version === "v0.25.framework_experiment.v1") {
+      const fresh = readFramework();
+      writeFramework({...fresh, taskIds: [...new Set([...fresh.taskIds, task.task_id])]});
+    }
     sessionStorage.setItem(EXPERIMENT_VIEW_KEY, task.task_id);
     inFlight = false; save({...record, status: "submitted", taskId: task.task_id});
     return task.task_id;
@@ -93,7 +96,7 @@ export function reconcileFrameworkEpoch(epoch: string) {
 }
 
 // Clear only the editable draft. Submitted task identities and evidence survive.
-export async function resetFrameworkDraft() {
+export async function resetFrameworkDraft(owned = false) {
   if (inFlight) throw new Error("配置校验或提交进行中，请完成后再重置。");
   const record = read();
   if (record?.compiled && !record.taskId && ["submitting", "interrupted"].includes(record.status)) {
@@ -106,7 +109,8 @@ export async function resetFrameworkDraft() {
       catch (e) { if (!(e instanceof ApiClientError && [404, 409].includes(e.status))) throw e; }
     }
     const fresh = {...blankFramework(), taskIds: readFramework().taskIds};
-    writeFramework(fresh);
+    if (owned) sessionStorage.setItem(OWNED_WORKSPACE_KEY, JSON.stringify(blankOwned()));
+    else writeFramework(fresh);
     sessionStorage.removeItem(PREPARATION_KEY);
     sessionStorage.setItem(EXPERIMENT_VIEW_KEY, "configure");
     return fresh;
