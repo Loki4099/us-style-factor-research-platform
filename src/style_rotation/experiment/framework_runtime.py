@@ -19,6 +19,7 @@ from style_rotation.catalog.strategy_framework import (
     StrategyBranch,
 )
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import AssetPoolProfile
 from style_rotation.experiment.backtest_runtime import (
     BacktestRunRequest,
     InvestmentBacktestResult,
@@ -31,6 +32,7 @@ from style_rotation.experiment.framework_inputs import (
     align_framework_features,
 )
 from style_rotation.experiment.run_context import (
+    ResolvedRunContext,
     ResolvedRunInputs,
     ResolvedRunWindow,
     RunContextService,
@@ -86,6 +88,7 @@ class PreparedFrameworkExecution:
     scores: dict[str, pd.DataFrame]
     identity: str
     trained_models: dict[str, ModelRuntimeResult]
+    factor_contexts: tuple[ResolvedRunContext, ...] = ()
 
 
 def factor_ready_subjects(
@@ -112,6 +115,7 @@ def prepare_framework_execution(
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
     owned_data: CatalogFactorDataService | None = None,
+    profile: AssetPoolProfile = "research_backtest",
     on_progress: Callable[[str, int, int], None] | None = None,
 ) -> PreparedFrameworkExecution:
     if isinstance(selection, FactorExperimentSelection):
@@ -120,8 +124,15 @@ def prepare_framework_execution(
         if owned_data is None or resolved_inputs is not None:
             raise ValueError("factor_owned_execution_requires_own_data_plan")
         return prepare_factor_execution(
-            selection, window=window, resolver=resolver, contexts=contexts, data=owned_data,
-            signals=signals, maximum_signal_age=maximum_signal_age, on_progress=on_progress,
+            selection,
+            window=window,
+            resolver=resolver,
+            contexts=contexts,
+            data=owned_data,
+            signals=signals,
+            maximum_signal_age=maximum_signal_age,
+            on_progress=on_progress,
+            profile=profile,
         )
     selection = selection.model_copy(
         update={"branches": tuple(sorted(selection.branches, key=lambda b: b.framework))}

@@ -490,8 +490,10 @@ def add_annualized_variance_gap(document):
                 ),
             ),
         ),
-        source_formula=("(vix.close_reference / 100)^2 - 252 * "
-                        "Mean(Log(SPY.close_adj / Ref(SPY.close_adj,1))^2,21)"),
+        source_formula=(
+            "(vix.close_reference / 100)^2 - 252 * "
+            "Mean(Log(SPY.close_adj / Ref(SPY.close_adj,1))^2,21)"
+        ),
         source_identity="migratorybird.annualized_variance_gap@0.26.0",
         evidence_source=["migratorybird.annualized_variance_gap@0.26.0"],
     )
@@ -624,6 +626,26 @@ def main():
         if kind in {"data_contracts", "assets", "factors"}:
             document["framework_inputs"] = policy
         if kind == "research_methods":
+            # Required by the seventh frozen US parent: Y_TOP20_NATIVE, weekly H5.
+            target = next(t for t in document["targets"] if t["target_key"] == "forward_rank_h5")
+            import copy
+
+            target = copy.deepcopy(target)
+            target.update(
+                target_key="forward_top20pct_h5",
+                name="Forward H5 top 20 percent",
+                description=(
+                    "Binary label: average cross-sectional future-return percentile >= 0.8; "
+                    "missing outcomes remain missing. Five complete sessions, next-open entry."
+                ),
+            )
+            target["semantics"]["label_transform"] = "average_percentile_at_least_0_8_binary"
+            document["targets"].append(target)
+            next(
+                m
+                for m in document["models"]
+                if m["family_key"] == "lightgbm_cross_sectional_regression"
+            )["target_keys"].append(target["target_key"])
             document["framework_runtime"]["selection_schema"] = (
                 FactorExperimentSelection.model_json_schema()
             )

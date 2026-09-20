@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "reports/v0.26/s4-reference-data"
 
 
-def prepare(raw_path: Path, *, start: date, end: date) -> dict:
+def prepare(raw_path: Path, *, start: date, end: date, output: Path = OUT) -> dict:
     payload = raw_path.read_bytes()
     evidence = json.loads(raw_path.with_suffix(".json").read_text(encoding="utf-8"))
     content_hash = hashlib.sha256(payload).hexdigest()
@@ -33,6 +33,9 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
         end=end,
         source_as_of_at=datetime.fromisoformat(evidence["fetched_at"]),
     )
+    # The provider names the source "vix"; the frozen factor input contract
+    # reads the daily dataset subject "vix_daily". Publish that exact identity.
+    frame = frame.rename(index={"vix": "vix_daily"}, level="series_key")
     contract = DataContractsCatalog.model_validate_json(
         (ROOT / "v0.26/contracts/catalogs/data_contracts.v0.26.0.json").read_text(encoding="utf-8")
     )
@@ -44,10 +47,11 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
         "availability": "next_ny_calendar_day_midnight",
         "price_unit": "annualized_volatility_percentage_points",
         "synthetic_fill": False,
+        "dataset_subject_key": "vix_daily",
     }
     manifest = publish_dataset_revision(
-        object_root=OUT / "objects",
-        manifest_root=OUT / "manifests",
+        object_root=output / "objects",
+        manifest_root=output / "manifests",
         dataset_key="reference_market_daily",
         domain="reference_market_daily",
         subject_identity="series_key",
@@ -58,7 +62,7 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
         ),
         schema_fingerprint=sha256_hexdigest(dataset.model_dump(mode="json")),
         cleaning_version_fingerprint=sha256_hexdigest(cleaning),
-        source_identity_by_subject={"vix": (content_hash,)},
+        source_identity_by_subject={"vix_daily": (content_hash,)},
     )
     quality = assess_dataset_revision(manifest=manifest, frame=frame.reset_index())
     if quality.blocker_count:
@@ -75,7 +79,8 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
         "binding_recipe": {
             "native_universe_key": "sp500_historical_free_research",
             "dataset_role": "implied_volatility",
-            "series_key": "vix",
+            "series_key": "vix_daily",
+            "source_subject_key": "vix",
             "factor_input_subject_key": "vix_daily",
             "source_series_key": "cboe_vix_daily",
             "dataset_key": "reference_market_daily",
@@ -86,7 +91,7 @@ def prepare(raw_path: Path, *, start: date, end: date) -> dict:
             "Production dataset registration, pool binding and refresh activation belong to S6",
         ],
     }
-    (OUT / "summary.json").write_text(
+    (output / "summary.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return report

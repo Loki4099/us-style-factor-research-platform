@@ -1,0 +1,18 @@
+[
+  {
+    "profile": "research_backtest",
+    "dataset_revision_id": "03b160dd-3183-58b7-beea-3397d9c63743",
+    "rows": 4991,
+    "subjects": [
+      "vix_daily"
+    ]
+  },
+  {
+    "profile": "production_current",
+    "dataset_revision_id": "39fc4ad7-2e5c-5c24-8c6a-729aec5932be",
+    "rows": 4992,
+    "subjects": [
+      "vix_daily"
+    ]
+  }
+]

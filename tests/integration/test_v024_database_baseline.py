@@ -17,10 +17,6 @@ from sqlalchemy.engine import make_url
 
 from style_rotation.api.products import product_detail_response
 from style_rotation.api.schemas import ApiContext
-from style_rotation.config.current_release import (
-    current_contract_component_sha256,
-    current_release_manifest,
-)
 from style_rotation.data.asset_pool import AssetPoolService
 from style_rotation.data.baseline import (
     DatasetAssessment,
@@ -63,8 +59,12 @@ from style_rotation.product.runtime import (
 from style_rotation.strategy.runtime import StrategyRunRequest
 
 DATABASE_URL = os.getenv("STYLE_ROTATION_TEST_DATABASE_URL")
-CONTRACT_RELEASE_SHA256 = current_release_manifest().contract_release.manifest_sha256
-DATA_CONTRACT_SHA256 = current_contract_component_sha256("data_contracts")
+CONTRACT_RELEASE_SHA256 = hashlib.sha256(
+    Path("v0.24/contract_release.v0.24.0.json").read_bytes()
+).hexdigest()
+DATA_CONTRACT_SHA256 = hashlib.sha256(
+    Path("v0.24/catalogs/data_contracts.v0.24.0.json").read_bytes()
+).hexdigest()
 
 
 class _ResolvedPoolBoundary:
@@ -88,6 +88,7 @@ def _reset() -> str:
 
 @pytest.mark.integration
 @pytest.mark.skipif(not DATABASE_URL, reason="STYLE_ROTATION_TEST_DATABASE_URL is not set")
+@pytest.mark.usefixtures("frozen_v024_runtime")
 def test_v024_manual_history_and_provider_tail_share_one_guarded_revision_lane(
     tmp_path: Path,
 ) -> None:

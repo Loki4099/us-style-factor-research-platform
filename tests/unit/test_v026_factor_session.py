@@ -98,6 +98,80 @@ def verify_session(path):
             result = client.get(f"/api/v2/current/framework/tasks/{task_id}/result")
             assert result.status_code == 200, result.text
             assert len(result.json()["paths"]) == 2
+            verify_product(service, boundary, client, task_id, path, patch)
+
+
+def verify_product(service, boundary, client, task_id, path, patch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from uuid import UUID
+
+    import style_rotation.product.framework_promotion as promotion_module
+    from style_rotation.data.production import PRODUCTION_LANES
+    from style_rotation.product.framework_promotion import (
+        FrameworkPromotionRequest,
+        promote_framework,
+    )
+    from style_rotation.product.framework_recommendation import run_framework_due
+    from style_rotation.product.promotion import ProductPromotionService
+    from style_rotation.product.runtime import _ProductBinding
+
+    lanes = dict(PRODUCTION_LANES)
+    for channel in boundary.pools:
+        lanes[channel] = replace(
+            PRODUCTION_LANES["us_etf_exact20"],
+            research_source_channel=channel,
+            activation_channel=channel.replace("research_", "production_"),
+        )
+    patch.setattr(promotion_module, "PRODUCTION_LANES", lanes)
+    patch.setattr(
+        promotion_module, "_research_quality_document", lambda *a, **kw: {"warning_codes": []}
+    )
+    promotion = ProductPromotionService(
+        SimpleNamespace(connect=lambda: nullcontext(None)), product_root=path / "products"
+    )
+    patch.setattr(promotion, "_persist", lambda prepared, definition: prepared)
+    status = client.get(f"/api/v2/current/framework/tasks/{task_id}").json()
+    assert status["product_promotion_allowed"] is True
+    result = service.result(UUID(task_id), actor="local")
+    promoted = promote_framework(
+        promotion,
+        service,
+        UUID(task_id),
+        FrameworkPromotionRequest(
+            definition={"product_key": "owned_fixture", "display_name": "Owned fixture"},
+            source_result_id=result.paths[0].result_id,
+            user_confirmation=True,
+        ),
+        actor="local",
+    )
+    config = promoted.version.resolved_configuration
+    assert config["schema"].endswith("v0.26")
+    assert config["input_contexts"]
+    assert len(promoted.evidence.partitions) == 2
+    assert "sources" not in config["framework_selection"]["branches"][0]["signals"]
+    boundary.pools = {
+        c.replace("research_", "production_"): replace(
+            p,
+            activation_channel=c.replace("research_", "production_"),
+            profile="production_current",
+        )
+        for c, p in boundary.pools.items()
+    }
+    runner = SimpleNamespace(
+        _framework_sessions=service,
+        _production_refresh=None,
+        _start_run=Mock(return_value=(uuid4(), False)),
+        _persist_recommendation=Mock(return_value=uuid4()),
+        _fail_run=Mock(),
+    )
+    binding = _ProductBinding("owned_fixture", uuid4(), "a" * 64, config, ())
+    published = run_framework_due(runner, binding)
+    assert published.status == "completed", runner._fail_run.call_args
+    recommendation = runner._persist_recommendation.call_args.kwargs["recommendation"]
+    assert recommendation.data_known_at <= recommendation.decision_cutoff_at
+    assert abs(sum(m.target_weight for m in recommendation.members) - 1) < 1e-10
 
 
 def test_isolated_candidate_catalog_compile_submit_and_read_results(tmp_path):

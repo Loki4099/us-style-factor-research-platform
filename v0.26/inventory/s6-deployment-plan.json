@@ -1,0 +1,703 @@
+{
+  "status": "acceptance_in_progress",
+  "items": [
+    {
+      "product_key": "cn_etf_industry_m_ew3_k1_base",
+      "market": "CN",
+      "factor_ids": [
+        "qlib.v0_9_7.OPEN0",
+        "qlib.v0_9_7.RESI5",
+        "qlib.v0_9_7.VSTD60"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "flat_equal_weight_mean",
+        "ordered_signal_keys": [
+          "signal_5b7e0885",
+          "signal_09f5e869",
+          "signal_29740a13"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": null,
+        "target_key": null
+      },
+      "frequency": "monthly",
+      "top_k": 1,
+      "holding_buffer_rank": null,
+      "timing": null
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "market": "CN",
+      "factor_ids": [
+        "qlib.v0_9_7.OPEN0",
+        "qlib.v0_9_7.RESI5",
+        "qlib.v0_9_7.VSTD60",
+        "qlib.v0_9_7.CORR30",
+        "qlib.v0_9_7.CNTN5"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "flat_equal_weight_mean",
+        "ordered_signal_keys": [
+          "signal_5b7e0885",
+          "signal_09f5e869",
+          "signal_29740a13",
+          "signal_144cb8fa",
+          "signal_3687f54e"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": null,
+        "target_key": null
+      },
+      "frequency": "monthly",
+      "top_k": 2,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_85f306d8",
+              "factor_id": "market.cn_510300.normalized_atr.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_85f306d8"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "0",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "market": "CN",
+      "factor_ids": [
+        "qlib.v0_9_7.OPEN0",
+        "qlib.v0_9_7.RESI5",
+        "qlib.v0_9_7.VSTD60",
+        "qlib.v0_9_7.CORR30",
+        "qlib.v0_9_7.CNTN5"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "flat_equal_weight_mean",
+        "ordered_signal_keys": [
+          "signal_5b7e0885",
+          "signal_09f5e869",
+          "signal_29740a13",
+          "signal_144cb8fa",
+          "signal_3687f54e"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": null,
+        "target_key": null
+      },
+      "frequency": "monthly",
+      "top_k": 2,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_85f306d8",
+              "factor_id": "market.cn_510300.normalized_atr.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_85f306d8"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "50",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "market": "CN",
+      "factor_ids": [
+        "qlib.v0_9_7.OPEN0",
+        "qlib.v0_9_7.RESI5",
+        "qlib.v0_9_7.VSTD60",
+        "qlib.v0_9_7.CORR30",
+        "qlib.v0_9_7.CNTN5"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "flat_equal_weight_mean",
+        "ordered_signal_keys": [
+          "signal_5b7e0885",
+          "signal_09f5e869",
+          "signal_29740a13",
+          "signal_144cb8fa",
+          "signal_3687f54e"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": null,
+        "target_key": null
+      },
+      "frequency": "monthly",
+      "top_k": 3,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_85f306d8",
+              "factor_id": "market.cn_510300.normalized_atr.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_85f306d8"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "0",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "market": "CN",
+      "factor_ids": [
+        "core.ppo_histogram.f12_s26_g9",
+        "core.return_excess_kurtosis.w120",
+        "qlib.v0_9_7.KMID2",
+        "core.amihud_illiquidity.w20",
+        "qlib.v0_9_7.CNTD20",
+        "qlib.v0_9_7.VSUMD20",
+        "qlib.v0_9_7.CORD30",
+        "qlib.v0_9_7.STD60"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "ridge_cross_sectional_regression",
+        "ordered_signal_keys": [
+          "signal_00a6d18c",
+          "signal_445c826b",
+          "signal_5324eb2e",
+          "signal_718709da",
+          "signal_bedbbbef",
+          "signal_08b508ac",
+          "signal_1c12b970",
+          "signal_b7e85ba6"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+        "target_key": "forward_rank_h5"
+      },
+      "frequency": "weekly",
+      "top_k": 1,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_dd43edbb",
+              "factor_id": "market.cn_510300.amihud_illiquidity.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_dd43edbb"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "0",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "market": "CN",
+      "factor_ids": [
+        "core.ppo_histogram.f12_s26_g9",
+        "core.return_excess_kurtosis.w120",
+        "qlib.v0_9_7.KMID2",
+        "core.amihud_illiquidity.w20",
+        "qlib.v0_9_7.CNTD20",
+        "qlib.v0_9_7.VSUMD20",
+        "qlib.v0_9_7.CORD30",
+        "qlib.v0_9_7.STD60"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "ridge_cross_sectional_regression",
+        "ordered_signal_keys": [
+          "signal_00a6d18c",
+          "signal_445c826b",
+          "signal_5324eb2e",
+          "signal_718709da",
+          "signal_bedbbbef",
+          "signal_08b508ac",
+          "signal_1c12b970",
+          "signal_b7e85ba6"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+        "target_key": "forward_rank_h5"
+      },
+      "frequency": "weekly",
+      "top_k": 1,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_85f306d8",
+              "factor_id": "market.cn_510300.normalized_atr.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_85f306d8"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "0",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "market": "CN",
+      "factor_ids": [
+        "core.ppo_histogram.f12_s26_g9",
+        "core.return_excess_kurtosis.w120",
+        "qlib.v0_9_7.KMID2",
+        "core.amihud_illiquidity.w20",
+        "qlib.v0_9_7.CNTD20",
+        "qlib.v0_9_7.VSUMD20",
+        "qlib.v0_9_7.CORD30",
+        "qlib.v0_9_7.STD60"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "ridge_cross_sectional_regression",
+        "ordered_signal_keys": [
+          "signal_00a6d18c",
+          "signal_445c826b",
+          "signal_5324eb2e",
+          "signal_718709da",
+          "signal_bedbbbef",
+          "signal_08b508ac",
+          "signal_1c12b970",
+          "signal_b7e85ba6"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+        "target_key": "forward_rank_h5"
+      },
+      "frequency": "weekly",
+      "top_k": 1,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_85f306d8",
+              "factor_id": "market.cn_510300.normalized_atr.w20",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_85f306d8"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "50",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "market": "CN",
+      "factor_ids": [
+        "core.ppo_histogram.f12_s26_g9",
+        "core.return_excess_kurtosis.w120",
+        "qlib.v0_9_7.KMID2",
+        "core.amihud_illiquidity.w20",
+        "qlib.v0_9_7.CNTD20",
+        "qlib.v0_9_7.VSUMD20",
+        "qlib.v0_9_7.CORD30",
+        "qlib.v0_9_7.STD60"
+      ],
+      "transforms": "cs_rank +1",
+      "model": {
+        "family_key": "ridge_cross_sectional_regression",
+        "ordered_signal_keys": [
+          "signal_00a6d18c",
+          "signal_445c826b",
+          "signal_5324eb2e",
+          "signal_718709da",
+          "signal_bedbbbef",
+          "signal_08b508ac",
+          "signal_1c12b970",
+          "signal_b7e85ba6"
+        ],
+        "parameter_preset_key": null,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2",
+        "target_key": "forward_rank_h5"
+      },
+      "frequency": "weekly",
+      "top_k": 1,
+      "holding_buffer_rank": null,
+      "timing": {
+        "signals": {
+          "factors": [
+            {
+              "signal_key": "signal_9e598f41",
+              "factor_id": "market.cn_510300.realized_volatility.w126",
+              "transforms": []
+            }
+          ],
+          "model": {
+            "family_key": "single_signal_identity",
+            "ordered_signal_keys": [
+              "signal_9e598f41"
+            ],
+            "parameter_preset_key": null,
+            "training_preset_key": null,
+            "target_key": null
+          },
+          "output": "market_scalar"
+        },
+        "frequencies": [
+          "daily"
+        ],
+        "framework": "timing",
+        "rule": {
+          "method": "expanding_percentile_hysteresis",
+          "minimum_reference_observations": 252,
+          "entry_percentile": "0.8",
+          "exit_percentile": "0.6",
+          "risk_map": 1,
+          "first_ready_policy": "neutral",
+          "reference_frequency": "daily",
+          "reference_policy": "finite_observations_strictly_before_current",
+          "percentile_tie_policy": "historical_less_than_or_equal",
+          "pre_ready_state": "neutral",
+          "post_ready_missing_state": "carry_last_valid"
+        },
+        "triggered_target_exposure_percent": "0",
+        "neutral_target_exposure_percent": 100
+      }
+    },
+    {
+      "product_key": "sp500_mom12_7_raw_defense",
+      "market": "US",
+      "research_parent_id": "raw_mom12_7_weekly",
+      "factor_ids": [
+        "xs.XS003_MOM_12_7"
+      ],
+      "original_model": "M0_FIXED_RAW",
+      "original_target": "Y_RET_RANK_H5",
+      "frequency": "weekly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_mom12_7_ridge_h5_defense",
+      "market": "US",
+      "research_parent_id": "ridge_mom12_7_weekly",
+      "factor_ids": [
+        "xs.XS003_MOM_12_7"
+      ],
+      "original_model": "M1_LINEAR",
+      "original_target": "Y_RET_RANK_H5",
+      "frequency": "weekly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_realvol60_resi30_static_defense",
+      "market": "US",
+      "research_parent_id": "static_pd_realvol60_resi30_monthly",
+      "factor_ids": [
+        "core.realized_volatility.w60",
+        "qlib.v0_9_7.RESI30"
+      ],
+      "original_model": "M0_FIXED_RAW",
+      "original_target": "Y_RET_RANK_H21",
+      "frequency": "monthly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+      "market": "US",
+      "research_parent_id": "pc_mom12_7_sma_vix_weekly",
+      "factor_ids": [
+        "xs.XS003_MOM_12_7",
+        "context.SPY_SMA50_200_GAP",
+        "context.VIX_LOG_LEVEL"
+      ],
+      "original_model": "M2_SHALLOW_LGBM_100",
+      "original_target": "Y_RET_RANK_H5",
+      "frequency": "weekly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense",
+      "market": "US",
+      "research_parent_id": "pdd_vsumn5_realvol60_rsp_monthly",
+      "factor_ids": [
+        "qlib.v0_9_7.VSUMN5",
+        "core.realized_volatility.w60",
+        "context.SPY_RET_126",
+        "context.RSP_SPY_REL_LOGRET_63"
+      ],
+      "original_model": "M2_SHALLOW_LGBM_100",
+      "original_target": "Y_RET_RANK_H21",
+      "frequency": "monthly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "market": "US",
+      "research_parent_id": "pdd_sumd30_totalret252_rv_monthly",
+      "factor_ids": [
+        "qlib.v0_9_7.SUMD30",
+        "core.total_return.w252",
+        "context.SPY_RET_126",
+        "context.SPY_LOG_RV_126"
+      ],
+      "original_model": "M2_SHALLOW_LGBM",
+      "original_target": "Y_RET_RANK_H10",
+      "frequency": "monthly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    },
+    {
+      "product_key": "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+      "market": "US",
+      "research_parent_id": "pdd_qtlu10_mom12_7_rv_weekly",
+      "factor_ids": [
+        "qlib.v0_9_7.QTLU10",
+        "xs.XS003_MOM_12_7",
+        "context.SPY_RET_126",
+        "context.SPY_LOG_RV_126"
+      ],
+      "original_model": "M2_SHALLOW_LGBM",
+      "original_target": "Y_TOP20_NATIVE",
+      "frequency": "weekly",
+      "top_k": 20,
+      "holding_buffer_rank": 30,
+      "timing": {
+        "factor_id": "context.RSP_SPY_REL_LOGRET_63",
+        "frequency": "weekly",
+        "risk_map": -1,
+        "reference_observations": 252,
+        "entry": 0.8,
+        "exit": 0.6,
+        "triggered_exposure_percent": 50
+      },
+      "execution_disclosure": "Original factor inputs; existing v0.25 execution rules, 10/20bps costs; not exact original research replay."
+    }
+  ]
+}

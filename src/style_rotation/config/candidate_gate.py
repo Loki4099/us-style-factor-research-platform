@@ -49,10 +49,14 @@ def validate_baseline(row: dict[str, Any], release: RuntimeContractRelease) -> N
 
 
 def validate_candidate_database(
-    engine: Engine, release: RuntimeContractRelease, historical: dict[str, Any]
+    engine: Engine,
+    release: RuntimeContractRelease,
+    historical: dict[str, Any],
+    *,
+    expected_database: str = "style_rotation_v025_p1",
 ) -> None:
     with engine.connect() as connection:
-        if connection.scalar(text("SELECT current_database()")) != "style_rotation_v025_p1":
+        if connection.scalar(text("SELECT current_database()")) != expected_database:
             raise ValueError("isolated_candidate_database_required")
         row = (
             connection.execute(

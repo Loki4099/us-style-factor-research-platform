@@ -1,0 +1,28 @@
+[
+  {
+    "profile": "research_backtest",
+    "dataset_revision_id": "03b160dd-3183-58b7-beea-3397d9c63743",
+    "source_sha256": "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14",
+    "pools": [
+      {
+        "channel": "research_us_stock_sp500_historical",
+        "revision": "1dd3ae0b-0720-5c13-a7bc-48e321b8e300",
+        "reused": true,
+        "head_generation": 11
+      }
+    ]
+  },
+  {
+    "profile": "production_current",
+    "dataset_revision_id": "39fc4ad7-2e5c-5c24-8c6a-729aec5932be",
+    "source_sha256": "d385cf23df800eb39bba2f68a0f5ee7a1d6cbcb87234b7b3aab48a1b0b8455ad",
+    "pools": [
+      {
+        "channel": "production_us_stock_sp500_current",
+        "revision": "a7ab4120-a938-5a7b-a89b-ce73aec69bec",
+        "reused": true,
+        "head_generation": 9
+      }
+    ]
+  }
+]

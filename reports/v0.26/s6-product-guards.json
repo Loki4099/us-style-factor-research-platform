@@ -1,0 +1,18 @@
+[
+  {
+    "probe": "valid_research_identity",
+    "status": "accepted_then_rolled_back"
+  },
+  {
+    "probe": "wrong_contract",
+    "status": "rejected_as_expected"
+  },
+  {
+    "probe": "wrong_product_key",
+    "status": "rejected_as_expected"
+  },
+  {
+    "probe": "production_as_research",
+    "status": "rejected_as_expected"
+  }
+]

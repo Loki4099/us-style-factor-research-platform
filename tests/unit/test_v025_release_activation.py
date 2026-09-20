@@ -64,6 +64,25 @@ def test_activation_preserves_verified_contract_bytes(activation):
     )
 
 
+def test_v026_activation_uses_its_verified_catalog_release(activation):
+    document, write = activation
+    path = "v0.26/contracts/contract_release.v0.26.0.json"
+    document.update(
+        release_key="MigratoryBird-v0.26",
+        system_version="0.26.0",
+        display_version="v0.26",
+        workspace_epoch="MigratoryBird-v0.26",
+        database_transition="v026_verified_database_active",
+        contract_release={
+            "manifest_path": path,
+            "manifest_sha256": hashlib.sha256((ROOT / path).read_bytes()).hexdigest(),
+        },
+    )
+    write(document)
+    assert module.validate_current_release_repository(ROOT).contract_version == "0.26.0"
+    module.require_current_database_runtime("product_promotion")
+
+
 @pytest.mark.parametrize(
     "field,value",
     [

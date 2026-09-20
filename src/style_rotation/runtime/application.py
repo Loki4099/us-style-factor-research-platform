@@ -1,4 +1,4 @@
-"""Activated v0.25 composition, preserving the accepted data and evidence roots."""
+"""Activated application composition, preserving accepted data and evidence roots."""
 
 from __future__ import annotations
 
@@ -80,7 +80,16 @@ def compose_active() -> FastAPI:
     release = runtime_contract_release()
     document = historical_deployment(ROOT)
     engine = create_postgres_engine(DATABASE)
-    validate_candidate_database(engine, release, document)
+    validate_candidate_database(
+        engine,
+        release,
+        document,
+        expected_database=(
+            "style_rotation_v026_s6"
+            if current.system_version == "0.26.0"
+            else "style_rotation_v025_p1"
+        ),
+    )
 
     class RestoredSnapshotSeries(PostgresFactorSeriesRepository):
         # A copied SQL snapshot is not proof that its disposable cache files
@@ -126,7 +135,11 @@ def compose_active() -> FastAPI:
     )
     production = _production_runtime(engine, project_root=ROOT, factors=factors)
     refresh = ProductionCurrentRefreshCommand(
-        ROOT, DATABASE, SOURCE / "production-current", history_start_session=date(2012, 5, 28)
+        ROOT,
+        DATABASE,
+        SOURCE / "production-current",
+        history_start_session=date(2012, 5, 28),
+        refresh_vix_reference=current.system_version == "0.26.0",
     )
 
     class MarketRefresh:
@@ -171,10 +184,10 @@ def compose_active() -> FastAPI:
                     c.execute(
                         text(
                             "SELECT alembic_revision FROM ops.database_baseline "
-                            "WHERE release_key='MigratoryBird-v0.25' "
+                            "WHERE release_key=:release_key "
                             "AND contract_release_sha256=:sha"
                         ),
-                        {"sha": release.sha256},
+                        {"sha": release.sha256, "release_key": current.release_key},
                     ).scalar_one()
                 )
 

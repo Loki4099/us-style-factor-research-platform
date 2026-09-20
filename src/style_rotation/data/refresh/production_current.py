@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -45,6 +46,7 @@ class ProductionCurrentRefreshCommand:
     timeout_seconds: float = 1800.0
     max_workers: int = 8
     history_start_session: date | None = None
+    refresh_vix_reference: bool = False
 
     def ensure_current(
         self,
@@ -81,6 +83,8 @@ class ProductionCurrentRefreshCommand:
                 capture_output=True,
                 check=False,
                 encoding="utf-8",
+                errors="replace",
+                env={**os.environ, "PYTHONIOENCODING": "utf-8"},
                 text=True,
                 timeout=self.timeout_seconds,
             )
@@ -103,13 +107,49 @@ class ProductionCurrentRefreshCommand:
             raise ProductionCurrentRefreshError("production_refresh_result_is_not_usable")
         if payload.get("activation_channel") != activation_channel:
             raise ProductionCurrentRefreshError("production_refresh_channel_differs")
+        reference_requests = 0
+        if self.refresh_vix_reference and lane_key == "us_stock_sp500":
+            try:
+                reference = subprocess.run(
+                    (
+                        sys.executable,
+                        str(self.project_root / "scripts" / "refresh_v026_vix_reference.py"),
+                        "--database-url",
+                        self.database_url,
+                        "--data-root",
+                        str(self.object_root.parent.resolve()),
+                        "--required-end",
+                        str(payload["target_session"]),
+                    ),
+                    cwd=self.project_root.resolve(),
+                    capture_output=True,
+                    check=False,
+                    encoding="utf-8",
+                    errors="replace",
+                    env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                    text=True,
+                    timeout=self.timeout_seconds,
+                )
+            except subprocess.TimeoutExpired:
+                raise ProductionCurrentRefreshError("production_vix_refresh_timed_out") from None
+            receipt = _last_json_object(reference.stdout)
+            if reference.returncode != 0 or receipt is None:
+                raise ProductionCurrentRefreshError("production_vix_refresh_failed")
+            if (
+                receipt.get("status") != "production_vix_current"
+                or receipt.get("target_session") != payload["target_session"]
+                or _integer(receipt.get("head_generation")) <= 0
+            ):
+                raise ProductionCurrentRefreshError("production_vix_refresh_result_invalid")
+            reference_requests = 1
+            payload["head_generation"] = receipt.get("head_generation")
         return ProductionCurrentRefreshResult(
             lane=lane_key,
             activation_channel=activation_channel,
             target_session=str(payload.get("target_session", "")),
             status=status,
             head_generation=_integer(payload.get("head_generation")),
-            network_request_count=_network_request_count(payload),
+            network_request_count=_network_request_count(payload) + reference_requests,
         )
 
 

@@ -8,9 +8,11 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 import pandas as pd
 
+from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGenerator
+from style_rotation.experiment.factor_session import data_service, window_projection
 from style_rotation.experiment.framework_runtime import prepare_framework_execution
 from style_rotation.experiment.framework_session import FrameworkDraft
 from style_rotation.product.persistence import (
@@ -40,14 +42,24 @@ def run_framework_due(
     sessions = service._framework_sessions
     if sessions is None:
         raise ProductRecommendationError("framework_product_runtime_unavailable")
-    selection = FrameworkExperimentSelection.model_validate(
-        binding.configuration["framework_selection"]
+    document = binding.configuration["framework_selection"]
+    selection = (
+        FactorExperimentSelection.model_validate(document)
+        if isinstance(document, dict)
+        and document.get("schema_version") == "v0.26.framework_experiment.v1"
+        else FrameworkExperimentSelection.model_validate(document)
     )
+    owned = isinstance(selection, FactorExperimentSelection)
     if len(selection.frequency_pairs()) != 1:
         raise ProductRecommendationError("product_requires_one_frequency_combination")
+    projection = (
+        window_projection(sessions, selection, profile="production_current")
+        if isinstance(selection, FactorExperimentSelection)
+        else selection
+    )
     channels = {
-        selection.investment.activation_channel,
-        *(s.activation_channel for b in selection.branches for s in b.signals.sources),
+        projection.investment.activation_channel,
+        *(s.activation_channel for b in projection.branches for s in b.signals.sources),
     }
     if service._production_refresh is not None:
         for channel in sorted(channels):
@@ -57,8 +69,19 @@ def run_framework_due(
         maximum_signal_age_days=int(cast(int, binding.configuration["maximum_signal_age_days"])),
     )
     window, _, _ = sessions._resolve_window(draft, profile="production_current")
-    resolved = sessions.resolver.resolve(selection, window=window, profile="production_current")
-    context = resolved.investment
+    resolved = (
+        None
+        if isinstance(selection, FactorExperimentSelection)
+        else sessions.resolver.resolve(selection, window=window, profile="production_current")
+    )
+    context = (
+        sessions.resolver.resolve_investment(
+            selection.investment, window=window, profile="production_current"
+        )
+        if resolved is None
+        else resolved.investment
+    )
+    owned_data = data_service(sessions) if owned else None
     if len(context.market_keys) != 1 or context.market_keys[0] not in {"US", "CN"}:
         raise ProductRecommendationError("framework_product_calendar_market_unsupported")
     generator = (
@@ -96,7 +119,11 @@ def run_framework_due(
             signals=sessions.signals,
             maximum_signal_age=timedelta(days=draft.maximum_signal_age_days),
             resolved_inputs=resolved,
+            owned_data=owned_data,
+            profile="production_current",
         ).result()
+        if prepared.investment.context.asset_pool_revision_id != context.asset_pool_revision_id:
+            raise ProductRecommendationError("framework_product_inputs_changed_during_run")
         target = build_framework_targets(
             selection,
             prepared.investment,
@@ -139,8 +166,9 @@ def run_framework_due(
                 if pd.isna(r.score)
             }
             score_map = {
-                str(r.security_sid): float(r.score) for r in rows.itertuples() if pd.notna(r.score)
-                and str(r.security_sid) in population
+                str(r.security_sid): float(r.score)
+                for r in rows.itertuples()
+                if pd.notna(r.score) and str(r.security_sid) in population
             }
         weights = dict(allocation.target.asset_weights)
         base_row = target.trace.loc[
@@ -188,12 +216,24 @@ def run_framework_due(
                 raise ProductRecommendationError(f"framework_product_model_state_unavailable:{key}")
             state = _model_state_for_decision(model, rows)
             if state is not None:
-                branch = next(b for b in resolved.branches if b.framework == key)
+                input_contexts = (
+                    (context, *prepared.factor_contexts)
+                    if resolved is None
+                    else (
+                        context,
+                        *(
+                            s.context
+                            for b in resolved.branches
+                            if b.framework == key
+                            for s in b.sources
+                        ),
+                    )
+                )
                 revisions = tuple(
                     sorted(
                         {
                             d.dataset_revision_id
-                            for input_context in (context, *(s.context for s in branch.sources))
+                            for input_context in input_contexts
                             for d in input_context.dataset_bindings
                         },
                         key=str,

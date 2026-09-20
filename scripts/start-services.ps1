@@ -31,20 +31,25 @@ $contractReleaseAttestationJson = (& $python (
     Join-Path $PSScriptRoot "validate_current_contract_release.py"
 )).Trim()
 if ($LASTEXITCODE -ne 0 -or -not $contractReleaseAttestationJson) {
-    throw "Current v0.25 contract release validation failed"
+    throw "Current contract release validation failed"
 }
 try {
     $contractReleaseAttestation = $contractReleaseAttestationJson | ConvertFrom-Json
 } catch {
-    throw "Current v0.25 contract release validation returned invalid JSON"
+    throw "Current contract release validation returned invalid JSON"
 }
+$supportedReleases = @{
+    "0.25.0" = @("MigratoryBird-v0.25", "v025_verified_database_active")
+    "0.26.0" = @("MigratoryBird-v0.26", "v026_verified_database_active")
+}
+$expectedRelease = $supportedReleases[$contractReleaseAttestation.contract_version]
 if (
     $contractReleaseAttestation.status -ne "validated" -or
-    $contractReleaseAttestation.release_key -ne "MigratoryBird-v0.25" -or
-    $contractReleaseAttestation.contract_version -ne "0.25.0" -or
-    $contractReleaseAttestation.database_transition -ne "v025_verified_database_active"
+    -not $expectedRelease -or
+    $contractReleaseAttestation.release_key -ne $expectedRelease[0] -or
+    $contractReleaseAttestation.database_transition -ne $expectedRelease[1]
 ) {
-    throw "Current v0.25 contract release validation returned a different release"
+    throw "Current contract release validation returned an unsupported release"
 }
 
 $runtimeAttestationJson = (& $python -c "import json, pathlib, style_rotation; from style_rotation.config.current_release import current_release_manifest; current=current_release_manifest(); print(json.dumps({'contract_version':current.system_version,'database_transition':current.database_transition,'module_root':str(pathlib.Path(style_rotation.__file__).resolve())},sort_keys=True,separators=(',',':'))) ").Trim()
@@ -287,9 +292,9 @@ if ((Get-Date) -ge $deadline) {
     } elseif (Test-Path -LiteralPath $stateFile) {
         Remove-Item -LiteralPath $stateFile
     }
-    throw "The required current v0.25 API service did not become ready"
+    throw "The required current API service did not become ready"
 }
 Save-ServiceState
-Write-Output "Current v0.25 local services are ready at http://127.0.0.1:8000"
+Write-Output "Current $($contractReleaseAttestation.contract_version) local services are ready at http://127.0.0.1:8000"
 Write-Output "Contract release attestation: $contractReleaseAttestationJson"
 Write-Output "Runtime attestation: $runtimeAttestationJson"

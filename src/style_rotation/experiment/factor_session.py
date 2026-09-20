@@ -9,10 +9,11 @@ from uuid import uuid4
 from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import AssetPoolProfile
 from style_rotation.experiment.framework_inputs import ResolvedFrameworkInputs
 from style_rotation.experiment.framework_runtime import prepare_framework_execution
 from style_rotation.factor.catalog_queries import validate_catalog_selection
-from style_rotation.factor.data_access import CatalogFactorDataService
+from style_rotation.factor.data_access import CatalogFactorDataService, native_pool_channel
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.series import factor_dependency_roles
 from style_rotation.strategy.framework_runtime import cross_sectional_coverage_gaps
@@ -32,7 +33,10 @@ def data_service(service: FrameworkSessionService) -> CatalogFactorDataService:
 
 
 def window_projection(
-    service: FrameworkSessionService, selection: FactorExperimentSelection
+    service: FrameworkSessionService,
+    selection: FactorExperimentSelection,
+    *,
+    profile: AssetPoolProfile = "research_backtest",
 ) -> FrameworkExperimentSelection:
     """Reuse v0.25 calendar/eligibility calculation only, never its source execution."""
     registry = load_factor_registry()
@@ -42,7 +46,6 @@ def window_projection(
     validate_catalog_selection(selection, catalog)
     entries = {e.factor_id: e for e in catalog.entries}
     definitions = {d.definition_id: d for d in registry.definitions}
-    active = service.pools.list_active(profile="research_backtest")
     document = selection.model_dump(mode="json")
     document["schema_version"] = "v0.25.framework_experiment.v1"
     for branch in document["branches"]:
@@ -55,10 +58,7 @@ def window_projection(
             channel = selection.investment.activation_channel
             subjects = selection.investment.selection.model_dump(mode="json")
             if entry.native_universe_key:
-                pools = [p for p in active if p.universe_key == entry.native_universe_key]
-                if len(pools) != 1:
-                    raise ValueError(f"factor_native_pool_unavailable:{entry.native_universe_key}")
-                channel = pools[0].activation_channel
+                channel = native_pool_channel(service.pools, entry.native_universe_key, profile)
                 fixed = {i.subject_key for i in entry.inputs if i.binding == "fixed_security"}
                 # Context factors use native market population; fixed presets use one asset.
                 subjects = (
@@ -87,7 +87,10 @@ def window_projection(
 
 
 def dependency_coverage(
-    service: FrameworkSessionService, projection: FrameworkExperimentSelection
+    service: FrameworkSessionService,
+    projection: FrameworkExperimentSelection,
+    *,
+    profile: AssetPoolProfile = "research_backtest",
 ) -> tuple[date, date]:
     registry = load_factor_registry()
     definitions = {d.definition_id: d for d in registry.definitions}
@@ -95,7 +98,7 @@ def dependency_coverage(
     for branch in projection.branches:
         for source in branch.signals.sources:
             pool = service.pools.resolve(
-                profile="research_backtest", activation_channel=source.activation_channel
+                profile=profile, activation_channel=source.activation_channel
             )
             roles = {
                 role

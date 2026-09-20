@@ -375,11 +375,11 @@ class FrameworkSessionService:
                 window_projection,
             )
 
-            projection = window_projection(self, selection)
+            projection = window_projection(self, selection, profile=profile)
             return self._resolve_window(
                 draft.model_copy(update={"selection": projection}),
                 profile=profile,
-                dependency_bounds=dependency_coverage(self, projection),
+                dependency_bounds=dependency_coverage(self, projection, profile=profile),
             )
         channels = {
             selection.investment.activation_channel,
@@ -775,8 +775,7 @@ class FrameworkSessionService:
                 result_available=bool(result and result.backtests),
                 successful_branch_count=len(result.backtests) if result else 0,
                 failed_branch_count=len(result.branch_failures) if result else 0,
-                product_promotion_allowed=snapshot.promotion_allowed
-                and not isinstance(plan.draft.selection, FactorExperimentSelection),
+                product_promotion_allowed=snapshot.promotion_allowed,
                 failure=_failure_response(snapshot.failure),
                 error=public_diagnostic_summary(snapshot.error),
             )

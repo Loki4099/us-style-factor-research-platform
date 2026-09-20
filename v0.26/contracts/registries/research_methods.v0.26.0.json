@@ -1656,7 +1656,8 @@
       "target_keys": [
         "forward_rank_h5",
         "forward_rank_h10",
-        "forward_rank_h21"
+        "forward_rank_h21",
+        "forward_top20pct_h5"
       ],
       "tie_policy": {
         "mode": "average_rank"
@@ -2177,6 +2178,28 @@
         "observation_grid": "market_environment_completed_session_daily"
       },
       "target_key": "forward_rank_h21",
+      "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
+      "version_number": 1
+    },
+    {
+      "description": "Binary label: average cross-sectional future-return percentile >= 0.8; missing outcomes remain missing. Five complete sessions, next-open entry.",
+      "feature_leakage_rule": "future_membership_price_and_lifecycle_evidence_are_label_only",
+      "incomplete_outcome_rule": "exclude_row_with_explicit_reason_never_impute_or_shift_horizon",
+      "name": "Forward H5 top 20 percent",
+      "observation_cohort_rule": "eligibility_is_frozen_at_observation_session",
+      "outcome_projection_rule": "project_same_pinned_market_revision_beyond_membership_exit_without_feature_exposure",
+      "price_field_ref": {
+        "dataset_key": "market_daily_bar",
+        "field_name": "open_adj"
+      },
+      "semantics": {
+        "entry_rule": "next_common_session_open_adj_after_decision_close",
+        "exit_rule": "open_adj_after_exact_complete_session_intervals",
+        "horizon_sessions": 5,
+        "label_transform": "average_percentile_at_least_0_8_binary",
+        "observation_grid": "market_environment_completed_session_daily"
+      },
+      "target_key": "forward_top20pct_h5",
       "terminal_outcome_rule": "use_legal_post_membership_price_or_complete_lifecycle_settlement_evidence",
       "version_number": 1
     }

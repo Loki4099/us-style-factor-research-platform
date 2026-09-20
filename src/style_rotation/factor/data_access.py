@@ -39,6 +39,28 @@ class FactorDataError(ValueError):
     pass
 
 
+def native_pool_channel(
+    pools: FactorPoolBoundary, universe_key: str, profile: AssetPoolProfile
+) -> str:
+    """Resolve a fixed research reference through its declared production lane."""
+    from style_rotation.data.production import PRODUCTION_LANES
+
+    active = pools.list_active(profile=profile)
+    matches = [p.activation_channel for p in active if p.universe_key == universe_key]
+    if profile == "production_current" and not matches:
+        research = pools.list_active(profile="research_backtest")
+        source_channels = {p.activation_channel for p in research if p.universe_key == universe_key}
+        channels = {
+            lane.activation_channel
+            for lane in PRODUCTION_LANES.values()
+            if lane.research_source_channel in source_channels
+        }
+        matches = [p.activation_channel for p in active if p.activation_channel in channels]
+    if len(matches) != 1:
+        raise FactorDataError(f"native_factor_pool_not_unique:{universe_key}:{profile}")
+    return matches[0]
+
+
 class FactorPoolBoundary(Protocol):
     def list_active(
         self, *, profile: AssetPoolProfile | None = None
@@ -166,7 +188,6 @@ class CatalogFactorDataService:
             raise FactorDataError("catalog_formula_not_in_compute_release")
         # Pin each head once within a request. Never infer a reference from the investment market.
         pinned: dict[str, ResolvedAssetPool] = {}
-        active: tuple[ActiveAssetPool, ...] | None = None
 
         def pool_for(channel: str, revision: UUID | None = None) -> ResolvedAssetPool:
             if channel not in pinned:
@@ -191,14 +212,11 @@ class CatalogFactorDataService:
                 pool = pool_for(investment.activation_channel)
                 selection = investment.selection
             else:
-                if active is None:
-                    active = self._pools.list_active(profile=profile)
-                matches = [p for p in active if p.universe_key == entry.native_universe_key]
-                if len(matches) != 1:
-                    raise FactorDataError(
-                        f"native_factor_pool_not_unique:{entry.native_universe_key}"
-                    )
-                pool = pool_for(matches[0].activation_channel, matches[0].asset_pool_revision_id)
+                if entry.native_universe_key is None:
+                    raise FactorDataError("market_factor_native_universe_missing")
+                pool = pool_for(
+                    native_pool_channel(self._pools, entry.native_universe_key, profile)
+                )
                 definition = self._definitions[entry.formula_definition_id]
                 if definition.entity_axis == "security_panel":
                     subjects = {

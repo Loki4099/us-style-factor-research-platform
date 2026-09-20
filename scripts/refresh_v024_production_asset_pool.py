@@ -367,6 +367,7 @@ def main() -> int:
                     )
                 )
                 return 2
+            listings_by_id = {s.listing_sid: s for s in plan.subjects}
             for item in snapshot_rows:
                 operations.publish_provider_symbol_interval(
                     run,
@@ -374,7 +375,12 @@ def main() -> int:
                     listing_sid=item["listing_sid"],
                     provider_key=plan.subjects[0].provider_key,
                     provider_symbol=item["provider_symbol"],
-                    first_evidenced_session=plan.acquisition_start,
+                    # Current listing evidence cannot assert that a transferred
+                    # symbol used its new venue before that listing existed.
+                    first_evidenced_session=max(
+                        plan.acquisition_start,
+                        listings_by_id[item["listing_sid"]].listing_valid_from,
+                    ),
                     through_session=plan.target_session,
                     source_payload_hash=item["payload_hash"],
                 )

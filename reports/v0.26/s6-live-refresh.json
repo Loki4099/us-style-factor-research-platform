@@ -1,0 +1,26 @@
+[
+  {
+    "lane": "cn_etf_industry6",
+    "activation_channel": "production_cn_etf_industry6",
+    "target_session": "2026-09-18",
+    "status": "already_current",
+    "head_generation": 4,
+    "network_request_count": 0
+  },
+  {
+    "lane": "cn_etf_style9_plus_star1",
+    "activation_channel": "production_cn_etf_style9_plus_star1",
+    "target_session": "2026-09-18",
+    "status": "already_current",
+    "head_generation": 4,
+    "network_request_count": 0
+  },
+  {
+    "lane": "us_stock_sp500",
+    "activation_channel": "production_us_stock_sp500_current",
+    "target_session": "2026-09-18",
+    "status": "production_asset_pool_active",
+    "head_generation": 8,
+    "network_request_count": 1
+  }
+]

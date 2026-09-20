@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "../api/client";
+import { api, ApiClientError } from "../api/client";
 
 export function FrameworkProductPromotion({taskId, resultId, zh, frequencyLabel}: {taskId: string; resultId: string; zh: boolean; frequencyLabel: string}) {
   const [key, setKey] = useState("");
@@ -38,7 +38,11 @@ export function FrameworkProductPromotion({taskId, resultId, zh, frequencyLabel}
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/>{zh ? "确认保存这组实验结果与配置" : "Confirm this result and configuration"}</label>
       <button disabled={!confirmed || !name.trim() || promote.isPending || promote.isSuccess}>{promote.isPending ? (zh ? "正在保存产品证据…" : "Saving evidence…") : (zh ? "晋级产品" : "Promote")}</button>
     </form>
-    {promote.error && <p role="alert">{String(promote.error)}</p>}
+    {promote.error && <p role="alert">{promote.error instanceof ApiClientError
+      && promote.error.code === "product_promotion_definition_display_metadata_differs"
+      ? (zh ? "该产品标识已存在。保存新版本时，请沿用已有产品的名称和简介；修改资料请前往产品设置。"
+        : "This product key already exists. Use its current name and description to save a new version; edit metadata in product settings.")
+      : String(promote.error)}</p>}
     {promote.data && <p role="status">{zh ? "产品已保存" : "Product saved"} · v{promote.data.version_number} <Link to={`/products/${encodeURIComponent(promote.data.product_key)}`}>{zh ? "查看产品" : "View product"}</Link></p>}
   </section>;
 }

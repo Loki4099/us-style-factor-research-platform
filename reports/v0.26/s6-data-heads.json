@@ -1,0 +1,122 @@
+[
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "benchmark_market",
+    "dataset_revision_id": "b3dcfd23-0bd3-5d03-b521-b77fe33ac5c4"
+  },
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "calendar",
+    "dataset_revision_id": "eda5f462-3691-5dfb-80fa-d83dd4524196"
+  },
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "equal_weight_benchmark",
+    "dataset_revision_id": "b3dcfd23-0bd3-5d03-b521-b77fe33ac5c4"
+  },
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "implied_volatility",
+    "dataset_revision_id": "e95a88bd-24e8-5a50-80f8-1f8520861a44"
+  },
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "treasury_3mo",
+    "dataset_revision_id": "8a9f9ff5-1543-5760-8164-cd60852db098"
+  },
+  {
+    "usage_profile": "production_current",
+    "activation_channel": "production_us_stock_sp500_current",
+    "generation": 8,
+    "asset_pool_revision_id": "7d85def8-637c-513e-a4b8-fb8ace15ae18",
+    "coverage_start": "2021-08-25",
+    "coverage_end": "2026-09-18",
+    "dataset_role": "valuation_market",
+    "dataset_revision_id": "36eacdb2-2641-5332-addb-dcb918c609f0"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "benchmark_market",
+    "dataset_revision_id": "5f8c1f2d-4db1-5346-b576-676d6953c3dc"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "calendar",
+    "dataset_revision_id": "6949d994-5953-560e-bd87-a7402b194efb"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "equal_weight_benchmark",
+    "dataset_revision_id": "5f8c1f2d-4db1-5346-b576-676d6953c3dc"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "implied_volatility",
+    "dataset_revision_id": "39abbc2a-ac24-598a-a9b2-4f9125ea1779"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "treasury_3mo",
+    "dataset_revision_id": "251c34c5-17e7-5c2c-9453-8c3e62382a17"
+  },
+  {
+    "usage_profile": "research_backtest",
+    "activation_channel": "research_us_stock_sp500_historical",
+    "generation": 10,
+    "asset_pool_revision_id": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+    "coverage_start": "2004-12-31",
+    "coverage_end": "2026-06-30",
+    "dataset_role": "valuation_market",
+    "dataset_revision_id": "a3505970-4933-5821-93bd-c141b6964426"
+  }
+]

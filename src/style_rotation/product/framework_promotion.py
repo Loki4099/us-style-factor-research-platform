@@ -10,6 +10,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import Field, model_validator
 
+from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.catalog.strategy_framework import FrameworkExperimentSelection
 from style_rotation.core.canonical import sha256_hexdigest
@@ -61,19 +62,24 @@ class FrameworkPromotionRequest(_StrictProductModel):
         return self
 
 
-def production_selection(selection: FrameworkExperimentSelection) -> FrameworkExperimentSelection:
+def production_selection(
+    selection: FrameworkExperimentSelection | FactorExperimentSelection,
+) -> FrameworkExperimentSelection | FactorExperimentSelection:
     """Map each explicit source independently using the existing production lane registry."""
     channels = {
         lane.research_source_channel: lane.activation_channel for lane in PRODUCTION_LANES.values()
     }
     doc = selection.model_dump(mode="json")
-    bindings = [doc["investment"], *(s for b in doc["branches"] for s in b["signals"]["sources"])]
+    bindings = [
+        doc["investment"],
+        *(s for b in doc["branches"] for s in b["signals"].get("sources", [])),
+    ]
     for binding in bindings:
         channel = binding["activation_channel"]
         if channel not in channels:
             raise ProductPromotionError(f"framework_production_source_unavailable:{channel}")
         binding["activation_channel"] = channels[channel]
-    return FrameworkExperimentSelection.model_validate(doc)
+    return type(selection).model_validate(doc)
 
 
 def promote_framework(
@@ -152,12 +158,17 @@ def promote_framework(
                 if branch["framework"] == "cross_sectional"
                 else target.timing_frequency
             ]
-        selected_research = FrameworkExperimentSelection.model_validate(research)
+        selected_research = type(plan.draft.selection).model_validate(research)
+        owned = isinstance(selected_research, FactorExperimentSelection)
         production = production_selection(selected_research)
         context = plan.resolved.investment
         contexts = {
             c.run_context_id: c
-            for c in [context, *(s.context for b in plan.resolved.branches for s in b.sources)]
+            for c in [
+                context,
+                *plan.owned_contexts,
+                *(s.context for b in plan.resolved.branches for s in b.sources),
+            ]
         }
         attachments = {
             name: (
@@ -191,15 +202,35 @@ def promote_framework(
                 for view in source.signal_views
             }
         )
+        if owned:
+            signal_fingerprints = sorted(
+                {
+                    sha256_hexdigest(f.model_dump(mode="json"))
+                    for b in selected_research.branches
+                    for f in b.signals.factors
+                }
+            )
+        from style_rotation.factor.library_catalog import load_factor_registry
+
+        catalog = load_factor_registry().catalog
+        catalog_definitions = (
+            {e.factor_id: e.formula_definition_id for e in catalog.entries} if catalog else {}
+        )
         configuration = {
-            "schema": "migratory_bird.product_framework_configuration.v0.25",
+            "schema": "migratory_bird.product_framework_configuration.v0.26"
+            if owned
+            else "migratory_bird.product_framework_configuration.v0.25",
             "framework_selection": production.model_dump(mode="json"),
             "research_framework_selection": selected_research.model_dump(mode="json"),
             "submitted_configuration": plan.draft.model_dump(mode="json"),
             "maximum_signal_age_days": plan.draft.maximum_signal_age_days,
             "source_target_fingerprint": target.plan.fingerprint,
             "factor_definition_ids": sorted(
-                {f.definition_id for b in selected_research.branches for f in b.signals.factors}
+                {
+                    catalog_definitions[f.factor_id] if hasattr(f, "factor_id") else f.definition_id
+                    for b in selected_research.branches
+                    for f in b.signals.factors
+                }
             ),
             "input_contexts": [c.identity_document() for c in contexts.values()],
             "complete_evidence_files": attachment_hashes,

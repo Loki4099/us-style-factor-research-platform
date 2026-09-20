@@ -292,8 +292,7 @@ class ModelRuntime:
 
         if (
             prepared.signal_materialization_id != signals.materialization_id
-            or prepared.request.model_member_id
-            != prepared.training_context.model_member_id
+            or prepared.request.model_member_id != prepared.training_context.model_member_id
         ):
             raise ModelRuntimeError("prepared_model_context_identity_differs_from_request")
         if prepared.cached_result is not None:
@@ -325,14 +324,10 @@ class ModelRuntime:
         """Release every Model array and result owned by one experiment context."""
 
         request_keys = tuple(
-            key
-            for key, owner in self._request_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._request_run_contexts.items() if owner == run_context_id
         )
         batch_keys = tuple(
-            key
-            for key, owner in self._batch_run_contexts.items()
-            if owner == run_context_id
+            key for key, owner in self._batch_run_contexts.items() if owner == run_context_id
         )
         for key in request_keys:
             self._results.pop(key, None)
@@ -416,9 +411,7 @@ def _training_context_identity(
         "asset_pool_revision_id": context.asset_pool_revision_id,
         "input_revision_ids": input_revision_ids,
         "fold_policy_id": (
-            "daily_expanding_126_21_21_v1"
-            if supervised
-            else "deterministic_no_folds"
+            "daily_expanding_126_21_21_v1" if supervised else "deterministic_no_folds"
         ),
         "training_window": (
             sessions[0],
@@ -503,15 +496,11 @@ def assemble_training_context(
     context_rows = signal_rows["global_context"]
     security_ids = {
         str(value)
-        for value in security_rows.get(
-            "signal_definition_id", pd.Series(dtype=str)
-        ).unique()
+        for value in security_rows.get("signal_definition_id", pd.Series(dtype=str)).unique()
     }
     context_ids = {
         str(value)
-        for value in context_rows.get(
-            "signal_definition_id", pd.Series(dtype=str)
-        ).unique()
+        for value in context_rows.get("signal_definition_id", pd.Series(dtype=str)).unique()
     }
 
     for column, signal_id in enumerate(requested):
@@ -586,6 +575,7 @@ def assemble_training_context(
             row_session_ordinals=row_session_ordinals,
             row_security_sids=row_security_sids,
             horizon=horizon,
+            target_key=request.target_key,
             lifecycle_events=context.lifecycle_events,
             session_close_times=session_close_times,
         )
@@ -651,16 +641,12 @@ def _calendar_sessions(
         frame["calendar_key"].astype(str).isin(context.calendar_keys),
         ["calendar_key", "session_date"],
     ].copy()
-    local["session_date"] = pd.to_datetime(
-        local["session_date"], errors="raise"
-    ).dt.date
+    local["session_date"] = pd.to_datetime(local["session_date"], errors="raise").dt.date
     if local.empty or local.duplicated(["calendar_key", "session_date"]).any():
         raise ModelRuntimeError("model_calendar_is_empty_or_has_duplicate_primary_key")
     counts = local.groupby("session_date", sort=True)["calendar_key"].nunique()
     observed = tuple(
-        session
-        for session, count in counts.items()
-        if count == len(context.calendar_keys)
+        session for session, count in counts.items() if count == len(context.calendar_keys)
     )
     selected = tuple(
         day
@@ -877,6 +863,7 @@ def _target_arrays(
     horizon: int,
     lifecycle_events: tuple[RunLifecycleEvent, ...],
     session_close_times: npt.NDArray[np.datetime64],
+    target_key: str | None = None,
 ) -> tuple[
     npt.NDArray[np.float64],
     npt.NDArray[np.int64],
@@ -913,9 +900,7 @@ def _target_arrays(
             source_sid = str(event.security_sid).lower()
             if source_sid not in raw.columns:
                 continue
-            for decision_timestamp in raw.index[
-                raw[source_sid].isna() & entry[source_sid].notna()
-            ]:
+            for decision_timestamp in raw.index[raw[source_sid].isna() & entry[source_sid].notna()]:
                 decision_day = decision_timestamp.date()
                 decision_ordinal = ordinal_by_day[decision_day]
                 exit_ordinal = decision_ordinal + horizon + 1
@@ -937,9 +922,7 @@ def _target_arrays(
                 known_ordinal = int(
                     np.searchsorted(
                         session_close_times,
-                        np.datetime64(
-                            evidence_known_at.astimezone(UTC).replace(tzinfo=None), "ns"
-                        ),
+                        np.datetime64(evidence_known_at.astimezone(UTC).replace(tzinfo=None), "ns"),
                         side="left",
                     )
                 )
@@ -947,9 +930,7 @@ def _target_arrays(
                 if settlement is None:
                     raise ModelRuntimeError("model_lifecycle_settlement_disappeared")
                 settlement_ordinal = int(
-                    np.searchsorted(
-                        session_array, np.datetime64(settlement, "D"), side="left"
-                    )
+                    np.searchsorted(session_array, np.datetime64(settlement, "D"), side="left")
                 )
                 lifecycle_maturity[(decision_timestamp, source_sid)] = max(
                     exit_ordinal,
@@ -960,13 +941,21 @@ def _target_arrays(
     counts = raw.notna().sum(axis=1).astype("float64")
     centered = ranks.sub(1.0).mul(2.0).div(counts.sub(1.0), axis=0).sub(1.0)
     centered = centered.where(counts >= 2, np.nan)
+    if target_key is not None:
+        target = next(
+            t for t in current_research_method_registry().targets if t.target_key == target_key
+        )
+        transform = target.semantics.get("label_transform")
+        if transform == "average_percentile_at_least_0_8_binary":
+            centered = ranks.div(counts, axis=0).ge(0.8).astype(float).where(raw.notna())
+            centered = centered.where(counts >= 2, np.nan)
+        elif transform != "average_rank_centered_minus_one_to_one":
+            raise ModelRuntimeError("unsupported_target_label_transform")
     row_ordinals = row_session_ordinals.astype(np.int64, copy=False)
     column_ordinals = opens.columns.get_indexer(row_security_sids.astype(str))
     if np.any(column_ordinals < 0):
         raise ModelRuntimeError("model_target_security_is_not_in_market_projection")
-    values = centered.to_numpy(dtype=np.float64, copy=False)[
-        row_ordinals, column_ordinals
-    ].copy()
+    values = centered.to_numpy(dtype=np.float64, copy=False)[row_ordinals, column_ordinals].copy()
     exit_ordinals = row_ordinals + horizon + 1
     maturity_ordinals = exit_ordinals.copy()
     if lifecycle_maturity:
@@ -1000,9 +989,7 @@ def _target_arrays(
     ]
     outcome_values = np.full(len(row_ordinals), np.nan, dtype=np.float64)
     in_window = exit_ordinals < len(sessions)
-    outcome_values[in_window] = open_values[
-        exit_ordinals[in_window], column_ordinals[in_window]
-    ]
+    outcome_values[in_window] = open_values[exit_ordinals[in_window], column_ordinals[in_window]]
     missing = ~np.isfinite(values) & ~tail
     entry_missing = missing & ~np.isfinite(entry_values)
     outcome_missing = missing & np.isfinite(entry_values) & ~np.isfinite(outcome_values)
@@ -1047,9 +1034,7 @@ def _complete_lifecycle_target_return(
 
     source_sid = str(event.security_sid).lower()
     source_close_adj = _target_market_price(market, last_trade, source_sid, "close_adj")
-    source_close_traded = _target_market_price(
-        market, last_trade, source_sid, "close_as_traded"
-    )
+    source_close_traded = _target_market_price(market, last_trade, source_sid, "close_as_traded")
     if source_close_adj is None or source_close_traded is None:
         return None
     settlement_multiple = 0.0
@@ -1186,9 +1171,7 @@ def _build_folds(
         train_ordinals = candidate_train_ordinals[
             maximum_maturity[candidate_train_ordinals] <= validation_ordinal
         ]
-        train = tuple(
-            context.sessions[value] for value in train_ordinals
-        )
+        train = tuple(context.sessions[value] for value in train_ordinals)
         if len(train) < policy.minimum_train_groups:
             raise ModelRuntimeError("model_fold_lacks_mature_training_history")
         fingerprint = sha256_hexdigest(
@@ -1481,21 +1464,15 @@ def _execute_supervised_fold(
     validation_row_start = int(np.searchsorted(row_ordinals, validation_start, side="left"))
     validation_row_stop = int(np.searchsorted(row_ordinals, validation_end, side="right"))
     validation_rows = slice(validation_row_start, validation_row_stop)
-    validation_mask = finite_features[validation_rows] & np.isfinite(
-        targets[validation_rows]
-    )
+    validation_mask = finite_features[validation_rows] & np.isfinite(targets[validation_rows])
     prediction_start = ordinal_by_session[fold.prediction_sessions[0]]
     prediction_end = ordinal_by_session[fold.prediction_sessions[-1]]
     prediction_row_start = int(np.searchsorted(row_ordinals, prediction_start, side="left"))
     prediction_row_stop = int(np.searchsorted(row_ordinals, prediction_end, side="right"))
     prediction_rows = slice(prediction_row_start, prediction_row_stop)
     predictable = finite_features[prediction_rows]
-    train_features = np.ascontiguousarray(
-        features[train_rows][train_mask], dtype=np.float64
-    )
-    train_targets = np.ascontiguousarray(
-        targets[train_rows][train_mask], dtype=np.float64
-    )
+    train_features = np.ascontiguousarray(features[train_rows][train_mask], dtype=np.float64)
+    train_targets = np.ascontiguousarray(targets[train_rows][train_mask], dtype=np.float64)
     preparation_seconds += perf_counter() - preparation_started
     if len(train_features) < 2:
         raise ModelRuntimeError("model_fold_has_fewer_than_two_training_rows")
@@ -1563,9 +1540,7 @@ def _execute_supervised_fold(
 
     combined_rows = np.concatenate(scored_rows) if scored_rows else np.empty(0, dtype=np.int64)
     combined_values = (
-        np.concatenate(scored_values)
-        if scored_values
-        else np.empty(0, dtype=np.float64)
+        np.concatenate(scored_values) if scored_values else np.empty(0, dtype=np.float64)
     )
     return _FoldExecutionResult(
         fold=fold,
@@ -1796,6 +1771,7 @@ def assemble_aligned_training_context(
         row_session_ordinals=ordinals,
         row_security_sids=sids,
         horizon=_target_horizon(request.target_key),
+        target_key=request.target_key,
         lifecycle_events=context.lifecycle_events,
         session_close_times=closes,
     )

@@ -203,6 +203,29 @@ def parse_current_sp500_evidence(
         if name.startswith("CONTRA "):
             excluded.append({"kind": "contra", "name": name, "symbol": symbol})
             continue
+        # SPY renamed the former CONTRA HOLOGIC row to TPG INC. This is
+        # Hologic's non-tradable acquisition CVR, not TPG's listed equity.
+        # Identity is supported by the issuer's acquisition notice and the
+        # exact symbol/CUSIP in First Trust's MDEV holdings; retain the receipt.
+        if (
+            symbol == "2602335D"
+            and name == "TPG INC"
+            and row.get("Identifier", "").strip().upper() == "436CVR021"
+            and as_of >= date(2026, 4, 7)
+        ):
+            excluded.append(
+                {
+                    "kind": "non_tradable_cvr",
+                    "name": name,
+                    "symbol": symbol,
+                    "cusip": "436CVR021",
+                    "source_url": "https://www.hologic.com/about/press-release/"
+                    "blackstone-and-tpg-complete-acquisition-hologic",
+                    "identity_source_url": "https://www.ftportfolios.com/Retail/Etf/"
+                    "EtfHoldings.aspx?Ticker=MDEV",
+                }
+            )
+            continue
         yahoo_symbol = _provider_symbol(symbol)
         # The fund file temporarily uses Bloomberg's placeholder after the
         # September 10 holding-company reorganization. Never infer an alias

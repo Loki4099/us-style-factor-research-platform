@@ -270,6 +270,36 @@ def test_reviewed_placeholder_requires_identity_date_and_official_listing(
     assert result.reviewed_symbol_mappings[0]["listed_symbol"] == "OKE"
 
 
+@pytest.mark.parametrize("cusip,accepted", [("436CVR021", True), ("436CVR022", False)])
+def test_renamed_hologic_cvr_is_excluded_only_by_reviewed_identity(monkeypatch, cusip, accepted):
+    from style_rotation.data import current_membership as module
+
+    payload, nasdaq, other = _payloads()
+    as_of, rows = module._parse_state_street_rows(payload)
+    cvr = dict(rows[0], Name="TPG INC", Ticker="2602335D", Identifier=cusip)
+    monkeypatch.setattr(module, "_parse_state_street_rows", lambda _: (as_of, (*rows, cvr)))
+    if not accepted:
+        with pytest.raises(ValueError, match="unresolved securities"):
+            module.parse_current_sp500_evidence(
+                payload,
+                nasdaq,
+                other,
+                target_session=as_of,
+                knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+            )
+        return
+    result = module.parse_current_sp500_evidence(
+        payload,
+        nasdaq,
+        other,
+        target_session=as_of,
+        knowledge_cutoff_at=datetime(2026, 9, 3, tzinfo=UTC),
+    )
+    assert len(result.constituents) == 500
+    assert result.excluded_non_security_rows[-1]["kind"] == "non_tradable_cvr"
+    assert result.excluded_non_security_rows[-1]["cusip"] == cusip
+
+
 def test_windows_unicode_certificate_path_preserves_trust_bundle(tmp_path, monkeypatch):
     import os
 

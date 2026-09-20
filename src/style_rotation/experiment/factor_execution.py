@@ -12,6 +12,7 @@ import pandas as pd
 from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
+from style_rotation.data.asset_pool import AssetPoolProfile
 from style_rotation.experiment.framework_inputs import FrameworkInputResolver
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
 from style_rotation.factor.catalog_queries import validate_catalog_selection
@@ -46,6 +47,7 @@ def prepare_factor_execution(
     data: CatalogFactorDataService,
     signals: SignalMaterializationService,
     maximum_signal_age: timedelta,
+    profile: AssetPoolProfile = "research_backtest",
     on_progress: Callable[[str, int, int], None] | None = None,
 ) -> PreparedFrameworkExecution:
     from style_rotation.experiment.framework_runtime import (
@@ -89,7 +91,7 @@ def prepare_factor_execution(
         )
     if on_progress:
         on_progress("resolve_inputs", 0, 1)
-    context = resolver.resolve_investment(selection.investment, window=window)
+    context = resolver.resolve_investment(selection.investment, window=window, profile=profile)
     investment = contexts.load_required_inputs(context)
     calendar = daily_decision_calendar(investment)
     plan = data.resolve(
@@ -98,6 +100,7 @@ def prepare_factor_execution(
         start=window.input_history_start,
         end=window.result_end_session,
         investment_pool_revision_id=context.asset_pool_revision_id,
+        profile=profile,
     )
     if on_progress:
         on_progress("materialize_signals", 0, 1)
@@ -283,4 +286,5 @@ def prepare_factor_execution(
         scores,
         sha256_hexdigest({"schema": "factor_execution.v1", "branches": branch_identities}),
         trained,
+        tuple(group.context for group in plan.groups),
     )

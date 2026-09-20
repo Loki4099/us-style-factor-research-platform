@@ -1,0 +1,16 @@
+{
+  "dataset_revision_id": "39abbc2a-ac24-598a-a9b2-4f9125ea1779",
+  "source_sha256": "7779c99be9796b0f13bf520c42d6e3bf075bb886352233d896897f70629adb14",
+  "pools": [
+    {
+      "channel": "production_us_stock_sp500_current",
+      "revision": "6d944156-b2c0-5d15-bd80-f1f8d90f59e0",
+      "reused": false
+    },
+    {
+      "channel": "research_us_stock_sp500_historical",
+      "revision": "a2e8a564-d90d-5ac6-a3b3-c9f16afbe897",
+      "reused": true
+    }
+  ]
+}

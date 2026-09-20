@@ -1,0 +1,13 @@
+{
+  "status": "production_vix_current",
+  "target_session": "2026-09-17",
+  "dataset_revision_id": "794c5048-835a-5e7c-ac10-84513ca33302",
+  "source_sha256": "d385cf23df800eb39bba2f68a0f5ee7a1d6cbcb87234b7b3aab48a1b0b8455ad",
+  "pools": [
+    {
+      "channel": "production_us_stock_sp500_current",
+      "revision": "b82e5b5a-25fd-5a69-8a34-90754eaeda52",
+      "reused": false
+    }
+  ]
+}
