@@ -1,0 +1,1331 @@
+{
+  "before": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.26.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "warning",
+      "codes": [
+        "Wind comparison covers only representative size growth and dividend closes",
+        "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+        "cn_missing_source_bar",
+        "cn_price_limit_down_at_open",
+        "cn_price_limit_up_at_open",
+        "cn_zero_turnover_or_suspension",
+        "daily official suspension and price-limit status is not a source field",
+        "documented missing bars remain explicit and are never synthetically filled",
+        "evidence_backed_reconstructed_membership_not_provider_native_pit",
+        "fixed_universe_membership_is_not_provider_native_pit",
+        "framework_research_representativeness_not_enforced",
+        "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+        "legacy_adjusted_columns_are_not_v0.24_canonical",
+        "partial_score_coverage",
+        "research_execution_shortfall",
+        "research_frozen_positions",
+        "retrospective_price_snapshot"
+      ]
+    },
+    "contract_version": "0.26.0",
+    "items": [
+      {
+        "product_definition_id": "601706d1-0e59-56a9-87b6-68cb4bffafd6",
+        "product_key": "cn_etf_industry_m_ew3_k1_base",
+        "display_name": "行业月频 EW3 Top1 · 无择时基线",
+        "description": "A股行业ETF三因子横截面排名等权聚合，月频Top1，无择时、无持仓缓冲；v0.25独立策略框架前端重跑，回测区间及数据版本见各产品版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "4981a6c2-91a2-5c09-b532-3a07c2fe20d6",
+        "latest_version_number": 3,
+        "decision_schedule_key": "monthly",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-08-31",
+        "recommendation_effective_session": "2026-09-01",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:19:49.632120Z",
+        "updated_at": "2026-09-16T12:19:26.441247Z"
+      },
+      {
+        "product_definition_id": "786265b2-4602-5703-a0d5-a61981e7e743",
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "display_name": "行业月频 EW5 Top2 · NATR20 F0",
+        "description": "行业ETF五因子排名等权，月频Top2；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位0%。v0.25前端独立重跑；区间及数据身份见版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 11,
+        "active_product_version_id": "e18f9ebd-116c-5f68-b738-e90aa2f0cd76",
+        "latest_version_number": 9,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-11T13:02:55.553273Z",
+        "updated_at": "2026-09-16T13:07:06.432025Z"
+      },
+      {
+        "product_definition_id": "592317fd-6163-5d72-a072-b684b91268c4",
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+        "display_name": "行业月频 EW5 Top2 · NATR20 F50",
+        "description": "行业ETF五因子排名等权，月频Top2；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位50%。v0.25前端独立重跑；区间及数据身份见版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "67f1e33c-f07a-5112-9398-fe8c83d80e7e",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:19:40.143683Z",
+        "updated_at": "2026-09-16T13:13:57.385468Z"
+      },
+      {
+        "product_definition_id": "eaf860df-d6af-5ff9-9a80-4ff961c0b452",
+        "product_key": "cn_etf_industry_m_ew5_k2_parent",
+        "display_name": "行业月频 EW5 Top2 · 内部父策略",
+        "description": "v0.25 候选；P1_ACCEPTANCE_CANDIDATE。冻结经济评价窗口 2018-11-14 至 2026-08-27；完整历史另行保留。择时缩放最近父目标，自融资执行，无净值补差。",
+        "lifecycle_state": "suspended",
+        "deployment_generation": 9,
+        "active_product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd",
+        "latest_version_number": 3,
+        "decision_schedule_key": "monthly",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-08-31",
+        "recommendation_effective_session": "2026-09-01",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "cn_missing_source_bar",
+          "cn_price_limit_down_at_open",
+          "cn_price_limit_up_at_open",
+          "cn_zero_turnover_or_suspension",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled"
+        ],
+        "created_at": "2026-09-11T13:02:54.146282Z",
+        "updated_at": "2026-09-14T00:19:33.780011Z"
+      },
+      {
+        "product_definition_id": "e6cc6db6-fd9a-59a7-be3d-dd74a22cebf2",
+        "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+        "display_name": "行业月频 EW5 Top3 · NATR20 F0",
+        "description": "行业ETF五因子排名等权，月频Top3；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位0%。v0.25前端独立重跑；区间及数据身份见版本证据。 原研究级策略按用户授权纳入产品验收，保留研究质量警告。",
+        "lifecycle_state": "active",
+        "deployment_generation": 3,
+        "active_product_version_id": "c6540d53-dc25-540d-908c-c0eb71322f02",
+        "latest_version_number": 2,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-16T13:18:29.948911Z",
+        "updated_at": "2026-09-16T13:18:29.945922Z"
+      },
+      {
+        "product_definition_id": "9add2dbb-3dfd-51d4-8dbc-0529acbe774a",
+        "product_key": "cn_etf_industry_m_ew5_k3_parent",
+        "display_name": "行业月频 EW5 Top3 · 内部父策略",
+        "description": "v0.25 候选；RESEARCH_ONLY。冻结经济评价窗口 2018-11-14 至 2026-08-27；完整历史另行保留。择时缩放最近父目标，自融资执行，无净值补差。",
+        "lifecycle_state": "not_activated",
+        "deployment_generation": 0,
+        "active_product_version_id": null,
+        "latest_version_number": 1,
+        "decision_schedule_key": "monthly",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "unavailable",
+        "recommendation_decision_session": null,
+        "recommendation_effective_session": null,
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "cn_missing_source_bar",
+          "cn_price_limit_down_at_open",
+          "cn_price_limit_up_at_open",
+          "cn_zero_turnover_or_suspension",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled"
+        ],
+        "created_at": "2026-09-14T00:20:54.153226Z",
+        "updated_at": "2026-09-14T00:20:54.151308Z"
+      },
+      {
+        "product_definition_id": "80e15908-5e46-576b-afae-9d3f6e147dcf",
+        "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+        "display_name": "风格周频 Ridge Top1 · Amihud20 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 Amihud20 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "badc91dc-bc97-5b7f-969a-f51ee2981ee5",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:20:47.397044Z",
+        "updated_at": "2026-09-16T13:35:52.405968Z"
+      },
+      {
+        "product_definition_id": "20635c83-1bec-5752-910c-144c62480f21",
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+        "display_name": "风格周频 Ridge Top1 · NATR20 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 NATR20 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "4f232ce3-9889-5aca-a022-a2e24d94e386",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage"
+        ],
+        "created_at": "2026-09-14T00:20:41.137535Z",
+        "updated_at": "2026-09-16T13:30:34.676920Z"
+      },
+      {
+        "product_definition_id": "d39e1edf-ed05-5989-b5b7-61838abe7036",
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+        "display_name": "风格周频 Ridge Top1 · NATR20 F50",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 NATR20 日频择时，风险触发后总仓位 50%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "26f45bce-7c2f-5358-90ff-e3786c412f0f",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:20:44.125950Z",
+        "updated_at": "2026-09-16T13:33:16.937500Z"
+      },
+      {
+        "product_definition_id": "e18eac72-8ecd-5b1f-8568-07d91ff85563",
+        "product_key": "cn_etf_style_w_ridge_k1_parent",
+        "display_name": "风格周频 Ridge Top1 · 内部父策略",
+        "description": "v0.25 候选；P2_SHADOW。冻结经济评价窗口 2018-04-17 至 2026-08-27；完整历史另行保留。择时缩放最近父目标，自融资执行，无净值补差。",
+        "lifecycle_state": "suspended",
+        "deployment_generation": 2,
+        "active_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-11",
+        "recommendation_effective_session": "2026-09-14",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "cn_missing_source_bar",
+          "cn_price_limit_down_at_open",
+          "cn_price_limit_up_at_open",
+          "cn_zero_turnover_or_suspension",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled"
+        ],
+        "created_at": "2026-09-14T00:20:36.901798Z",
+        "updated_at": "2026-09-14T00:20:36.899171Z"
+      },
+      {
+        "product_definition_id": "686ee3e1-056c-56b5-8311-445a95b769dd",
+        "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+        "display_name": "风格周频 Ridge Top1 · RV126 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 RV126 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "83b798c9-083c-572f-aa15-2bc35f3f7753",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage"
+        ],
+        "created_at": "2026-09-14T00:20:50.676452Z",
+        "updated_at": "2026-09-16T13:37:51.888204Z"
+      },
+      {
+        "product_definition_id": "613f7778-5a38-567f-9541-dcfb176a0b00",
+        "product_key": "sp500_mom12_7_raw_defense",
+        "display_name": "标普500 MOM12-7 Raw 防御策略",
+        "description": "v0.26：MOM12-7 横截面排名、单因子模型、周频 Top20、缓冲30；恢复 RSP/SPY 63日相对对数收益择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用v0.25执行与零收益现金、10/20bps双成本；未复现原研究年度阈值、隔离期及现金计息。历史版本配置保留。",
+        "lifecycle_state": "active",
+        "deployment_generation": 7,
+        "active_product_version_id": "9676e60f-e892-5acb-baae-1bdc0240a595",
+        "latest_version_number": 6,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T10:59:35.512277Z",
+        "updated_at": "2026-09-20T05:31:38.433331Z"
+      },
+      {
+        "product_definition_id": "e9e0fa24-abf1-5666-ab56-75382e676218",
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "display_name": "标普500 MOM12-7 Ridge 防御策略",
+        "description": "v0.26：MOM12-7 原始因子、Ridge alpha10/H5、周频Top20、缓冲30；恢复 RSP/SPY63 周频择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用v0.25训练与执行规则、零收益现金及10/20bps双成本；未复现原研究横截面变换、年度阈值、隔离期及现金计息。",
+        "lifecycle_state": "active",
+        "deployment_generation": 6,
+        "active_product_version_id": "f24fb38e-c589-539b-b560-04346d8549f1",
+        "latest_version_number": 5,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T10:53:43.805283Z",
+        "updated_at": "2026-09-20T05:39:32.227435Z"
+      },
+      {
+        "product_definition_id": "5fa37eb4-3054-5839-afc8-f092e9ed7830",
+        "product_key": "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+        "display_name": "标普500 动量均线与VIX LightGBM防御策略",
+        "description": "v0.26 前端验收版：恢复动量、SPY均线偏离和VIX对数三个原因子，LightGBM 100树/H5、周频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "3f45914e-ecea-5989-aa10-ad79e7ff97ef",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T06:24:28.156604Z",
+        "updated_at": "2026-09-20T06:24:28.155665Z"
+      },
+      {
+        "product_definition_id": "27260d29-bb6d-5b5c-b58e-f580cd69ff8a",
+        "product_key": "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+        "display_name": "标普500 价格分位与动量前20%标签防御策略",
+        "description": "v0.26 前端验收版：恢复QTLU10、区间动量、SPY126日收益及波动率四个原因子，LightGBM 50树、未来5日收益前20%标签、周频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "7c2a627b-e1e5-5ddd-8379-e97e184049ec",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T07:02:55.462592Z",
+        "updated_at": "2026-09-20T07:02:55.461538Z"
+      },
+      {
+        "product_definition_id": "c10f4a53-3420-5410-ba99-c10a059b5371",
+        "product_key": "sp500_realvol60_resi30_static_defense",
+        "display_name": "标普500 波动率与趋势残差等权防御策略",
+        "description": "v0.26：60日已实现波动率与RESI30横截面排名各50%，月频Top20、缓冲30；RSP/SPY63周频择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用现有因子变换和执行规则、零收益现金、10/20bps双成本；与原研究年度阈值、隔离期及现金计息口径不同，不代表原研究精确复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "26c8beb7-39fa-5e4c-a87f-4ddde63bca06",
+        "latest_version_number": 1,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T05:51:38.731084Z",
+        "updated_at": "2026-09-20T05:51:38.729529Z"
+      },
+      {
+        "product_definition_id": "37ef0785-ba22-5899-8580-75d7aea0f7fd",
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "display_name": "标普500 多因子 LightGBM 防御策略",
+        "description": "v0.26 前端验收版：恢复SUMD30、252日收益、SPY126日收益和SPY126日波动率四个原因子，LightGBM 50树/H10、月频Top20、缓冲30；恢复RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 6,
+        "active_product_version_id": "b876fa88-d30d-5000-818a-502f5f45bc1b",
+        "latest_version_number": 5,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T11:51:11.686360Z",
+        "updated_at": "2026-09-20T06:51:59.586934Z"
+      },
+      {
+        "product_definition_id": "f2454d77-fa70-5ae2-82e6-8f75c7733c9f",
+        "product_key": "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense",
+        "display_name": "标普500 成交量波动率与市场宽度月频防御策略",
+        "description": "v0.26 前端验收版：恢复VSUMN5、60日波动率、SPY126日收益及RSP/SPY63四个原因子，LightGBM 100树/H21、月频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "0b4367df-d587-51d0-b74f-f5eed0556e25",
+        "latest_version_number": 1,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T06:38:05.367863Z",
+        "updated_at": "2026-09-20T06:38:05.366820Z"
+      }
+    ]
+  },
+  "archive": {
+    "archive_id": "3dc3170e8f271e14d49b57257995f0d8ef161a2ca8ffd3f4a36e9c58696c45ea",
+    "archive_sha256": "0e4f546bfb543943af96dab420bfa05fbcdedd63144067a4449e8c36edf7f42f",
+    "product_keys": [
+      "cn_etf_industry_m_ew3_k1_base",
+      "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "cn_etf_industry_m_ew5_k2_parent",
+      "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "cn_etf_industry_m_ew5_k3_parent",
+      "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "cn_etf_style_w_ridge_k1_natr20_f0",
+      "cn_etf_style_w_ridge_k1_natr20_f50",
+      "cn_etf_style_w_ridge_k1_parent",
+      "cn_etf_style_w_ridge_k1_rv126_f0",
+      "sp500_mom12_7_raw_defense",
+      "sp500_mom12_7_ridge_h5_defense",
+      "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+      "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+      "sp500_realvol60_resi30_static_defense",
+      "sp500_sumd30_tr252_lgbm_h10_defense",
+      "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense"
+    ],
+    "file_count": 273,
+    "byte_count": 114165235,
+    "verified": true,
+    "versions": [
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_parent",
+        "product_version_id": "f7582462-3ecb-5ce6-8694-6420151de082",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "c0d2e3b2-3559-5034-aeed-e1d47c545475",
+        "version_number": 6
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_parent",
+        "product_version_id": "561a4e36-284b-503a-b43f-0fde618eeddb",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "8c61b733-a6b9-5d01-ab71-772d5efb668a",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "574ae315-1e2d-5e4c-842b-7baba30bfd1c",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "fda5575e-1707-5ef7-b307-6a849cf6f7f2",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "f90b294b-4ba6-5ca5-8507-b15a74956b27",
+        "version_number": 4
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "5af5166b-d2dd-5833-b2bf-c8439a46c10d",
+        "version_number": 5
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew3_k1_base",
+        "product_version_id": "0def3521-2bb9-5d12-a9c6-49bde9d95d68",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "da42aba0-f2c5-5242-b8dd-85073f1ccafd",
+        "version_number": 8
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+        "product_version_id": "df0b78c5-e945-521d-a1c3-f30af7ea52f0",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+        "product_version_id": "1cc922e6-928b-5b2c-b3a6-f7220f5bc6b5",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+        "product_version_id": "ed081dfd-c7f4-5a96-adc8-f53830b598b2",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+        "product_version_id": "195391ea-68ee-5212-81d5-37078b792402",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+        "product_version_id": "81ebaadd-80dc-53b1-849e-9dbcb0697131",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+        "product_version_id": "0fdc0d1d-a1f2-57c9-a179-dde14907cfa0",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew3_k1_base",
+        "product_version_id": "4981a6c2-91a2-5c09-b532-3a07c2fe20d6",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "e18f9ebd-116c-5f68-b738-e90aa2f0cd76",
+        "version_number": 9
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+        "product_version_id": "67f1e33c-f07a-5112-9398-fe8c83d80e7e",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+        "product_version_id": "c6540d53-dc25-540d-908c-c0eb71322f02",
+        "version_number": 2
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+        "product_version_id": "4f232ce3-9889-5aca-a022-a2e24d94e386",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+        "product_version_id": "26f45bce-7c2f-5358-90ff-e3786c412f0f",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+        "product_version_id": "badc91dc-bc97-5b7f-969a-f51ee2981ee5",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+        "product_version_id": "83b798c9-083c-572f-aa15-2bc35f3f7753",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_parent",
+        "product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd",
+        "version_number": 3
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "product_version_id": "e1ecbb77-42b4-5177-82ed-7cfcffb4a18e",
+        "version_number": 7
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+        "product_version_id": "650de542-ca05-56c8-895a-c3cb3ba37b04",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew3_k1_base",
+        "product_version_id": "3209cc9e-4982-5b0a-88dc-d7f2e42a51da",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_parent",
+        "product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+        "product_version_id": "5116a172-c87a-5a9f-b63f-9214b1de65aa",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+        "product_version_id": "a5914c6e-3111-5ac4-829f-d1f66387f44b",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+        "product_version_id": "4b874755-6407-55df-abfa-d4dfb4371355",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+        "product_version_id": "468ff154-b935-5564-a6fe-5d4edf6d23af",
+        "version_number": 1
+      },
+      {
+        "product_key": "cn_etf_industry_m_ew5_k3_parent",
+        "product_version_id": "a3e11786-725e-54d4-94c6-b3d6d40743b0",
+        "version_number": 1
+      },
+      {
+        "product_key": "sp500_mom12_7_raw_defense",
+        "product_version_id": "a5c58db5-7797-5c93-865a-9c8f38302c37",
+        "version_number": 3
+      },
+      {
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "product_version_id": "704d7453-124b-51ad-8449-3310f25601fa",
+        "version_number": 2
+      },
+      {
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "product_version_id": "5102ca78-59cf-54dc-9eb7-41dec2c40fa9",
+        "version_number": 2
+      },
+      {
+        "product_key": "sp500_mom12_7_raw_defense",
+        "product_version_id": "71ff3340-1436-53f0-876c-825247e7e784",
+        "version_number": 5
+      },
+      {
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "product_version_id": "ac8e6f18-1ef7-54e4-a54d-eaec0e595dcc",
+        "version_number": 4
+      },
+      {
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "product_version_id": "19990356-3289-5c70-be86-ca9a17bd2a00",
+        "version_number": 4
+      },
+      {
+        "product_key": "sp500_mom12_7_raw_defense",
+        "product_version_id": "9676e60f-e892-5acb-baae-1bdc0240a595",
+        "version_number": 6
+      },
+      {
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "product_version_id": "f24fb38e-c589-539b-b560-04346d8549f1",
+        "version_number": 5
+      },
+      {
+        "product_key": "sp500_realvol60_resi30_static_defense",
+        "product_version_id": "26c8beb7-39fa-5e4c-a87f-4ddde63bca06",
+        "version_number": 1
+      },
+      {
+        "product_key": "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+        "product_version_id": "3f45914e-ecea-5989-aa10-ad79e7ff97ef",
+        "version_number": 1
+      },
+      {
+        "product_key": "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense",
+        "product_version_id": "0b4367df-d587-51d0-b74f-f5eed0556e25",
+        "version_number": 1
+      },
+      {
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "product_version_id": "b876fa88-d30d-5000-818a-502f5f45bc1b",
+        "version_number": 5
+      },
+      {
+        "product_key": "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+        "product_version_id": "7c2a627b-e1e5-5ddd-8379-e97e184049ec",
+        "version_number": 1
+      },
+      {
+        "product_key": "sp500_mom12_7_raw_defense",
+        "product_version_id": "f7188933-0261-5a70-86d9-56efc9e1f0ad",
+        "version_number": 4
+      },
+      {
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "product_version_id": "8efecc1d-934f-5e71-ad31-dda16450f858",
+        "version_number": 3
+      },
+      {
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "product_version_id": "03104cd0-59ee-500e-bd11-3933dcbf0f35",
+        "version_number": 3
+      }
+    ]
+  },
+  "retirement_results": [
+    {
+      "key": "cn_etf_industry_m_ew5_k2_parent",
+      "status": 409,
+      "error": "{\"code\":\"product_retirement_requires_dependent_products_first\",\"message\":\"The request conflicts with current server state.\",\"request_id\":\"7866d429d3454addb6ec3b74a659d2a6\",\"details\":{}}"
+    },
+    {
+      "key": "cn_etf_industry_m_ew5_k3_parent",
+      "status": 204
+    },
+    {
+      "key": "cn_etf_style_w_ridge_k1_parent",
+      "status": 409,
+      "error": "{\"code\":\"product_retirement_requires_dependent_products_first\",\"message\":\"The request conflicts with current server state.\",\"request_id\":\"2a52239773bf4584a2cea0c9501ea836\",\"details\":{}}"
+    }
+  ],
+  "after": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.26.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "warning",
+      "codes": [
+        "Wind comparison covers only representative size growth and dividend closes",
+        "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+        "cn_missing_source_bar",
+        "cn_price_limit_down_at_open",
+        "cn_price_limit_up_at_open",
+        "cn_zero_turnover_or_suspension",
+        "daily official suspension and price-limit status is not a source field",
+        "documented missing bars remain explicit and are never synthetically filled",
+        "evidence_backed_reconstructed_membership_not_provider_native_pit",
+        "fixed_universe_membership_is_not_provider_native_pit",
+        "framework_research_representativeness_not_enforced",
+        "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+        "legacy_adjusted_columns_are_not_v0.24_canonical",
+        "partial_score_coverage",
+        "research_execution_shortfall",
+        "research_frozen_positions",
+        "retrospective_price_snapshot"
+      ]
+    },
+    "contract_version": "0.26.0",
+    "items": [
+      {
+        "product_definition_id": "601706d1-0e59-56a9-87b6-68cb4bffafd6",
+        "product_key": "cn_etf_industry_m_ew3_k1_base",
+        "display_name": "行业月频 EW3 Top1 · 无择时基线",
+        "description": "A股行业ETF三因子横截面排名等权聚合，月频Top1，无择时、无持仓缓冲；v0.25独立策略框架前端重跑，回测区间及数据版本见各产品版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "4981a6c2-91a2-5c09-b532-3a07c2fe20d6",
+        "latest_version_number": 3,
+        "decision_schedule_key": "monthly",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-08-31",
+        "recommendation_effective_session": "2026-09-01",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:19:49.632120Z",
+        "updated_at": "2026-09-16T12:19:26.441247Z"
+      },
+      {
+        "product_definition_id": "786265b2-4602-5703-a0d5-a61981e7e743",
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+        "display_name": "行业月频 EW5 Top2 · NATR20 F0",
+        "description": "行业ETF五因子排名等权，月频Top2；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位0%。v0.25前端独立重跑；区间及数据身份见版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 11,
+        "active_product_version_id": "e18f9ebd-116c-5f68-b738-e90aa2f0cd76",
+        "latest_version_number": 9,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-11T13:02:55.553273Z",
+        "updated_at": "2026-09-16T13:07:06.432025Z"
+      },
+      {
+        "product_definition_id": "592317fd-6163-5d72-a072-b684b91268c4",
+        "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+        "display_name": "行业月频 EW5 Top2 · NATR20 F50",
+        "description": "行业ETF五因子排名等权，月频Top2；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位50%。v0.25前端独立重跑；区间及数据身份见版本证据。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "67f1e33c-f07a-5112-9398-fe8c83d80e7e",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:19:40.143683Z",
+        "updated_at": "2026-09-16T13:13:57.385468Z"
+      },
+      {
+        "product_definition_id": "eaf860df-d6af-5ff9-9a80-4ff961c0b452",
+        "product_key": "cn_etf_industry_m_ew5_k2_parent",
+        "display_name": "行业月频 EW5 Top2 · 内部父策略",
+        "description": "v0.25 候选；P1_ACCEPTANCE_CANDIDATE。冻结经济评价窗口 2018-11-14 至 2026-08-27；完整历史另行保留。择时缩放最近父目标，自融资执行，无净值补差。",
+        "lifecycle_state": "suspended",
+        "deployment_generation": 9,
+        "active_product_version_id": "cebf510b-356a-5144-9025-5db16a1cc0cd",
+        "latest_version_number": 3,
+        "decision_schedule_key": "monthly",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-08-31",
+        "recommendation_effective_session": "2026-09-01",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "cn_missing_source_bar",
+          "cn_price_limit_down_at_open",
+          "cn_price_limit_up_at_open",
+          "cn_zero_turnover_or_suspension",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled"
+        ],
+        "created_at": "2026-09-11T13:02:54.146282Z",
+        "updated_at": "2026-09-14T00:19:33.780011Z"
+      },
+      {
+        "product_definition_id": "e6cc6db6-fd9a-59a7-be3d-dd74a22cebf2",
+        "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+        "display_name": "行业月频 EW5 Top3 · NATR20 F0",
+        "description": "行业ETF五因子排名等权，月频Top3；沪深300 NATR20日频择时，252个历史观察、进入0.8/退出0.6，触发后仓位0%。v0.25前端独立重跑；区间及数据身份见版本证据。 原研究级策略按用户授权纳入产品验收，保留研究质量警告。",
+        "lifecycle_state": "active",
+        "deployment_generation": 3,
+        "active_product_version_id": "c6540d53-dc25-540d-908c-c0eb71322f02",
+        "latest_version_number": 2,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_industry6",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "research_execution_shortfall",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-16T13:18:29.948911Z",
+        "updated_at": "2026-09-16T13:18:29.945922Z"
+      },
+      {
+        "product_definition_id": "80e15908-5e46-576b-afae-9d3f6e147dcf",
+        "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+        "display_name": "风格周频 Ridge Top1 · Amihud20 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 Amihud20 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "badc91dc-bc97-5b7f-969a-f51ee2981ee5",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:20:47.397044Z",
+        "updated_at": "2026-09-16T13:35:52.405968Z"
+      },
+      {
+        "product_definition_id": "20635c83-1bec-5752-910c-144c62480f21",
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+        "display_name": "风格周频 Ridge Top1 · NATR20 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 NATR20 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "4f232ce3-9889-5aca-a022-a2e24d94e386",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage"
+        ],
+        "created_at": "2026-09-14T00:20:41.137535Z",
+        "updated_at": "2026-09-16T13:30:34.676920Z"
+      },
+      {
+        "product_definition_id": "d39e1edf-ed05-5989-b5b7-61838abe7036",
+        "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+        "display_name": "风格周频 Ridge Top1 · NATR20 F50",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 NATR20 日频择时，风险触发后总仓位 50%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "26f45bce-7c2f-5358-90ff-e3786c412f0f",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage",
+          "research_frozen_positions"
+        ],
+        "created_at": "2026-09-14T00:20:44.125950Z",
+        "updated_at": "2026-09-16T13:33:16.937500Z"
+      },
+      {
+        "product_definition_id": "e18eac72-8ecd-5b1f-8568-07d91ff85563",
+        "product_key": "cn_etf_style_w_ridge_k1_parent",
+        "display_name": "风格周频 Ridge Top1 · 内部父策略",
+        "description": "v0.25 候选；P2_SHADOW。冻结经济评价窗口 2018-04-17 至 2026-08-27；完整历史另行保留。择时缩放最近父目标，自融资执行，无净值补差。",
+        "lifecycle_state": "suspended",
+        "deployment_generation": 2,
+        "active_product_version_id": "43fc4ef0-9e8e-53ed-b177-6c46fb5279d6",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-11",
+        "recommendation_effective_session": "2026-09-14",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "cn_missing_source_bar",
+          "cn_price_limit_down_at_open",
+          "cn_price_limit_up_at_open",
+          "cn_zero_turnover_or_suspension",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled"
+        ],
+        "created_at": "2026-09-14T00:20:36.901798Z",
+        "updated_at": "2026-09-14T00:20:36.899171Z"
+      },
+      {
+        "product_definition_id": "686ee3e1-056c-56b5-8311-445a95b769dd",
+        "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+        "display_name": "风格周频 Ridge Top1 · RV126 F0",
+        "description": "v0.25 前端验收重部署：风格池八因子 Ridge、周频 Top1，无持仓缓冲；510300 RV126 日频择时，风险触发后总仓位 0%。使用全部合法历史、10/20bps 双成本、自融资执行。",
+        "lifecycle_state": "active",
+        "deployment_generation": 4,
+        "active_product_version_id": "83b798c9-083c-572f-aa15-2bc35f3f7753",
+        "latest_version_number": 3,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_cn_etf_style9_plus_star1",
+        "market_key": "CN",
+        "instrument_family": "etf",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "Wind comparison covers only representative size growth and dividend closes",
+          "daily official suspension and price-limit status is not a source field",
+          "documented missing bars remain explicit and are never synthetically filled",
+          "framework_research_representativeness_not_enforced",
+          "partial_score_coverage"
+        ],
+        "created_at": "2026-09-14T00:20:50.676452Z",
+        "updated_at": "2026-09-16T13:37:51.888204Z"
+      },
+      {
+        "product_definition_id": "613f7778-5a38-567f-9541-dcfb176a0b00",
+        "product_key": "sp500_mom12_7_raw_defense",
+        "display_name": "标普500 MOM12-7 Raw 防御策略",
+        "description": "v0.26：MOM12-7 横截面排名、单因子模型、周频 Top20、缓冲30；恢复 RSP/SPY 63日相对对数收益择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用v0.25执行与零收益现金、10/20bps双成本；未复现原研究年度阈值、隔离期及现金计息。历史版本配置保留。",
+        "lifecycle_state": "active",
+        "deployment_generation": 7,
+        "active_product_version_id": "9676e60f-e892-5acb-baae-1bdc0240a595",
+        "latest_version_number": 6,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T10:59:35.512277Z",
+        "updated_at": "2026-09-20T05:31:38.433331Z"
+      },
+      {
+        "product_definition_id": "e9e0fa24-abf1-5666-ab56-75382e676218",
+        "product_key": "sp500_mom12_7_ridge_h5_defense",
+        "display_name": "标普500 MOM12-7 Ridge 防御策略",
+        "description": "v0.26：MOM12-7 原始因子、Ridge alpha10/H5、周频Top20、缓冲30；恢复 RSP/SPY63 周频择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用v0.25训练与执行规则、零收益现金及10/20bps双成本；未复现原研究横截面变换、年度阈值、隔离期及现金计息。",
+        "lifecycle_state": "active",
+        "deployment_generation": 6,
+        "active_product_version_id": "f24fb38e-c589-539b-b560-04346d8549f1",
+        "latest_version_number": 5,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T10:53:43.805283Z",
+        "updated_at": "2026-09-20T05:39:32.227435Z"
+      },
+      {
+        "product_definition_id": "5fa37eb4-3054-5839-afc8-f092e9ed7830",
+        "product_key": "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+        "display_name": "标普500 动量均线与VIX LightGBM防御策略",
+        "description": "v0.26 前端验收版：恢复动量、SPY均线偏离和VIX对数三个原因子，LightGBM 100树/H5、周频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "3f45914e-ecea-5989-aa10-ad79e7ff97ef",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T06:24:28.156604Z",
+        "updated_at": "2026-09-20T06:24:28.155665Z"
+      },
+      {
+        "product_definition_id": "27260d29-bb6d-5b5c-b58e-f580cd69ff8a",
+        "product_key": "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+        "display_name": "标普500 价格分位与动量前20%标签防御策略",
+        "description": "v0.26 前端验收版：恢复QTLU10、区间动量、SPY126日收益及波动率四个原因子，LightGBM 50树、未来5日收益前20%标签、周频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "7c2a627b-e1e5-5ddd-8379-e97e184049ec",
+        "latest_version_number": 1,
+        "decision_schedule_key": "weekly",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T07:02:55.462592Z",
+        "updated_at": "2026-09-20T07:02:55.461538Z"
+      },
+      {
+        "product_definition_id": "c10f4a53-3420-5410-ba99-c10a059b5371",
+        "product_key": "sp500_realvol60_resi30_static_defense",
+        "display_name": "标普500 波动率与趋势残差等权防御策略",
+        "description": "v0.26：60日已实现波动率与RESI30横截面排名各50%，月频Top20、缓冲30；RSP/SPY63周频择时，低信号为高风险，252个历史观察、进入0.8/退出0.6、触发后50%仓位。沿用现有因子变换和执行规则、零收益现金、10/20bps双成本；与原研究年度阈值、隔离期及现金计息口径不同，不代表原研究精确复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "26c8beb7-39fa-5e4c-a87f-4ddde63bca06",
+        "latest_version_number": 1,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T05:51:38.731084Z",
+        "updated_at": "2026-09-20T05:51:38.729529Z"
+      },
+      {
+        "product_definition_id": "37ef0785-ba22-5899-8580-75d7aea0f7fd",
+        "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+        "display_name": "标普500 多因子 LightGBM 防御策略",
+        "description": "v0.26 前端验收版：恢复SUMD30、252日收益、SPY126日收益和SPY126日波动率四个原因子，LightGBM 50树/H10、月频Top20、缓冲30；恢复RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 6,
+        "active_product_version_id": "b876fa88-d30d-5000-818a-502f5f45bc1b",
+        "latest_version_number": 5,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-08T11:51:11.686360Z",
+        "updated_at": "2026-09-20T06:51:59.586934Z"
+      },
+      {
+        "product_definition_id": "f2454d77-fa70-5ae2-82e6-8f75c7733c9f",
+        "product_key": "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense",
+        "display_name": "标普500 成交量波动率与市场宽度月频防御策略",
+        "description": "v0.26 前端验收版：恢复VSUMN5、60日波动率、SPY126日收益及RSP/SPY63四个原因子，LightGBM 100树/H21、月频Top20、缓冲30；RSP/SPY63周频择时，触发后50%仓位。沿用v0.25训练与执行规则，市场输入使用原始值，未复现原研究年度分箱、隔离期和现金计息，不等同原研究收益复现。",
+        "lifecycle_state": "active",
+        "deployment_generation": 1,
+        "active_product_version_id": "0b4367df-d587-51d0-b74f-f5eed0556e25",
+        "latest_version_number": 1,
+        "decision_schedule_key": "daily",
+        "production_activation_channel": "production_us_stock_sp500_current",
+        "market_key": "US",
+        "instrument_family": "stock",
+        "recommendation_state": "current",
+        "recommendation_decision_session": "2026-09-18",
+        "recommendation_effective_session": "2026-09-21",
+        "warning_codes": [
+          "canonical_research_tail_is_limited_to_the_action_evidence_coverage",
+          "evidence_backed_reconstructed_membership_not_provider_native_pit",
+          "fixed_universe_membership_is_not_provider_native_pit",
+          "framework_research_representativeness_not_enforced",
+          "historical_actions_are_reviewed_legacy_evidence_not_provider_raw",
+          "legacy_adjusted_columns_are_not_v0.24_canonical",
+          "research_frozen_positions",
+          "retrospective_price_snapshot"
+        ],
+        "created_at": "2026-09-20T06:38:05.367863Z",
+        "updated_at": "2026-09-20T06:38:05.366820Z"
+      }
+    ]
+  },
+  "active_products_unchanged": true,
+  "historical_dependency_note": "Two suspended parents retained for legacy version references; current catalog defaults to active products. Unreferenced Top3 parent retired after verified archive."
+}

@@ -2,20 +2,20 @@
   "release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
   "tables": {
     "product_definition": {
-      "count": 18,
-      "sha256": "3fb03afacbb8b102e002a6261f2714d3152b2625a99f3558cc19f1024cd8ab5b"
+      "count": 17,
+      "sha256": "e34019dad30fbd943d49fc7c4690aecca9f1c7f09342233089ebb198f83980e9"
     },
     "product_version": {
-      "count": 50,
-      "sha256": "0b04d682a4df9285aeafc5fb491d8c1ca6d396e62019cc3e5117161ca83943ec"
+      "count": 49,
+      "sha256": "1dafbb8fec28af46f0d86db4d40301b741229074c95ae1672d93b0740f24bfee"
     },
     "research_evidence": {
-      "count": 50,
-      "sha256": "c853a693a264de9f7bbd9a09340c835a9b8499104a16056c0c64772621cc7e43"
+      "count": 49,
+      "sha256": "dcc06ccf6f16199be01816a72be015a60c5c71ee2ffc7ce55d2a29c017b06976"
     },
     "research_evidence_partition": {
-      "count": 100,
-      "sha256": "9b29ea646aa34f63e338aa9dfafa3cf6809c6c1a799b88a4c4784004e99039de"
+      "count": 98,
+      "sha256": "3e726cf6c7d03a8e958a1b113a3420af34af862b625d631fd06d0cf22a9a4b89"
     },
     "deployment": {
       "count": 17,

@@ -1,0 +1,17 @@
+{
+  "health": {
+    "context": {
+      "api_version": "v2",
+      "system_version": "0.26.0",
+      "read_only": false
+    },
+    "quality": {
+      "state": "ok",
+      "codes": []
+    },
+    "database_revision": "v026_s6_candidate_001"
+  },
+  "openapi_version": "0.26.0",
+  "legacy_timing_write_status": 410,
+  "candidate_8026_closed": true
+}

@@ -1,0 +1,159 @@
+{
+  "release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+  "tables": {
+    "product_definition": {
+      "count": 17,
+      "sha256": "e34019dad30fbd943d49fc7c4690aecca9f1c7f09342233089ebb198f83980e9"
+    },
+    "product_version": {
+      "count": 49,
+      "sha256": "1dafbb8fec28af46f0d86db4d40301b741229074c95ae1672d93b0740f24bfee"
+    },
+    "research_evidence": {
+      "count": 49,
+      "sha256": "dcc06ccf6f16199be01816a72be015a60c5c71ee2ffc7ce55d2a29c017b06976"
+    },
+    "research_evidence_partition": {
+      "count": 98,
+      "sha256": "3e726cf6c7d03a8e958a1b113a3420af34af862b625d631fd06d0cf22a9a4b89"
+    },
+    "deployment": {
+      "count": 17,
+      "sha256": "962791043745d8a3d6bb54ad45d9662ec52ca6c7755c4bca5c7bf6b237c7a50c"
+    },
+    "recommendation_head": {
+      "count": 37,
+      "sha256": "8ae26978cca27f569d388ad93969f76fdce345e3fecc09227ec30f0628f25296"
+    },
+    "recommendation": {
+      "count": 42,
+      "sha256": "c3c46bf4bb892012aa05b9ec420d3168259e04ff3e5d8fc499fefdee8f84d1ce"
+    },
+    "recommendation_member": {
+      "count": 8252,
+      "sha256": "b9f6fe9affdef369d7de447f32a31f342569b52d42739e09fec8260f381551b8"
+    }
+  },
+  "active_products": [
+    {
+      "product_key": "cn_etf_industry_m_ew3_k1_base",
+      "product_version_id": "4981a6c2-91a2-5c09-b532-3a07c2fe20d6",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f0",
+      "product_version_id": "e18f9ebd-116c-5f68-b738-e90aa2f0cd76",
+      "version_number": 9,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k2_natr20_f50",
+      "product_version_id": "67f1e33c-f07a-5112-9398-fe8c83d80e7e",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_industry_m_ew5_k3_natr20_f0",
+      "product_version_id": "c6540d53-dc25-540d-908c-c0eb71322f02",
+      "version_number": 2,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_amihud20_f0",
+      "product_version_id": "badc91dc-bc97-5b7f-969a-f51ee2981ee5",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f0",
+      "product_version_id": "4f232ce3-9889-5aca-a022-a2e24d94e386",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_natr20_f50",
+      "product_version_id": "26f45bce-7c2f-5358-90ff-e3786c412f0f",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "cn_etf_style_w_ridge_k1_rv126_f0",
+      "product_version_id": "83b798c9-083c-572f-aa15-2bc35f3f7753",
+      "version_number": 3,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_mom12_7_raw_defense",
+      "product_version_id": "9676e60f-e892-5acb-baae-1bdc0240a595",
+      "version_number": 6,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_mom12_7_ridge_h5_defense",
+      "product_version_id": "f24fb38e-c589-539b-b560-04346d8549f1",
+      "version_number": 5,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_mom12_7_sma_vix_lgbm_h5_defense",
+      "product_version_id": "3f45914e-ecea-5989-aa10-ad79e7ff97ef",
+      "version_number": 1,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_qtlu10_mom12_7_rv_lgbm_top20_h5_defense",
+      "product_version_id": "7c2a627b-e1e5-5ddd-8379-e97e184049ec",
+      "version_number": 1,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_realvol60_resi30_static_defense",
+      "product_version_id": "26c8beb7-39fa-5e4c-a87f-4ddde63bca06",
+      "version_number": 1,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_sumd30_tr252_lgbm_h10_defense",
+      "product_version_id": "b876fa88-d30d-5000-818a-502f5f45bc1b",
+      "version_number": 5,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    },
+    {
+      "product_key": "sp500_vsumn5_realvol60_rsp_lgbm_h21_defense",
+      "product_version_id": "0b4367df-d587-51d0-b74f-f5eed0556e25",
+      "version_number": 1,
+      "contract_release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+      "lifecycle_state": "active",
+      "framework": true
+    }
+  ]
+}

@@ -104,9 +104,11 @@ export function ProductsPage() {
   const catalogItems = catalog.data?.items ?? [];
   const marketFilter = search.get("market") ?? "";
   const assetFilter = search.get("asset") ?? "";
+  const lifecycleFilter = search.get("lifecycle") ?? "active";
   const marketOptions = [...new Set(catalogItems.map(item => item.market_key ?? "unknown"))].sort();
   const assetOptions = [...new Set(catalogItems.map(item => item.instrument_family ?? "unknown"))].sort();
   const filteredItems = catalogItems.filter(item =>
+    (lifecycleFilter === "all" || item.lifecycle_state === lifecycleFilter) &&
     (!marketFilter || (item.market_key ?? "unknown") === marketFilter) &&
     (!assetFilter || (item.instrument_family ?? "unknown") === assetFilter),
   );
@@ -114,20 +116,20 @@ export function ProductsPage() {
     : key === "US" ? t("product.marketUS") : key === "unknown" ? t("product.unclassified") : key;
   const assetLabel = (key: string) => key === "stock" ? t("product.assetStock")
     : key === "etf" ? "ETF" : key === "unknown" ? t("product.unclassified") : key;
-  const updateFilter = (key: "market" | "asset", value: string) => {
+  const updateFilter = (key: "market" | "asset" | "lifecycle", value: string) => {
     const next = new URLSearchParams(search);
     if (value) next.set(key, value); else next.delete(key);
     setSearch(next);
   };
   const clearFilters = () => {
     const next = new URLSearchParams(search);
-    next.delete("market"); next.delete("asset"); setSearch(next);
+    next.delete("market"); next.delete("asset"); next.delete("lifecycle"); setSearch(next);
   };
   const legacyKey = search.get("product");
   const selectedKey = productKey ?? null;
   const selectedVersion = search.get("version") ?? undefined;
   const catalogParams = new URLSearchParams();
-  for (const key of ["lang", "market", "asset"]) {
+  for (const key of ["lang", "market", "asset", "lifecycle"]) {
     if (search.get(key)) catalogParams.set(key, search.get(key)!);
   }
   const languageSearch = catalogParams.size ? `?${catalogParams.toString()}` : "";
@@ -225,6 +227,12 @@ export function ProductsPage() {
         <aside><strong>{filteredItems.length} / {catalogItems.length}</strong><span>{t("product.persisted")}</span></aside>
       </header>
       {catalog.data && catalogItems.length > 0 && <section className="product-filters" aria-label={t("product.filters")}>
+        <label>{zh ? "产品状态" : "Product status"}<select value={lifecycleFilter} onChange={event => updateFilter("lifecycle", event.target.value)}>
+          <option value="active">{zh ? "当前运行产品" : "Active products"}</option>
+          <option value="all">{zh ? "全部（含历史产品）" : "All, including historical products"}</option>
+          <option value="not_activated">{zh ? "尚未激活" : "Not activated"}</option>
+          <option value="suspended">{zh ? "已停用" : "Suspended"}</option>
+        </select></label>
         <label>{t("product.market")}<select value={marketFilter} onChange={event => updateFilter("market", event.target.value)}>
           <option value="">{t("product.allMarkets")}</option>
           {marketOptions.map(key => <option key={key} value={key}>{marketLabel(key)}</option>)}
@@ -233,7 +241,7 @@ export function ProductsPage() {
           <option value="">{t("product.allAssets")}</option>
           {assetOptions.map(key => <option key={key} value={key}>{assetLabel(key)}</option>)}
         </select></label>
-        <button onClick={clearFilters} disabled={!marketFilter && !assetFilter}>{t("product.clearFilters")}</button>
+        <button onClick={clearFilters} disabled={!marketFilter && !assetFilter && lifecycleFilter === "active"}>{t("product.clearFilters")}</button>
       </section>}
       {catalogItems.length > 0 && filteredItems.length === 0 && <section className="product-empty">
         <h2>{t("product.noFilterMatches")}</h2><button onClick={clearFilters}>{t("product.clearFilters")}</button>
@@ -398,6 +406,9 @@ export function ProductsPage() {
               onClick={() => setCostProfile(item.cost_profile_key)}
             >{item.cost_profile_key === "standard_10bps_per_side" ? "10 bps / side" : "20 bps / side"}</button>)}</div>
             {currentBacktest && <>
+               <p role="note">{zh
+                 ? `研究回测截至 ${currentBacktest.coverage_end}。此后持续净值尚未接通；最新持仓推荐单独更新，不代表收益曲线已延续至今。`
+                 : `Research backtest ends on ${currentBacktest.coverage_end}. Ongoing NAV tracking is not yet connected; recommendations update separately and do not extend this return series.`}</p>
                <div className="product-evaluation-grid">{currentBacktest.windows.map((window, index) => {
                  const windowKey = String(window.window_key ?? index);
                  const status = String(window.availability_status ?? "eligible");

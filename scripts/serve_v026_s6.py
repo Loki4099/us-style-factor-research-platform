@@ -82,6 +82,10 @@ def compose():
 
 
 if __name__ == "__main__":
+    from style_rotation.config.current_release import current_release_manifest
+
+    if current_release_manifest().system_version == "0.26.0":
+        raise SystemExit("Candidate service retired; use scripts/start-services.ps1 on port 8000.")
     import uvicorn
 
     uvicorn.run(compose(), host="127.0.0.1", port=8026, access_log=False)

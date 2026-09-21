@@ -36,8 +36,8 @@ def test_missing_experiment_composition_fails_closed_without_restoring_old_runti
         },
     )
 
-    assert response.status_code == 410
-    assert response.json()["code"] == "legacy_write_retired"
+    assert response.status_code == 503
+    assert response.json()["code"] == "experiment_task_runtime_unavailable"
 
 
 def test_current_maintenance_mode_is_explicit_and_fail_closed() -> None:

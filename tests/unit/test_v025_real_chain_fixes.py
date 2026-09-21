@@ -27,7 +27,7 @@ from style_rotation.catalog.products import current_product_registry
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.api.app import create_app
 assert runtime_contract_release().manifest.contract_version == '0.25.0'
-assert current_release_manifest().system_version == '0.25.0'
+assert current_release_manifest().system_version == '0.26.0'
 assert load_factor_registry().contract_version == '0.25.0'
 assert current_product_registry().contract_version == '0.25.0'
 assert current_research_method_registry().contract_version == '0.25.0'

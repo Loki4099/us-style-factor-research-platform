@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "style-rotation-engine"
-version = "0.25.0"
+version = "0.26.0"
 description = "Targeted cross-sectional research and candidate monitoring platform"
 readme = "README.md"
 requires-python = ">=3.12"

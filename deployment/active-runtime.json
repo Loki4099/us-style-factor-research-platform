@@ -1,12 +1,12 @@
 {
   "schema": "migratory_bird.runtime_activation.v1",
   "status": "active",
-  "activated_at": "2026-09-18T01:49:58.082037+00:00",
-  "release_sha256": "6128f7c2ebd9e5da983fc79d51a020fbebce552326a89549dca9b2ecab98b343",
+  "activated_at": "2026-09-21T11:04:11.309012+00:00",
+  "release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
   "checkout": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)",
-  "database_url": "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55525/style_rotation_v025_p1",
-  "output_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v025",
+  "database_url": "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55525/style_rotation_v026_s6",
+  "output_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v026",
   "api_port": 8000,
-  "predecessor_release": "MigratoryBird-v0.24",
+  "predecessor_release": "MigratoryBird-v0.25",
   "policy": "Current Release activates the immutable verified build; build-time candidate status and all evidence identities remain unchanged."
 }

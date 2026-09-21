@@ -86,7 +86,7 @@ def test_five_component_build_identity_is_preserved_after_formal_activation() ->
     release = load_contract_release(CANDIDATE / "contract_release.v0.25.0.json")
     assert release.governance.freeze_status == "candidate_not_active"
     assert release.contract_version == "0.25.0" and len(release.components) == 5
-    assert current_release_manifest().system_version == "0.25.0"
+    assert current_release_manifest().system_version == "0.26.0"
     products = ProductRegistry.model_validate_json(
         (CANDIDATE / "registries/products.v0.25.0.json").read_text("utf-8")
     )

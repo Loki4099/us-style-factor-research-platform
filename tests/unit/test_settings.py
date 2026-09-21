@@ -12,7 +12,7 @@ class SettingsTests(unittest.TestCase):
     def test_defaults_target_local_postgres(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             settings = Settings(_env_file=None)  # type: ignore[call-arg]
-        self.assertEqual(settings.system_version, "0.25.0")
+        self.assertEqual(settings.system_version, "0.26.0")
         self.assertEqual(settings.data_root, "data/v024")
         self.assertEqual(settings.factor_cache_directory, "data/v024/factor-cache")
         self.assertEqual(settings.signal_cache_directory, "data/v024/signal-cache")
@@ -36,7 +36,7 @@ class SettingsTests(unittest.TestCase):
             clear=True,
         ):
             settings = Settings(_env_file=None)  # type: ignore[call-arg]
-        self.assertEqual(settings.system_version, "0.25.0")
+        self.assertEqual(settings.system_version, "0.26.0")
         self.assertEqual(settings.log_level, "DEBUG")
         self.assertEqual(settings.factor_cache_directory, "D:/shared/factor-cache")
 

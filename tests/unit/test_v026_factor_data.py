@@ -289,7 +289,8 @@ def test_vix_multisource_formula_path_with_governed_fixture(system):
     assert all(r.rows().value.notna().all() for r in result.values())
 
 
-def test_new_formula_requires_matching_compute_release(system):
+def test_new_formula_requires_matching_compute_release(system, monkeypatch):
+    monkeypatch.delitem(system[0]._definitions, "context.vix_spy_annualized_variance_gap.w21")
     with pytest.raises(FactorDataError, match="catalog_formula_not_in_compute_release"):
         compute(system, ["context.vix_spy_annualized_variance_gap.w21"])
     with pytest.raises(FactorDataError, match="factor_not_selectable"):
