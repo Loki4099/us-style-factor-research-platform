@@ -2,6 +2,8 @@
 
 当前唯一正式版本为 v0.26，入口 http://127.0.0.1:8000 。版本指针为 `src/style_rotation/config/current_release.json`，本机数据库和文件位置由 `deployment/active-runtime.json` 绑定。
 
+活跃工作区：`C:\Dev\MigratoryBird`。OneDrive 原目录仅保留最新源码压缩包与迁移说明，不再作为开发或运行入口。详见 [工作区迁移](docs/workspace-migration-v026.md)。
+
 ## 启动与数据
 
 启动现有 PostgreSQL 容器 `migratorybird-v025-p1-postgres` 后运行 `scripts/start-services.ps1`；停止使用 `scripts/stop-services.ps1`。容器名为沿用名称，当前数据库是 `style_rotation_v026_s6`，并非仍运行 v0.25。候选端口 8026 已退役，不再并行启动。

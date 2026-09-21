@@ -3,7 +3,7 @@
   "status": "active",
   "activated_at": "2026-09-21T11:04:11.309012+00:00",
   "release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
-  "checkout": "C:\\Users\\17866\\OneDrive\\桌面\\Ltq\\求职\\澳洲求职\\quantanalysis_intelligence_system\\SignalAnalysis(American)",
+  "checkout": "C:\\Dev\\MigratoryBird",
   "database_url": "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55525/style_rotation_v026_s6",
   "output_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v026",
   "api_port": 8000,
