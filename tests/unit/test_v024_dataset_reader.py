@@ -16,12 +16,9 @@ from style_rotation.data.revision.reader import (
 )
 
 
-def _published(root: Path):
+def _published(root: Path, *, maximum_subjects_per_bucket=1):
     listing_sids = tuple(
-        sorted(
-            str(uuid.uuid5(uuid.NAMESPACE_URL, f"wp41-listing:{index}"))
-            for index in range(4)
-        )
+        sorted(str(uuid.uuid5(uuid.NAMESPACE_URL, f"wp41-listing:{index}")) for index in range(4))
     )
     rows: list[dict[str, object]] = []
     for listing_sid in listing_sids:
@@ -49,7 +46,7 @@ def _published(root: Path):
             listing_sid: (hashlib.sha256(listing_sid.encode()).hexdigest(),)
             for listing_sid in listing_sids
         },
-        maximum_subjects_per_bucket=1,
+        maximum_subjects_per_bucket=maximum_subjects_per_bucket,
     )
     return manifest, listing_sids
 
@@ -124,3 +121,79 @@ def test_reader_rejects_noncanonical_or_out_of_revision_requests(tmp_path: Path)
             manifest,
             DatasetReadRequest(subject_keys=(str(uuid.uuid4()),)),
         )
+
+
+def test_bounded_payload_cache_reuses_reads_without_hiding_corruption(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from style_rotation.data.revision.reader import DatasetRevisionReader
+
+    manifest, listing_sids = _published(tmp_path)
+    reader = DatasetRevisionReader(
+        Mock(), data_contract_sha256="a" * 64, maximum_payload_bytes=1024 * 1024
+    )
+    request = DatasetReadRequest(
+        start=date(2026, 1, 1), end=date(2026, 1, 2), subject_keys=(listing_sids[0],)
+    )
+    read = Mock(wraps=pd.read_parquet)
+    monkeypatch.setattr(pd, "read_parquet", read)
+    kwargs = dict(
+        object_root=tmp_path / "objects",
+        manifest=manifest,
+        request=request,
+        verifier=reader._verify_object,
+        payload_reader=reader._read_payload,
+    )
+    first = read_dataset_revision(**kwargs)
+    first.frame.loc[:, "close_adj"] = 999
+    second = read_dataset_revision(**kwargs)
+    assert second.frame.close_adj.iloc[0] == 100
+    assert read.call_count == 1
+    assert reader._payload_bytes <= reader._maximum_payload_bytes
+    part = next(p for p in manifest.partitions if p.partition_key in second.plan.partition_keys)
+    (tmp_path / "objects" / part.relative_object_path).write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="object size differs"):
+        read_dataset_revision(**kwargs)
+
+
+def test_evicted_shared_partition_pushes_down_only_after_full_validation(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+
+    from style_rotation.data.revision.reader import DatasetRevisionReader
+
+    manifest, ids = _published(tmp_path, maximum_subjects_per_bucket=4)
+    reader = DatasetRevisionReader(Mock(), data_contract_sha256="a" * 64, maximum_payload_bytes=1)
+    parquet = Mock(wraps=pd.read_parquet)
+    monkeypatch.setattr(pd, "read_parquet", parquet)
+
+    def read(sid):
+        request = DatasetReadRequest(
+            start=date(2026, 1, 1), end=date(2026, 1, 2), subject_keys=(sid,)
+        )
+        return read_dataset_revision(
+            object_root=tmp_path / "objects",
+            manifest=manifest,
+            request=request,
+            verifier=reader._verify_object,
+            payload_reader=lambda p, part, m, projection: reader._read_payload(
+                p, part, m, projection, request.subject_keys
+            ),
+        )
+
+    first = read(ids[0])
+    assert "filters" not in parquet.call_args.kwargs
+    second = read(ids[1])
+    assert parquet.call_args.kwargs["filters"] == [("listing_sid", "in", [ids[1]])]
+    assert first.frame.listing_sid.tolist() == [ids[0]]
+    assert second.frame.listing_sid.tolist() == [ids[1]]
+    assert second.frame.close_adj.tolist() == [100.0]
+    assert reader._payload_bytes == 0
+    part = next(p for p in manifest.partitions if p.partition_key in second.plan.partition_keys)
+    path = tmp_path / "objects" / part.relative_object_path
+    with pytest.raises(ValueError, match="row count differs"):
+        reader._read_payload(
+            path, part.model_copy(update={"row_count": 999}), manifest, None, (ids[1],)
+        )
+    path.write_bytes(b"corrupt")
+    with pytest.raises(ValueError, match="object size differs"):
+        read(ids[1])

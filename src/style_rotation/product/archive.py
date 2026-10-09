@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import Engine, inspect, select
+from sqlalchemy import Engine, MetaData, Table, inspect, select
 
 from style_rotation.persistence.v024_schema import V024_METADATA
 from style_rotation.product.timing import TIMING_METADATA
@@ -104,6 +104,20 @@ class ProductArchiveService:
             ]
             tables.extend(TIMING_METADATA.tables.values())
             inspector = inspect(connection)
+            if self.engine.url.database == "style_rotation_v030_candidate":
+                # Candidate columns/tables are deliberately absent from frozen
+                # v0.26 metadata. Archive the actual store, including run inputs.
+                names = {(t.schema, t.name) for t in tables}
+                names.update(
+                    ("product", name) for name in inspector.get_table_names(schema="product")
+                )
+                tables = [
+                    Table(
+                        name, MetaData(), schema=schema, autoload_with=connection, resolve_fks=False
+                    )
+                    for schema, name in sorted(names)
+                    if inspector.has_table(name, schema=schema)
+                ]
             for table in tables:
                 if not inspector.has_table(table.name, schema=table.schema):
                     continue

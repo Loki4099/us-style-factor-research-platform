@@ -172,6 +172,8 @@ def test_public_evidence_retries_transient_failure_without_changing_payload(monk
 
     class Response(io.BytesIO):
         headers = Message()
+        headers["Set-Cookie"] = "synthetic-session=not-a-real-credential"
+        headers["ETag"] = "public-content-id"
         status = 200
 
         def geturl(self):
@@ -193,6 +195,10 @@ def test_public_evidence_retries_transient_failure_without_changing_payload(monk
         series_key="test",
         user_agent="test-evidence-reader",
     )
+    from style_rotation.data.ingestion.repository import _safe_metadata
+
+    _safe_metadata(result.response_metadata)
+    assert result.response_metadata["headers"] == {"etag": "public-content-id"}
     assert result.payload == b"exact source bytes"
     assert len(attempts) == 2
 
@@ -354,3 +360,55 @@ def test_yahoo_transient_retry_preserves_verified_session_and_exact_response(mon
     assert calls[0] == calls[1]
     assert options[0].get("verify", True) is True
     assert module.CurlOpt.CAINFO in options[0]["curl_options"]
+
+
+@pytest.mark.parametrize(
+    "as_of,weight,cusip,shares,excluded",
+    [
+        (date(2026, 9, 30), "0", "92892R108", "10", True),
+        (date(2026, 10, 1), "0", "92892R108", "10", False),
+        (date(2026, 9, 23), "0", "92892R108", "10", False),
+        (date(2026, 9, 30), "0.01", "92892R108", "10", False),
+        (date(2026, 9, 30), "0", "92892R109", "10", False),
+        (date(2026, 9, 30), "0", "92892R108", "11", False),
+    ],
+)
+def test_distribution_entitlement_is_not_an_index_addition(
+    monkeypatch, as_of, weight, cusip, shares, excluded
+):
+    from style_rotation.data import current_membership as module
+
+    payload, nasdaq, other = _payloads(as_of=as_of)
+    _, rows = module._parse_state_street_rows(payload)
+    parent = dict(
+        rows[0], Name="CORTEVA INC", Ticker="CTVA", Identifier="22052L104", **{"Shares Held": "10"}
+    )
+    child = dict(
+        rows[0],
+        Name="VYLOR INC",
+        Ticker="VYLR",
+        Identifier=cusip,
+        Weight=weight,
+        **{"Shares Held": shares},
+    )
+    monkeypatch.setattr(
+        module, "_parse_state_street_rows", lambda _: (as_of, (parent, *rows[1:], child))
+    )
+    other = other.replace(
+        b"File Creation Time:",
+        b"CTVA|Corteva Inc.|N|CTVA|N|100|N|CTVA\n"
+        b"VYLR|Vylor Inc.|N|VYLR|N|100|N|VYLR\nFile Creation Time:",
+    )
+    result = module.parse_current_sp500_evidence(
+        payload,
+        nasdaq,
+        other,
+        target_session=as_of,
+        knowledge_cutoff_at=datetime(2026, 10, 1, tzinfo=UTC),
+    )
+    assert ("VYLR" not in {c.yahoo_symbol for c in result.constituents}) == excluded
+    if excluded:
+        receipt = result.excluded_non_security_rows[-1]
+        assert receipt["kind"] == "pre_regular_way_distribution_entitlement"
+        assert receipt["parent_symbol"] == "CTVA"
+        assert receipt["source_url"].startswith("https://www.sec.gov/")

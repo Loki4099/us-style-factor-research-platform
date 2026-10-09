@@ -338,3 +338,50 @@ def test_migrated_hierarchical_strategy_preserves_v025_scores_and_execution(syst
     )
     for a, b in zip(before.backtests, after.backtests, strict=True):
         np.testing.assert_allclose(a.daily_path.net_nav, b.daily_path.net_nav)
+
+
+def test_pinned_factor_plan_does_not_resolve_new_heads_or_rebuild_plan(
+    system, tmp_path, monkeypatch
+):
+    from style_rotation.experiment.framework_inputs import FrameworkInputSnapshot
+
+    selected = selection(system)
+    args = runtime(system, tmp_path)
+    data, boundary = system[:2]
+    window = args["window"]
+    pools = dict(boundary.pools)
+    ids = tuple(sorted({f.factor_id for b in selected.branches for f in b.signals.factors}))
+    plan = data.resolve(
+        ids,
+        investment=selected.investment,
+        start=window.input_history_start,
+        end=window.result_end_session,
+        pinned_pools=pools,
+    )
+    original = boundary.resolve
+
+    def fixed_only(**kwargs):
+        assert kwargs.get("asset_pool_revision_id") is not None
+        return original(**kwargs)
+
+    def no_plan(*args, **kwargs):
+        pytest.fail("factor plan was re-resolved")
+
+    monkeypatch.setattr(boundary, "resolve", fixed_only)
+    monkeypatch.setattr(data, "resolve", no_plan)
+    prepared = prepare_framework_execution(
+        selected,
+        **args,
+        owned_plan=plan,
+        input_snapshot=FrameworkInputSnapshot(tuple(pools.values())),
+    )
+    assert prepared.scores
+    from dataclasses import replace
+
+    with pytest.raises(ValueError, match="pinned_plan_scope_differs"):
+        prepare_framework_execution(
+            selected,
+            **args,
+            owned_plan=replace(plan, groups=()),
+            input_snapshot=FrameworkInputSnapshot(tuple(pools.values())),
+        )

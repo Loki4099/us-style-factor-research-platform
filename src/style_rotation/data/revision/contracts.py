@@ -87,8 +87,7 @@ class DatasetRevisionPartition(StrictModel):
         if normalized_sources != self.source_fingerprints_by_subject:
             raise ValueError("revision partition source fingerprints must be canonical")
         expected_key = (
-            f"domain={self.domain}/year={self.year}/"
-            f"subject_bucket={self.subject_bucket:04d}"
+            f"domain={self.domain}/year={self.year}/subject_bucket={self.subject_bucket:04d}"
         )
         if self.partition_key != expected_key:
             raise ValueError("revision partition key does not match its declared scope")
@@ -211,6 +210,7 @@ def publish_dataset_revision(
     source_identity_by_subject: dict[str, tuple[str, ...]],
     maximum_subjects_per_bucket: int = 32,
     parent: DatasetRevisionManifest | None = None,
+    reuse_unchanged_partitions: bool = False,
 ) -> DatasetRevisionManifest:
     _validate_domain_axes(
         domain=domain,
@@ -261,6 +261,35 @@ def publish_dataset_revision(
                 continue
             payload = payload.sort_values([subject_identity, time_axis], kind="mergesort")
             payload_subjects = tuple(sorted(set(payload[subject_identity].astype(str))))
+            key = f"domain={domain}/year={year}/subject_bucket={bucket:04d}"
+            prior = (
+                next((p for p in parent.partitions if p.partition_key == key), None)
+                if parent
+                else None
+            )
+            if reuse_unchanged_partitions and prior is not None:
+                prior_path = object_root / prior.relative_object_path
+                if _file_sha256(prior_path) != prior.payload_hash:
+                    raise ValueError("content-addressed revision object is corrupt")
+                previous = pd.read_parquet(prior_path)
+                # Keep original row provenance when the economic payload is unchanged.
+                # The new manifest still binds all current source revisions in generation.
+                compare = [c for c in payload.columns if c != "source_dataset_revision_id"]
+                same = False
+                if set(previous.columns) == set(payload.columns):
+                    try:
+                        pd.testing.assert_frame_equal(
+                            previous[compare],
+                            payload[compare].reset_index(drop=True),
+                            check_dtype=False,
+                            check_exact=True,
+                        )
+                        same = True
+                    except AssertionError:
+                        pass
+                if same:
+                    partitions.append(prior)
+                    continue
             temporary = _temporary_parquet(payload, object_root)
             payload_hash = _file_sha256(temporary)
             object_path = object_root / payload_hash[:2] / f"{payload_hash}.parquet"
@@ -315,7 +344,17 @@ def publish_dataset_revision(
     document = manifest.model_dump_json(indent=2)
     if path.exists() and path.read_text(encoding="utf-8") != document:
         raise ValueError("dataset revision manifest identity collision")
-    path.write_text(document, encoding="utf-8")
+    if not path.exists():
+        fd, temporary = tempfile.mkstemp(prefix=path.stem + ".", suffix=".tmp", dir=manifest_root)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
+                stream.write(document)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
     return manifest
 
 

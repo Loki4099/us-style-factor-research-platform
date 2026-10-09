@@ -30,6 +30,8 @@ def calculate_total_return_ohlc(
     close_price: Any,
     cash_dividend: Any,
     capital_gain_distribution: Any,
+    base_session_is_anchor: bool = False,
+    security_distribution_value: Any = None,
 ) -> TotalReturnOhlc:
     """Build the only price coordinate allowed for factors and backtests.
 
@@ -49,8 +51,10 @@ def calculate_total_return_ohlc(
     low_values = _one_dimensional("low_price", low_price)
     close_values = _one_dimensional("close_price", close_price)
     dividend_values = _one_dimensional("cash_dividend", cash_dividend)
-    capital_gain_values = _one_dimensional(
-        "capital_gain_distribution", capital_gain_distribution
+    capital_gain_values = _one_dimensional("capital_gain_distribution", capital_gain_distribution)
+    noncash_values = (
+        np.zeros(len(close_values), dtype=np.float64) if security_distribution_value is None
+        else _one_dimensional("security_distribution_value", security_distribution_value)
     )
     arrays = (
         open_values,
@@ -59,6 +63,7 @@ def calculate_total_return_ohlc(
         close_values,
         dividend_values,
         capital_gain_values,
+        noncash_values,
     )
     if not len(close_values) or any(len(values) != len(close_values) for values in arrays):
         raise ValueError("total-return inputs must be nonempty and equally sized")
@@ -66,19 +71,18 @@ def calculate_total_return_ohlc(
         raise ValueError("total-return inputs must be finite")
     if any((values <= 0).any() for values in arrays[:4]):
         raise ValueError("total-return OHLC prices must be positive")
-    if (dividend_values < 0).any() or (capital_gain_values < 0).any():
+    if any((v < 0).any() for v in (dividend_values, capital_gain_values, noncash_values)):
         raise ValueError("total-return distributions must be nonnegative")
-    if dividend_values[0] != 0.0 or capital_gain_values[0] != 0.0:
+    if not base_session_is_anchor and (dividend_values[0] != 0.0 or capital_gain_values[0] != 0.0 or noncash_values[0] != 0.0):
         raise ValueError(
             "base-session distributions require a prior close and a new earlier coordinate base"
         )
-    if (
-        (high_values < np.maximum.reduce((open_values, low_values, close_values))).any()
-        or (low_values > np.minimum.reduce((open_values, high_values, close_values))).any()
-    ):
+    if (high_values < np.maximum.reduce((open_values, low_values, close_values))).any() or (
+        low_values > np.minimum.reduce((open_values, high_values, close_values))
+    ).any():
         raise ValueError("total-return OHLC geometry is invalid")
 
-    distributions = dividend_values + capital_gain_values
+    distributions = dividend_values + capital_gain_values + noncash_values
     gross_return = np.ones(len(close_values), dtype=np.float64)
     gross_return[1:] = (close_values[1:] + distributions[1:]) / close_values[:-1]
     if (gross_return <= 0).any() or not np.isfinite(gross_return).all():

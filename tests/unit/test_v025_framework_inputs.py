@@ -62,7 +62,7 @@ def resolver(tmp_path):
     return boundary, FrameworkInputResolver(boundary, contexts)
 
 
-def test_different_investment_and_source_use_original_factor_pipeline(tmp_path):
+def test_different_investment_and_source_use_original_factor_pipeline(tmp_path, monkeypatch):
     boundary, service = resolver(tmp_path)
     resolved = service.resolve(
         FrameworkExperimentSelection.model_validate(draft()), window=_window()
@@ -76,6 +76,11 @@ def test_different_investment_and_source_use_original_factor_pipeline(tmp_path):
     factors = FactorMaterializationService(_Publisher(), factor_root=tmp_path / "factors")
     signals = SignalMaterializationService(cache_root=tmp_path / "signals")
     first = service.materialize(resolved, factors=factors, signals=signals)[0]
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("factor hit must not request any input role")
+
+    monkeypatch.setattr(service._contexts, "_load_input_role", forbidden)
     second = service.materialize(resolved, factors=factors, signals=signals)[0]
     assert first.signals.dataset_id == second.signals.dataset_id
     assert second.signals.reused
@@ -306,10 +311,12 @@ def test_hierarchical_model_restores_catalog_dimensions_in_signal_order(tmp_path
         branch["signals"]["output"] = {
             "method": "explicit_security_mapping",
             "axis": "investment_security",
-            "mappings": [{
-                "source_subject_key": "fixture-0",
-                "investment_security_key": "fixture-1",
-            }],
+            "mappings": [
+                {
+                    "source_subject_key": "fixture-0",
+                    "investment_security_key": "fixture-1",
+                }
+            ],
         }
         doc["branches"] = [branch]
     chain = branch["signals"]
@@ -327,9 +334,7 @@ def test_hierarchical_model_restores_catalog_dimensions_in_signal_order(tmp_path
         family_key="hierarchical_weighted_mean",
         ordered_signal_keys=["risk", "slow", "fast", "medium"],
     )
-    resolved = service.resolve(
-        FrameworkExperimentSelection.model_validate(doc), window=_window()
-    )
+    resolved = service.resolve(FrameworkExperimentSelection.model_validate(doc), window=_window())
     request = resolved.branches[0].model_request
     assert request.dimension_keys == ("risk", "trend_momentum", "trend_momentum", "trend_momentum")
     # Risk=9 and momentum mean=(5+1+3)/3=3: each dimension has half the weight.

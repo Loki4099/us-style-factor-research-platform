@@ -38,6 +38,7 @@ from style_rotation.catalog.strategy_framework import (
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.core.contract_types import StrictModel
 from style_rotation.data.asset_pool import AssetPoolProfile, AssetPoolService, ResolvedAssetPool
+from style_rotation.data.manual_selection import DURABLE_TERMINAL_DATE
 from style_rotation.experiment.asset_eligibility import (
     build_dynamic_pool_eligibility,
     build_strict_subset_eligibility,
@@ -47,6 +48,7 @@ from style_rotation.experiment.compilation import _model_readiness_sessions, _po
 from style_rotation.experiment.evaluation_runtime import EvaluationRuntimeResult
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
+    FrameworkInputSnapshot,
     ResolvedFrameworkInputs,
 )
 from style_rotation.experiment.framework_runtime import (
@@ -75,6 +77,7 @@ from style_rotation.experiment.runtime import (
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import ModelRunRequest
+from style_rotation.runtime.task_policy import submit_measured
 from style_rotation.signal.materialization import SignalMaterializationService
 from style_rotation.strategy.framework_runtime import (
     FrameworkTargetResult,
@@ -216,6 +219,8 @@ class _Plan:
     request_fingerprint: str
     prepared: PreparedFrameworkExecution | None = None
     owned_contexts: tuple[ResolvedRunContext, ...] = ()
+    maintenance_stop_before: date | None = None
+    owned_admission_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -285,6 +290,7 @@ class _FrameworkExecution:
                 on_progress=progress,
                 check_cancelled=check,
                 prepared_execution=source.prepared,
+                maintenance_stop_before=source.maintenance_stop_before,
             )
             check()
             if previous:
@@ -347,9 +353,15 @@ class FrameworkSessionService:
         data_root: Path,
         execution_lane: ThreadPoolExecutor,
         maximum_attempts: int = 2,
+        unified_inputs: bool = False,
     ) -> None:
         self.pools, self.contexts, self.factors, self.signals = pools, contexts, factors, signals
         self.data_root, self.lane = data_root, execution_lane
+        if unified_inputs:
+            if contexts._unified_assets is None:
+                raise ValueError("unified_asset_reader_not_configured")
+            contexts._unified_assets._candidate()
+        self.unified_inputs = unified_inputs
         self.resolver = FrameworkInputResolver(pools, contexts)
         self.lock = threading.RLock()
         self.plans: dict[UUID, _Plan] = {}
@@ -367,8 +379,32 @@ class FrameworkSessionService:
         *,
         profile: AssetPoolProfile = "research_backtest",
         dependency_bounds: tuple[date, date] | None = None,
+        input_snapshot: FrameworkInputSnapshot | None = None,
     ) -> tuple[ResolvedRunWindow, dict[str, ResolvedAssetPool], tuple[date, ...]]:
         selection = draft.selection
+        if self.unified_inputs and input_snapshot is None:
+            from style_rotation.experiment.factor_session import window_projection
+            from style_rotation.experiment.framework_snapshot import (
+                build_framework_snapshot,
+            )
+
+            projected = (
+                draft.model_copy(
+                    update={"selection": window_projection(self, selection, profile=profile)}
+                )
+                if isinstance(selection, FactorExperimentSelection)
+                else draft
+            )
+            _, resolved_window = build_framework_snapshot(
+                self, projected, profile=profile, with_window=True
+            )
+            return resolved_window
+        if input_snapshot is not None and isinstance(selection, FactorExperimentSelection):
+            raise ValueError("factor_owned_snapshot_requires_dependency_adapter")
+        if input_snapshot is not None and input_snapshot.unified_inputs:
+            from style_rotation.experiment.framework_snapshot import resolve_snapshot_window
+
+            return resolve_snapshot_window(self, draft, input_snapshot, profile=profile)
         if isinstance(selection, FactorExperimentSelection):
             from style_rotation.experiment.factor_session import (
                 dependency_coverage,
@@ -376,17 +412,34 @@ class FrameworkSessionService:
             )
 
             projection = window_projection(self, selection, profile=profile)
+            channels = {
+                projection.investment.activation_channel,
+                *(s.activation_channel for b in projection.branches for s in b.signals.sources),
+            }
+            snapshot = FrameworkInputSnapshot(
+                tuple(
+                    self.pools.resolve(profile=profile, activation_channel=c)
+                    for c in sorted(channels)
+                )
+            )
             return self._resolve_window(
                 draft.model_copy(update={"selection": projection}),
                 profile=profile,
-                dependency_bounds=dependency_coverage(self, projection, profile=profile),
+                dependency_bounds=dependency_coverage(
+                    self, projection, profile=profile, snapshot=snapshot
+                ),
+                input_snapshot=snapshot,
             )
         channels = {
             selection.investment.activation_channel,
             *(s.activation_channel for b in selection.branches for s in b.signals.sources),
         }
         pools = {
-            key: self.pools.resolve(profile=profile, activation_channel=key)
+            key: (
+                input_snapshot.pool(key, profile)
+                if input_snapshot is not None
+                else self.pools.resolve(profile=profile, activation_channel=key)
+            )
             for key in sorted(channels)
         }
         investment = pools[selection.investment.activation_channel]
@@ -464,7 +517,6 @@ class FrameworkSessionService:
         )
         if not valid_benchmark_days:
             raise ValueError("framework_benchmark_has_no_valid_prices")
-        benchmark_start = min(valid_benchmark_days)
         end = min(end, max(valid_benchmark_days))
         definitions = {f.definition_id: f for f in load_factor_registry().definitions}
         try:
@@ -551,43 +603,38 @@ class FrameworkSessionService:
                     model_history,
                     1,
                 )
-        ready_index = next(
-            (
-                i
-                for i in range(len(sessions))
-                if sessions[i] >= benchmark_start and all(t[i] for t in timelines)
-            ),
-            len(sessions),
-        )
-        if ready_index + 1 >= len(sessions):
-            raise ValueError("framework_history_insufficient")
-        requested_start = draft.start or sessions[ready_index]
-        requested_end = draft.end or end
-        if requested_start < sessions[ready_index] or requested_end > end:
-            raise ValueError(
-                f"framework_window_outside_ready_coverage:{sessions[ready_index]}:{end}"
-            )
-        result_days = [s for s in sessions if requested_start <= s <= requested_end]
-        missing_benchmark_days = [d for d in result_days if d not in valid_benchmark_days]
-        if missing_benchmark_days:
-            raise ValueError(f"framework_benchmark_price_gap:{missing_benchmark_days[0]}")
-        if len(result_days) < 2:
-            raise ValueError("framework_window_needs_two_sessions")
-        window = ResolvedRunWindow(
-            requested_start=requested_start,
-            requested_end=requested_end,
-            input_history_start=start,
-            first_factor_ready_session=sessions[history],
-            first_model_prediction_session=result_days[0],
-            first_decision_session=result_days[0],
-            first_execution_session=result_days[1],
-            last_valid_decision_session=result_days[-2],
-            last_valid_execution_session=result_days[-1],
-            result_end_session=result_days[-1],
+        from style_rotation.experiment.window import resolve_readiness_window
+
+        window, result_days = resolve_readiness_window(
+            sessions=sessions,
+            start_qualified=tuple(timelines),
+            benchmark_days=valid_benchmark_days,
+            factor_history_sessions=history,
+            history_start=start,
+            coverage_end=end,
+            requested_start=draft.start,
+            requested_end=draft.end,
         )
         return window, pools, tuple(result_days)
 
     def window(self, draft: FrameworkDraft) -> FrameworkWindow:
+        from style_rotation.product.run_revision import candidate_inputs
+
+        engine = getattr(self.pools, "_engine", None) if self.unified_inputs else None
+        configuration = {"framework_selection": draft.selection.model_dump(mode="json")}
+        before = (
+            candidate_inputs(engine, unified=True, configuration=configuration)
+            if engine is not None
+            else None
+        )
+        result = self._window_ready(draft)
+        if engine is not None and before != candidate_inputs(
+            engine, unified=True, configuration=configuration
+        ):
+            raise ValueError("framework_inputs_changed_during_window")
+        return result
+
+    def _window_ready(self, draft: FrameworkDraft) -> FrameworkWindow:
         window, _, _ = self._resolve_window(draft)
         return FrameworkWindow(
             start=window.first_decision_session,
@@ -595,16 +642,59 @@ class FrameworkSessionService:
             history_start=window.input_history_start,
         )
 
-    def compile(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+    def compile_unified(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+        """Candidate entry: automatically pin all supported declared inputs."""
+        from style_rotation.product.run_revision import candidate_inputs
+
+        engine = getattr(self.pools, "_engine", None)
+        if engine is None:  # In-memory immutable adapters have no mutable database heads.
+            return self._compile_unified_ready(draft, actor=actor)
+        configuration = {"framework_selection": draft.selection.model_dump(mode="json")}
+        before = candidate_inputs(engine, unified=True, configuration=configuration)
+        result = self._compile_unified_ready(draft, actor=actor)
+        after = candidate_inputs(engine, unified=True, configuration=configuration)
+        if before != after:
+            raise ValueError("framework_inputs_changed_during_compile")
+        return result
+
+    def _compile_unified_ready(self, draft: FrameworkDraft, *, actor: str) -> FrameworkCompiled:
+        from style_rotation.experiment.framework_snapshot import build_framework_snapshot
+
         if isinstance(draft.selection, FactorExperimentSelection):
             from style_rotation.experiment.factor_session import compile_owned
 
+            return compile_owned(self, draft, actor=actor, unified=True)
+        snapshot, resolved_window = build_framework_snapshot(self, draft, with_window=True)
+        return self.compile(
+            draft, actor=actor, input_snapshot=snapshot, _admitted_window=resolved_window
+        )
+
+    def compile(
+        self,
+        draft: FrameworkDraft,
+        *,
+        actor: str,
+        input_snapshot: FrameworkInputSnapshot | None = None,
+        _admitted_window=None,
+    ) -> FrameworkCompiled:
+        if self.unified_inputs and input_snapshot is None:
+            return self.compile_unified(draft, actor=actor)
+        if isinstance(draft.selection, FactorExperimentSelection):
+            if input_snapshot is not None:
+                raise ValueError("factor_owned_snapshot_requires_dependency_adapter")
+            from style_rotation.experiment.factor_session import compile_owned
+
             return compile_owned(self, draft, actor=actor)
-        window, pools, result_days = self._resolve_window(draft)
+        window, pools, result_days = (
+            _admitted_window
+            if _admitted_window is not None
+            else self._resolve_window(draft, input_snapshot=input_snapshot)
+        )
         selection = draft.selection
         investment = pools[selection.investment.activation_channel]
         start, end = window.input_history_start, window.result_end_session
-        resolved = self.resolver.resolve(selection, window=window)
+        snapshot = input_snapshot or FrameworkInputSnapshot(tuple(pools.values()))
+        resolved = self.resolver.resolve(selection, window=window, snapshot=snapshot)
         request_fingerprint = sha256_hexdigest(
             {
                 "draft": draft.model_dump(mode="json"),
@@ -628,7 +718,8 @@ class FrameworkSessionService:
         # Use the same materialization, alignment and model output as execution.
         # No NAV is computed during preview; never hide incomplete eligible scores.
         if any(b.framework == "cross_sectional" for b in selection.branches):
-            prepared_inputs = self.lane.submit(
+            prepared_inputs = submit_measured(
+                self.lane,
                 prepare_framework_execution,
                 selection,
                 window=window,
@@ -642,6 +733,8 @@ class FrameworkSessionService:
             gaps = cross_sectional_coverage_gaps(
                 selection, prepared_inputs.investment, prepared_inputs.scores
             )
+            if DURABLE_TERMINAL_DATE.get() is not None:
+                gaps = tuple(d for d in gaps if d < DURABLE_TERMINAL_DATE.get())
             if gaps:
                 complete_days = [d for d in result_days if d > gaps[-1]]
                 if len(complete_days) < 2:
@@ -662,7 +755,7 @@ class FrameworkSessionService:
                     first_decision_session=result_days[0],
                     first_execution_session=result_days[1],
                 )
-                resolved = self.resolver.resolve(selection, window=window)
+                resolved = self.resolver.resolve(selection, window=window, snapshot=snapshot)
         # Detect publication while compiling; execution uses the exact resolved revisions.
         for resolved_branch in resolved.branches:
             for resolved_source in resolved_branch.sources:
@@ -735,6 +828,45 @@ class FrameworkSessionService:
                 if self.task_plans[tid] != request.compiled_id:
                     raise ExperimentRuntimeError("framework_submission_key_conflict")
                 return self.get(tid, actor=actor)
+            # Automatic windows follow published inputs until submission. Once a task
+            # exists, the idempotent branch above preserves its original evidence.
+            if plan.draft.start is None or plan.draft.end is None:
+                contexts = (
+                    plan.resolved.investment,
+                    *(
+                        source.context
+                        for branch in plan.resolved.branches
+                        for source in branch.sources
+                    ),
+                    *plan.owned_contexts,
+                )
+                for context in contexts:
+                    if context.unified_valuation:
+                        self.contexts.require_current_unified_inputs(context)
+                    current = self.pools.resolve(
+                        profile="research_backtest", activation_channel=context.activation_channel
+                    )
+                    if context.compact_evidence_identity:
+                        from style_rotation.experiment.compatibility_dependencies import (
+                            compatibility_dependencies,
+                        )
+
+                        frozen = self.pools.resolve(
+                            profile="research_backtest",
+                            activation_channel=context.activation_channel,
+                            asset_pool_revision_id=context.asset_pool_revision_id,
+                        )
+                        roles = {b.dataset_role for b in context.dataset_bindings}
+                        securities = {str(s) for s in context.available_security_sids}
+                        changed = compatibility_dependencies(
+                            current, securities=securities, roles=roles
+                        ) != compatibility_dependencies(frozen, securities=securities, roles=roles)
+                    else:
+                        changed = current.asset_pool_revision_id != context.asset_pool_revision_id
+                    if changed:
+                        raise ExperimentRuntimeError(
+                            "framework_automatic_window_inputs_changed_recompile"
+                        )
             if len(self.task_plans) >= 32:
                 raise ExperimentRuntimeError("framework_task_capacity_release_finished_tasks")
             tid = uuid4()
@@ -938,13 +1070,16 @@ class FrameworkSessionService:
             methodology_key=evaluation.methodology_key,
             performance=performance_response(daily, evaluation, stats, max_points=max_points),
             configuration=plan.draft,
-            provenance=_provenance(plan),
+            provenance=_provenance(plan, detailed=False),
             execution_summary={
                 "mean_one_way_turnover": float(daily.one_way_turnover.mean()),
                 "sum_transaction_cost_fraction": float(daily.transaction_cost_fraction.sum()),
                 "mean_achieved_risk_weight": float(daily.achieved_risk_weight.mean()),
                 "frozen_sessions": int((daily.frozen_position_count > 0).sum()),
                 "shortfall_sessions": int((daily.execution_shortfall_count > 0).sum()),
+                "unknown_status_sessions": int(daily.unknown_status_held_sids.notna().sum())
+                if "unknown_status_held_sids" in daily
+                else 0,
             },
             targets=_target_records(path.target_plan.decisions[-50:]),
             timing_trace=_records(target.trace.tail(50)),
@@ -953,7 +1088,13 @@ class FrameworkSessionService:
             total_timing_rows=len(target.trace),
         )
 
-    def evidence(self, task_id: UUID, result_id: UUID, *, actor: str) -> FrameworkEvidence:
+    def common_evidence(self, task_id: UUID, *, actor: str) -> dict[str, object]:
+        task = self.get(task_id, actor=actor)
+        return _provenance(self._plan(task.compiled_id, actor))
+
+    def evidence(
+        self, task_id: UUID, result_id: UUID, *, actor: str, include_provenance: bool = True
+    ) -> FrameworkEvidence:
         path, evaluation, target, plan = self._path(task_id, result_id, actor=actor)
         return FrameworkEvidence(
             task_id=task_id,
@@ -962,7 +1103,7 @@ class FrameworkSessionService:
             evaluation_fingerprint=evaluation.evaluation_fingerprint,
             methodology_key=evaluation.methodology_key,
             configuration=plan.draft,
-            provenance=_provenance(plan),
+            provenance=_provenance(plan) if include_provenance else {},
             windows=_records(evaluation.windows),
             metrics=_records(evaluation.metrics),
             trades=_records(path.trades),
@@ -1001,42 +1142,50 @@ def _target_records(decisions: tuple[TimingTargetDecision, ...]) -> list[dict[st
     ]
 
 
-def _provenance(plan: _Plan) -> dict[str, object]:
+def _provenance(plan: _Plan, *, detailed=True) -> dict[str, object]:
     context = plan.resolved.investment
     environment = current_research_method_registry().market_environment(
         context.market_execution_environment_key
     )
-    return cast(
-        dict[str, object],
-        json.loads(
-            json.dumps(
-                {
-                    "compiled_fingerprint": plan.compiled.fingerprint,
-                    "resolved_input_fingerprint": plan.resolved.fingerprint,
-                    "run_context_id": context.run_context_id,
-                    "investment_context": context.identity_document(),
-                    "factor_contexts": [c.identity_document() for c in plan.owned_contexts],
-                    "source_contexts": [
-                        {
-                            "framework": branch.framework,
-                            "source_key": source.source_key,
-                            "context": source.context.identity_document(),
-                        }
-                        for branch in plan.resolved.branches
-                        for source in branch.sources
-                    ],
-                    "benchmark_policy": environment.benchmark_policy_key,
-                    "benchmark_security": environment.benchmark_subject_security_key,
-                    "cash_policy": environment.uninvested_cash_policy_key,
-                    "risk_free_policy": "zero_return_cash",
-                    "sharpe_sessions_per_year": 252,
-                    "cagr_calendar_days_per_year": 365.2425,
-                    "window_baseline_policy": "previous_session_carry_in",
-                },
-                default=str,
-            )
-        ),
-    )
+    document = {
+        "schema": "framework_provenance.v2" if detailed else "framework_provenance_summary.v1",
+        "compiled_fingerprint": plan.compiled.fingerprint,
+        "maintenance_stop_before": plan.maintenance_stop_before,
+        "resolved_input_fingerprint": plan.resolved.fingerprint,
+        "run_context_id": context.run_context_id,
+        "benchmark_policy": environment.benchmark_policy_key,
+        "benchmark_security": environment.benchmark_subject_security_key,
+        "cash_policy": environment.uninvested_cash_policy_key,
+        "risk_free_policy": "zero_return_cash",
+        "sharpe_sessions_per_year": 252,
+        "cagr_calendar_days_per_year": 365.2425,
+        "window_baseline_policy": "previous_session_carry_in",
+    }
+    if detailed:
+        document.update(
+            investment_context=context.evidence_document(),
+            factor_contexts=[c.evidence_document() for c in plan.owned_contexts],
+            source_contexts=[
+                dict(
+                    framework=b.framework,
+                    source_key=source.source_key,
+                    context=source.context.evidence_document(),
+                )
+                for b in plan.resolved.branches
+                for source in b.sources
+            ],
+        )
+    else:
+        document.update(
+            full_evidence_available=True,
+            factor_context_ids=[c.run_context_id for c in plan.owned_contexts],
+            source_context_ids=[
+                s.context.run_context_id for b in plan.resolved.branches for s in b.sources
+            ],
+        )
+    from pydantic_core import to_jsonable_python
+
+    return to_jsonable_python(document, fallback=str)
 
 
 def _context_ids(plan: _Plan) -> set[str]:

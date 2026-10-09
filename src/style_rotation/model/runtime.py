@@ -13,6 +13,7 @@ import importlib
 import uuid
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -211,7 +212,10 @@ class _FoldExecutionResult:
 class ModelRuntime:
     """One experiment-scoped runtime with exact in-memory context/score reuse."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, maximum_cache_bytes: int = 256 * 1024**2) -> None:
+        if maximum_cache_bytes < 0:
+            raise ValueError("invalid_model_cache_budget")
+        self._maximum_cache_bytes = maximum_cache_bytes
         self._shared_batches: dict[str, ColumnarTrainingContext] = {}
         self._contexts: dict[str, ColumnarTrainingContext] = {}
         self._results: dict[str, ModelRuntimeResult] = {}
@@ -239,6 +243,9 @@ class ModelRuntime:
         cache_key = sha256_hexdigest(
             {
                 "schema": "migratory_bird.model_runtime_request.v0.24",
+                "method_semantics": sha256_hexdigest(
+                    current_research_method_registry().model_dump(mode="json")
+                ),
                 "run_context_id": inputs.context.run_context_id,
                 "signal_materialization_id": signals.materialization_id,
                 "request": request,
@@ -250,10 +257,10 @@ class ModelRuntime:
                 cache_key=cache_key,
                 signal_materialization_id=signals.materialization_id,
                 request=request,
-                training_context=cached.training_context,
+                training_context=deepcopy(cached.training_context),
                 assembly_seconds=0.0,
                 shared_batch_reused=True,
-                cached_result=cached,
+                cached_result=deepcopy(cached),
             )
 
         assembly_started = perf_counter()
@@ -274,11 +281,12 @@ class ModelRuntime:
         else:
             shared_batch_reused = True
         assembly_seconds = perf_counter() - assembly_started
+        self._trim_cache()
         return PreparedModelRun(
             cache_key=cache_key,
             signal_materialization_id=signals.materialization_id,
             request=request,
-            training_context=context,
+            training_context=deepcopy(context),
             assembly_seconds=assembly_seconds,
             shared_batch_reused=shared_batch_reused,
         )
@@ -296,7 +304,7 @@ class ModelRuntime:
         ):
             raise ModelRuntimeError("prepared_model_context_identity_differs_from_request")
         if prepared.cached_result is not None:
-            return replace(prepared.cached_result, reused=True)
+            return replace(deepcopy(prepared.cached_result), reused=True)
         request = prepared.request
         context = prepared.training_context
         if request.family_key in _DETERMINISTIC_FAMILIES:
@@ -317,8 +325,29 @@ class ModelRuntime:
                 assembly_seconds=prepared.assembly_seconds,
                 shared_batch_reused=prepared.shared_batch_reused,
             )
-        self._results[prepared.cache_key] = result
+        self._results[prepared.cache_key] = deepcopy(result)
+        self._trim_cache()
         return result
+
+    def _trim_cache(self):
+        from style_rotation.runtime.reuse_cache import retained_bytes
+
+        while (
+            retained_bytes((self._shared_batches, self._contexts, self._results))
+            > self._maximum_cache_bytes
+        ):
+            if self._request_run_contexts:
+                key = next(iter(self._request_run_contexts))
+                self._request_run_contexts.pop(key)
+                self._contexts.pop(key, None)
+                self._results.pop(key, None)
+            elif self._shared_batches:
+                key = next(iter(self._shared_batches))
+                self._shared_batches.pop(key)
+                self._batch_run_contexts.pop(key, None)
+            else:
+                self._results.clear()
+                break
 
     def evict_run_context(self, run_context_id: str) -> bool:
         """Release every Model array and result owned by one experiment context."""
@@ -389,15 +418,14 @@ def _training_context_identity(
     population_policy_id: str,
 ) -> dict[str, object]:
     supervised = request.target_key is not None
-    valuation_binding = context.binding("valuation_market")
     input_revision_ids = (
         str(signals.dataset_id),
         *(str(value) for value in signals.source_factor_dataset_ids),
-        *((str(valuation_binding.dataset_revision_id),) if supervised else ()),
+        *(tuple(str(rid) for rid, _ in context.valuation_source_revisions) if supervised else ()),
     )
     target_outcome_evidence_fingerprints = (
         (
-            valuation_binding.revision_fingerprint,
+            context.valuation_evidence_fingerprint,
             *(item.evidence_fingerprint for item in context.lifecycle_events),
         )
         if supervised
@@ -662,6 +690,22 @@ def _eligible_grid(
     context: ResolvedRunContext,
     sessions: tuple[date, ...],
 ) -> tuple[npt.NDArray[np.datetime64], npt.NDArray[np.object_]]:
+    if getattr(context, "unified_investment", None) is not None:
+        from style_rotation.experiment.unified_eligibility import eligible_investment_sessions
+
+        eligible = eligible_investment_sessions(context.unified_investment, sessions=sessions)
+        pairs = [
+            (day, str(sid))
+            for day in sessions
+            for sid in sorted(eligible, key=str)
+            if day in eligible[sid]
+        ]
+        if not pairs:
+            raise ModelRuntimeError("model_population_is_empty")
+        return (
+            np.asarray([p[0] for p in pairs], dtype="datetime64[D]"),
+            np.asarray([p[1] for p in pairs], dtype=object),
+        )
     session_array = np.asarray(sessions, dtype="datetime64[D]")
     by_security: dict[str, list[tuple[date | None, date | None]]] = {}
     for item in context.security_asset_states:
@@ -1832,7 +1876,40 @@ def run_aligned_supervised_model(
     feature_rows: pd.DataFrame,
     *,
     input_fingerprint: str,
+    reuse_cache=None,
 ) -> ModelRuntimeResult:
+    if reuse_cache is not None:
+        # Fingerprint the actual aligned feature payload as well as its lineage.
+        # Complete request preserves target, preset, feature order and model identity.
+        key = sha256_hexdigest(
+            {
+                "schema": "aligned_model_reuse.v1",
+                "method_semantics": sha256_hexdigest(
+                    current_research_method_registry().model_dump(mode="json")
+                ),
+                "methods": current_research_method_registry()
+                .model(request.family_key)
+                .model_dump(mode="json"),
+                "preset": current_research_method_registry()
+                .training_preset(request.family_key, request.training_preset_key)
+                .model_dump(mode="json"),
+                "context": inputs.context.run_context_id,
+                "input": input_fingerprint,
+                "request": request,
+                "columns": tuple(str(c) for c in feature_rows.columns),
+                "dtypes": tuple(str(d) for d in feature_rows.dtypes),
+                "rows": hashlib.sha256(
+                    pd.util.hash_pandas_object(feature_rows, index=True).to_numpy().tobytes()
+                ).hexdigest(),
+            }
+        )
+        result, reused = reuse_cache.get_or_compute(
+            key,
+            lambda: run_aligned_supervised_model(
+                inputs, request, feature_rows, input_fingerprint=input_fingerprint
+            ),
+        )
+        return replace(result, reused=reused)
     started = perf_counter()
     prepared = assemble_aligned_training_context(
         inputs, request, feature_rows, input_fingerprint=input_fingerprint

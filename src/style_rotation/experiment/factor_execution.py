@@ -13,10 +13,13 @@ from style_rotation.catalog.factor_selection import FactorExperimentSelection
 from style_rotation.catalog.research_methods import current_research_method_registry
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import AssetPoolProfile
-from style_rotation.experiment.framework_inputs import FrameworkInputResolver
+from style_rotation.experiment.framework_inputs import (
+    FrameworkInputResolver,
+    FrameworkInputSnapshot,
+)
 from style_rotation.experiment.run_context import ResolvedRunWindow, RunContextService
 from style_rotation.factor.catalog_queries import validate_catalog_selection
-from style_rotation.factor.data_access import CatalogFactorDataService
+from style_rotation.factor.data_access import CatalogFactorDataService, FactorDataPlan
 from style_rotation.factor.feature_packs import AssetType
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.model.runtime import (
@@ -48,6 +51,8 @@ def prepare_factor_execution(
     signals: SignalMaterializationService,
     maximum_signal_age: timedelta,
     profile: AssetPoolProfile = "research_backtest",
+    pinned_plan: FactorDataPlan | None = None,
+    input_snapshot: FrameworkInputSnapshot | None = None,
     on_progress: Callable[[str, int, int], None] | None = None,
 ) -> PreparedFrameworkExecution:
     from style_rotation.experiment.framework_runtime import (
@@ -91,10 +96,15 @@ def prepare_factor_execution(
         )
     if on_progress:
         on_progress("resolve_inputs", 0, 1)
-    context = resolver.resolve_investment(selection.investment, window=window, profile=profile)
-    investment = contexts.load_required_inputs(context)
+    context = resolver.resolve_investment(
+        selection.investment,
+        window=window,
+        profile=profile,
+        **({"snapshot": input_snapshot} if input_snapshot is not None else {}),
+    )
+    investment = getattr(contexts, "defer_required_inputs", contexts.load_required_inputs)(context)
     calendar = daily_decision_calendar(investment)
-    plan = data.resolve(
+    plan = pinned_plan or data.resolve(
         tuple(sorted({f.factor_id for b in selection.branches for f in b.signals.factors})),
         investment=selection.investment,
         start=window.input_history_start,
@@ -102,6 +112,21 @@ def prepare_factor_execution(
         investment_pool_revision_id=context.asset_pool_revision_id,
         profile=profile,
     )
+    if pinned_plan is not None:
+        from style_rotation.experiment.signal_dates import factor_signal_ends
+        signal_ends = factor_signal_ends(selection, window.result_end_session, context.market_keys[0]) if input_snapshot is not None and input_snapshot.unified_inputs else {}
+        def required_end(group):
+            return max(signal_ends.get(e.factor_id, window.result_end_session) for e in group.entries)
+        requested_ids = {f.factor_id for b in selection.branches for f in b.signals.factors}
+        if {e.factor_id for g in plan.groups for e in g.entries} != requested_ids or any(
+            g.context.profile != profile
+            or g.request.materialization_start != window.input_history_start
+            or g.request.materialization_end != required_end(g)
+            or g.context.window.input_history_start > window.input_history_start
+            or g.context.window.requested_end != required_end(g)
+            for g in plan.groups
+        ):
+            raise ValueError("factor_pinned_plan_scope_differs")
     if on_progress:
         on_progress("materialize_signals", 0, 1)
     factors = {r.entry.factor_id: r for r in data.materialize(plan)}
@@ -132,16 +157,22 @@ def prepare_factor_execution(
             factor = factors[selected.factor_id]
             native = factor.materialization.context
             definition = definitions[factor.entry.formula_definition_id]
-            families = {
-                s.instrument_family for s in native.security_asset_states if s.population_available
-            }
+            families = (
+                set(native.instrument_families)
+                if native.unified_investment is not None
+                else {
+                    s.instrument_family
+                    for s in native.security_asset_states
+                    if s.population_available
+                }
+            )
             if len(families) != 1 or not families <= {"stock", "etf"}:
                 raise ValueError("factor_signal_instrument_type_not_supported")
             view = compile_signal_view(
                 SignalViewCompileRequest(
                     definition_id=definition.definition_id,
                     asset_type=cast(AssetType, next(iter(families))),
-                    asset_context_fingerprint=native.asset_pool_release_fingerprint,
+                    asset_context_fingerprint=native.signal_asset_context_fingerprint,
                     transforms=selected.transforms,
                     broadcast_context=definition.entity_axis != "security_panel",
                 )
@@ -249,6 +280,7 @@ def prepare_factor_execution(
                 investment,
                 request,
                 frame,
+                reuse_cache=getattr(contexts, "model_cache", None),
                 input_fingerprint=fingerprint,
             )
             trained[branch.framework] = result_model
@@ -284,7 +316,16 @@ def prepare_factor_execution(
     return PreparedFrameworkExecution(
         investment,
         scores,
-        sha256_hexdigest({"schema": "factor_execution.v1", "branches": branch_identities}),
+        sha256_hexdigest(
+            {
+                "schema": (
+                    "factor_execution.v2_price_history"
+                    if getattr(investment.context, "unified_investment", None) is not None
+                    else "factor_execution.v1"
+                ),
+                "branches": branch_identities,
+            }
+        ),
         trained,
         tuple(group.context for group in plan.groups),
     )

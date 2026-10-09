@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import uuid
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
@@ -15,6 +16,7 @@ from sqlalchemy import Engine, and_, insert, select, update
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.revision.contracts import DatasetRevisionManifest
+from style_rotation.persistence.publication_lock import transaction_lock
 from style_rotation.persistence.v024_schema import V024_METADATA
 
 InputKind = Literal[
@@ -224,9 +226,7 @@ class V024BaselineRepository:
         rows: list[dict[str, Any]] = []
         contract_fingerprints: dict[str, str] = {}
         for dataset in catalog.datasets:
-            contract_fingerprints[dataset.key] = sha256_hexdigest(
-                dataset.model_dump(mode="json")
-            )
+            contract_fingerprints[dataset.key] = sha256_hexdigest(dataset.model_dump(mode="json"))
             document = {
                 "dataset_key": dataset.key,
                 "data_category": dataset.data_category,
@@ -283,12 +283,10 @@ class V024BaselineRepository:
                 )
                 if recorded is None:
                     connection.execute(insert(_CONTRACT_ATTESTATION).values(**attestation))
-                elif any(
-                    recorded[key] != value
-                    for key, value in attestation_document.items()
-                ) or recorded["conformance_fingerprint"] != attestation[
-                    "conformance_fingerprint"
-                ]:
+                elif (
+                    any(recorded[key] != value for key, value in attestation_document.items())
+                    or recorded["conformance_fingerprint"] != attestation["conformance_fingerprint"]
+                ):
                     raise ValueError(
                         f"v0.24 Dataset contract attestation drift: {row['dataset_key']}"
                     )
@@ -335,13 +333,8 @@ class V024BaselineRepository:
                     "approval_document",
                 }
                 candidate = manifest.model_dump(mode="python")
-                if any(
-                    natural_existing[field] != candidate[field]
-                    for field in stable_fields
-                ):
-                    raise ValueError(
-                        "v0.24 qualified-import natural identity has semantic drift"
-                    )
+                if any(natural_existing[field] != candidate[field] for field in stable_fields):
+                    raise ValueError("v0.24 qualified-import natural identity has semantic drift")
                 return uuid.UUID(str(natural_existing["import_snapshot_id"]))
             existing = connection.scalar(
                 select(_IMPORT.c.import_snapshot_id).where(
@@ -396,14 +389,111 @@ class V024BaselineRepository:
         parent_id: uuid.UUID | None = None
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
-            if (
-                connection.scalar(
-                    select(_REVISION.c.dataset_revision_id).where(
-                        _REVISION.c.dataset_revision_id == revision_id
-                    )
+            transaction_lock(connection, "dataset-revision:" + str(revision_id))
+            existing = (
+                connection.execute(
+                    select(_REVISION).where(_REVISION.c.dataset_revision_id == revision_id)
                 )
-                is not None
-            ):
+                .mappings()
+                .one_or_none()
+            )
+            if existing is not None:
+                expected = dict(
+                    dataset_key=manifest.dataset_key,
+                    revision_fingerprint=manifest.revision_fingerprint,
+                    schema_fingerprint=manifest.schema_fingerprint,
+                    cleaning_fingerprint=manifest.cleaning_version_fingerprint,
+                    generation_fingerprint=manifest.generation_fingerprint,
+                    coverage_start=manifest.coverage_start,
+                    coverage_end=manifest.coverage_end,
+                    row_count=manifest.row_count,
+                    partition_count=len(manifest.partitions),
+                )
+                if any(existing[k] != v for k, v in expected.items()):
+                    raise ValueError("dataset_revision_identity_collision")
+                observed = (
+                    connection.execute(
+                        select(_INPUT).where(_INPUT.c.dataset_revision_id == revision_id)
+                    )
+                    .mappings()
+                    .all()
+                )
+                fields = ("input_kind", "input_id", "input_fingerprint", "role", "ordinal")
+
+                def normalize(rows):
+                    return sorted(tuple(str(row[k]) for k in fields) for row in rows)
+
+                if normalize(observed) != normalize([asdict(i) for i in inputs]):
+                    raise ValueError("dataset_revision_lineage_collision")
+                observed_parts = (
+                    connection.execute(
+                        select(_PARTITION).where(_PARTITION.c.dataset_revision_id == revision_id)
+                    )
+                    .mappings()
+                    .all()
+                )
+                expected_parts = {
+                    p.partition_key: (
+                        p.payload_hash,
+                        p.relative_object_path,
+                        p.byte_count,
+                        p.row_count,
+                        p.coverage_start,
+                        p.coverage_end,
+                    )
+                    for p in manifest.partitions
+                }
+                actual_parts = {
+                    p["partition_key"]: (
+                        p["payload_hash"],
+                        p["object_uri"],
+                        p["byte_count"],
+                        p["row_count"],
+                        p["coverage_start"],
+                        p["coverage_end"],
+                    )
+                    for p in observed_parts
+                }
+                scopes = {
+                    p.partition_key: json.dumps(
+                        dict(
+                            subject_keys=p.subject_keys,
+                            source_fingerprints_by_subject=p.source_fingerprints_by_subject,
+                        ),
+                        sort_keys=True,
+                        default=str,
+                    )
+                    for p in manifest.partitions
+                }
+                actual_scopes = {
+                    p["partition_key"]: json.dumps(p["subject_scope"], sort_keys=True, default=str)
+                    for p in observed_parts
+                }
+                if expected_parts != actual_parts or scopes != actual_scopes:
+                    raise ValueError("dataset_revision_partition_collision")
+                artifact = (
+                    connection.execute(
+                        select(_ARTIFACT).where(_ARTIFACT.c.artifact_id == artifact_id)
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
+                if (
+                    artifact is None
+                    or artifact["semantic_fingerprint"] != manifest.revision_fingerprint
+                ):
+                    raise ValueError("dataset_revision_artifact_incomplete")
+                parent_fp = (
+                    connection.scalar(
+                        select(_REVISION.c.revision_fingerprint).where(
+                            _REVISION.c.dataset_revision_id == existing["parent_revision_id"]
+                        )
+                    )
+                    if existing["parent_revision_id"]
+                    else None
+                )
+                if parent_fp != manifest.parent_revision_fingerprint:
+                    raise ValueError("dataset_revision_parent_collision")
                 return revision_id
             definition = (
                 connection.execute(
@@ -505,12 +595,27 @@ class V024BaselineRepository:
         if (assessment.admission_status == "passed") != (assessment.blocker_count == 0):
             raise ValueError("Assessment status and blocker count disagree")
         with self._engine.begin() as connection:
-            existing = connection.scalar(
-                select(_QUALITY.c.quality_assessment_id).where(
-                    _QUALITY.c.quality_assessment_id == assessment.quality_assessment_id
+            transaction_lock(connection, "dataset-quality:" + str(assessment.quality_assessment_id))
+            existing = (
+                connection.execute(
+                    select(_QUALITY).where(
+                        _QUALITY.c.quality_assessment_id == assessment.quality_assessment_id
+                    )
                 )
+                .mappings()
+                .one_or_none()
             )
             if existing is not None:
+                for key in (
+                    "dataset_revision_id",
+                    "usage_profile",
+                    "policy_key",
+                    "assessment_fingerprint",
+                    "admission_status",
+                    "blocker_count",
+                ):
+                    if existing[key] != getattr(assessment, key):
+                        raise ValueError("dataset_quality_identity_collision")
                 return assessment.quality_assessment_id
             connection.execute(
                 insert(_QUALITY).values(
@@ -727,8 +832,19 @@ class V024BaselineRepository:
         )
         if any(item.effective_to <= item.effective_from for item in ordered_asset_states):
             raise ValueError("Research asset-state interval is empty or reversed")
-        if any(item.has_usable_market_data and not item.is_member for item in ordered_asset_states):
-            raise ValueError("Usable research market data requires time-local membership")
+        nonmember_prices = [
+            item
+            for item in ordered_asset_states
+            if item.has_usable_market_data and not item.is_member
+        ]
+        if nonmember_prices and (
+            self._engine.url.database != "style_rotation_v030_candidate"
+            or any(
+                "historical_member_exit_holding_only" not in item.reason_codes
+                for item in nonmember_prices
+            )
+        ):
+            raise ValueError("Nonmember prices require candidate holding-only evidence")
         release_document = {
             "usage_profile": "research_backtest",
             "activation_channel": activation_channel,
@@ -946,12 +1062,8 @@ class V024BaselineRepository:
         ordered_bindings = tuple(sorted(bindings, key=lambda item: item.dataset_role))
         if len({item.dataset_role for item in ordered_bindings}) != len(ordered_bindings):
             raise ValueError("Production Asset Pool binding roles must be unique")
-        ordered_eligibility = tuple(
-            sorted(eligibility, key=lambda item: str(item.security_sid))
-        )
-        if len({item.security_sid for item in ordered_eligibility}) != len(
-            ordered_eligibility
-        ):
+        ordered_eligibility = tuple(sorted(eligibility, key=lambda item: str(item.security_sid)))
+        if len({item.security_sid for item in ordered_eligibility}) != len(ordered_eligibility):
             raise ValueError("Production eligibility requires one row per Security")
         invalid = [
             item
@@ -960,9 +1072,7 @@ class V024BaselineRepository:
                 not item.is_current_member
                 or (
                     item.freshness_state in {"fresh", "stale_within_policy"}
-                    and not (
-                        item.is_quotable and item.is_tradable and not item.reason_codes
-                    )
+                    and not (item.is_quotable and item.is_tradable and not item.reason_codes)
                 )
                 or (
                     item.freshness_state == "blocked"

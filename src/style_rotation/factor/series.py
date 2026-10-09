@@ -19,6 +19,7 @@ from style_rotation.factor.library_contracts import (
     FactorRegistry,
     walk_expression,
 )
+from style_rotation.persistence.publication_lock import transaction_lock
 from style_rotation.persistence.v024_schema import V024_METADATA
 
 _SERIES = V024_METADATA.tables["data.factor_series"]
@@ -374,10 +375,7 @@ class PostgresFactorSeriesRepository:
             )
             for item in input_rows
         )
-        if (
-            expected_dependencies is not None
-            and observed_dependencies != expected_dependencies
-        ):
+        if expected_dependencies is not None and observed_dependencies != expected_dependencies:
             raise ValueError("Factor Series dependency fingerprint collision")
         manifest_path = (self._factor_root / row["manifest_uri"]).resolve()
         if not manifest_path.is_relative_to(self._factor_root):
@@ -409,6 +407,18 @@ class PostgresFactorSeriesRepository:
         now = datetime.now(UTC)
         manifest_uri = revision.manifest_path.resolve().relative_to(self._factor_root).as_posix()
         with self._engine.begin() as connection:
+            transaction_lock(connection, "factor-series:" + str(revision.identity.factor_series_id))
+            transaction_lock(
+                connection,
+                "factor-head:"
+                + str(
+                    (
+                        revision.identity.usage_profile,
+                        activation_channel,
+                        revision.identity.factor_definition_id,
+                    )
+                ),
+            )
             existing_series = connection.scalar(
                 select(_SERIES.c.factor_series_id).where(
                     _SERIES.c.factor_series_id == revision.identity.factor_series_id
@@ -427,11 +437,27 @@ class PostgresFactorSeriesRepository:
                         series_fingerprint=revision.identity.series_fingerprint,
                     )
                 )
-            existing_revision = connection.scalar(
-                select(_REVISION.c.factor_series_revision_id).where(
-                    _REVISION.c.factor_series_revision_id == revision.factor_series_revision_id
+            existing_revision = (
+                connection.execute(
+                    select(_REVISION).where(
+                        _REVISION.c.factor_series_revision_id == revision.factor_series_revision_id
+                    )
                 )
+                .mappings()
+                .one_or_none()
             )
+            if existing_revision is not None:
+                expected = dict(
+                    factor_series_id=revision.identity.factor_series_id,
+                    factor_dataset_revision_id=revision.factor_dataset_revision_id,
+                    dependency_set_fingerprint=revision.dependency_set_fingerprint,
+                    revision_fingerprint=revision.revision_fingerprint,
+                    coverage_start=revision.coverage_start,
+                    coverage_end=revision.coverage_end,
+                    manifest_uri=manifest_uri,
+                )
+                if any(existing_revision[k] != v for k, v in expected.items()):
+                    raise ValueError("factor_series_revision_identity_collision")
             if existing_revision is None:
                 connection.execute(
                     insert(_REVISION).values(
@@ -557,9 +583,7 @@ def factor_dependency_roles(
     definition: FactorDefinition,
 ) -> tuple[str, ...]:
     field_keys = _expanded_input_keys(registry, definition)
-    bindings_by_key = {
-        item.input_key: item for item in registry.input_contract.input_bindings
-    }
+    bindings_by_key = {item.input_key: item for item in registry.input_contract.input_bindings}
     roles = {"calendar"}
     for key in field_keys:
         binding = bindings_by_key.get(key)
@@ -573,9 +597,7 @@ def _expanded_input_keys(
     registry: FactorRegistry,
     definition: FactorDefinition,
 ) -> set[str]:
-    derived = {
-        item.derived_key: item for item in registry.input_contract.derived_inputs
-    }
+    derived = {item.derived_key: item for item in registry.input_contract.derived_inputs}
     discovered = _field_keys(definition.raw_expression)
     pending = list(discovered & set(derived))
     while pending:
@@ -592,9 +614,20 @@ def canonical_dependencies(
     definition: FactorDefinition,
     *,
     bindings_by_role: Mapping[str, Any],
+    valuation_sources: tuple[tuple[uuid.UUID, str], ...] = (),
 ) -> tuple[FactorDependency, ...]:
     result: list[FactorDependency] = []
     for role in factor_dependency_roles(registry, definition):
+        if role == "valuation_market" and valuation_sources:
+            result.extend(
+                FactorDependency(
+                    role=f"valuation_market:{rid}",
+                    dataset_revision_id=rid,
+                    revision_fingerprint=fingerprint,
+                )
+                for rid, fingerprint in valuation_sources
+            )
+            continue
         try:
             binding = bindings_by_role[role]
             dataset_revision_id = binding.dataset_revision_id
@@ -608,7 +641,7 @@ def canonical_dependencies(
                 revision_fingerprint=revision_fingerprint,
             )
         )
-    return tuple(result)
+    return tuple(sorted(result, key=lambda item: item.role))
 
 
 def dependency_set_fingerprint(dependencies: tuple[FactorDependency, ...]) -> str:

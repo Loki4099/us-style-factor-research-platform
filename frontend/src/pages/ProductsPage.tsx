@@ -1,3 +1,5 @@
+import { ProductFreshness } from "../components/DataFreshness";
+import { RollingBacktest } from "../components/RollingBacktest";
 import { ExperimentConfigurationSummary } from "../research/ExperimentConfigurationSummary";
 import type { FrameworkDraft } from "../api/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -100,7 +102,7 @@ export function ProductsPage() {
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const { productKey } = useParams<{ productKey: string }>();
-  const catalog = useQuery({ queryKey: ["products"], queryFn: api.products });
+  const catalog = useQuery({ queryKey: ["products"], queryFn: api.products, refetchInterval: 60_000 });
   const catalogItems = catalog.data?.items ?? [];
   const marketFilter = search.get("market") ?? "";
   const assetFilter = search.get("asset") ?? "";
@@ -137,6 +139,7 @@ export function ProductsPage() {
     queryKey: ["product", selectedKey, selectedVersion],
     queryFn: () => api.product(selectedKey!, selectedVersion),
     enabled: Boolean(selectedKey),
+    refetchInterval: 60_000,
   });
   const isFrameworkProduct = Boolean(detail.data?.method.strategy.framework_configuration);
   const timingAvailability = useQuery({
@@ -232,6 +235,7 @@ export function ProductsPage() {
           <option value="all">{zh ? "全部（含历史产品）" : "All, including historical products"}</option>
           <option value="not_activated">{zh ? "尚未激活" : "Not activated"}</option>
           <option value="suspended">{zh ? "已停用" : "Suspended"}</option>
+          <option value="invalidated">{zh ? "已失效（成员终止交易）" : "Invalidated"}</option>
         </select></label>
         <label>{t("product.market")}<select value={marketFilter} onChange={event => updateFilter("market", event.target.value)}>
           <option value="">{t("product.allMarkets")}</option>
@@ -261,9 +265,7 @@ export function ProductsPage() {
           to={`/products/${encodeURIComponent(item.product_key)}${languageSearch}`}
         >
           <header><span>{marketLabel(item.market_key ?? "unknown")} · {assetLabel(item.instrument_family ?? "unknown")} · {item.lifecycle_state} · {item.decision_schedule_key}</span>
-            <small className={`recommendation-state ${item.recommendation_state}`}>
-              {t(`product.state.${item.recommendation_state}`)}
-            </small>
+            <ProductFreshness productKey={item.product_key} />
           </header>
           <strong>{item.display_name}</strong><code>{item.product_key}</code>
           <dl>
@@ -285,6 +287,8 @@ export function ProductsPage() {
           <button onClick={() => void detail.refetch()}>{t("common.retry")}</button>
         </div>}
         {detail.data && <>
+          <ProductFreshness productKey={detail.data.summary.product_key} />
+          <RollingBacktest productKey={detail.data.summary.product_key} />
           <section className="product-overview">
             <header>
               <div>
@@ -294,7 +298,9 @@ export function ProductsPage() {
               </div>
               <div className="product-actions">
                 <span className={`lifecycle ${detail.data.summary.lifecycle_state}`}>
-                  {detail.data.summary.lifecycle_state}
+                  {detail.data.summary.lifecycle_state === "invalidated"
+                    ? (zh ? "已失效：手选成员已确认终止交易，历史证据保留" : "Invalidated: selected member terminated trading; history retained")
+                    : detail.data.summary.lifecycle_state}
                 </span>
                 {detail.data.summary.lifecycle_state === "active" &&
                   <button disabled={lifecycle.isPending} onClick={() => lifecycle.mutate("suspend")}>{t("product.suspend")}</button>}
@@ -312,7 +318,7 @@ export function ProductsPage() {
             <div className="product-facts">
               <div><span>{t("product.version")}</span><strong>v{detail.data.versions.find((item) => item.product_version_id === detail.data.selected_version_id)?.version_number}</strong></div>
               <div><span>{t(timingBinding ? "timing.parentFrequency" : "product.frequency")}</span><strong>{detail.data.summary.decision_schedule_key}</strong></div>
-              <div><span>{t("product.productionLane")}</span><code>{detail.data.summary.production_activation_channel}</code></div>
+              <div><span>{t("product.productionLane")}</span><code>{detail.data.summary.production_activation_channel}</code><small>{t("product.savedLaneExplanation")}</small></div>
               {!timingBinding && <div><span>{t("product.nextEffective")}</span><strong>{detail.data.summary.recommendation_effective_session ?? "—"}</strong></div>}
             </div>
           </section>
@@ -373,7 +379,7 @@ export function ProductsPage() {
                   {candidates.map((item) => <div key={item.member_key}>
                     <span>{item.rank ?? "—"}</span><span><strong>{item.symbol ?? item.security_key}</strong><small>{item.name}</small></span>
                     <span>{compactNumber(item.score)}</span><span>{(item.target_weight * 100).toFixed(2)}%</span>
-                    <span>{item.selected ? t("product.selected") : (item.missing_reason ?? "—")}</span>
+                    <span>{item.selected ? t("product.selected") : (item.missing_reason === "factor_history_not_ready" ? t("product.factorHistoryNotReady") : item.missing_reason === "score_unavailable" ? t("product.scoreUnavailable") : item.missing_reason === "not_selected_by_rank_or_buffer" ? t("product.notSelectedByRankOrBuffer") : (item.missing_reason ?? "—"))}</span>
                   </div>)}
                 </div>
               </details>
@@ -407,8 +413,8 @@ export function ProductsPage() {
             >{item.cost_profile_key === "standard_10bps_per_side" ? "10 bps / side" : "20 bps / side"}</button>)}</div>
             {currentBacktest && <>
                <p role="note">{zh
-                 ? `研究回测截至 ${currentBacktest.coverage_end}。此后持续净值尚未接通；最新持仓推荐单独更新，不代表收益曲线已延续至今。`
-                 : `Research backtest ends on ${currentBacktest.coverage_end}. Ongoing NAV tracking is not yet connected; recommendations update separately and do not extend this return series.`}</p>
+                 ? `固定晋升证据截至 ${currentBacktest.coverage_end}，此记录不会随数据更新改写。持续回测与推荐的实际覆盖及状态见上方独立区域。`
+                 : `Fixed promotion evidence ends on ${currentBacktest.coverage_end} and is not rewritten by updates. See the separate rolling backtest and recommendation sections above for current coverage and status.`}</p>
                <div className="product-evaluation-grid">{currentBacktest.windows.map((window, index) => {
                  const windowKey = String(window.window_key ?? index);
                  const status = String(window.availability_status ?? "eligible");

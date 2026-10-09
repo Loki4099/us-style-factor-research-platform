@@ -160,9 +160,7 @@ def test_fixed_subset_factor_series_cannot_be_reused_as_all_pool(
             selected_security_sids=(selected_sid,),
         )
     )
-    subset_frames = {
-        role: all_pool_inputs.frame(role) for role in all_pool_inputs.roles
-    }
+    subset_frames = {role: all_pool_inputs.frame(role) for role in all_pool_inputs.roles}
     subset_frames["valuation_market"] = subset_frames["valuation_market"].loc[
         subset_frames["valuation_market"]["security_sid"] == str(selected_sid)
     ]
@@ -179,12 +177,8 @@ def test_fixed_subset_factor_series_cannot_be_reused_as_all_pool(
     assert subset_dataset.factor_series_id != all_pool_dataset.factor_series_id
     assert subset_result.reused is False
     assert all_pool_result.reused is False
-    assert load_factor_dataset(subset_result, "factor_value_daily")[
-        "security_sid"
-    ].nunique() == 1
-    assert load_factor_dataset(all_pool_result, "factor_value_daily")[
-        "security_sid"
-    ].nunique() == 2
+    assert load_factor_dataset(subset_result, "factor_value_daily")["security_sid"].nunique() == 1
+    assert load_factor_dataset(all_pool_result, "factor_value_daily")["security_sid"].nunique() == 2
     assert len(publisher.manifests) == 2
 
 
@@ -222,9 +216,7 @@ def test_short_cold_materialization_trims_runtime_history_without_changing_rows(
     tmp_path: Path,
 ) -> None:
     inputs = _inputs()
-    full = FactorMaterializationService(
-        _Publisher(), factor_root=tmp_path / "full"
-    ).materialize(
+    full = FactorMaterializationService(_Publisher(), factor_root=tmp_path / "full").materialize(
         inputs,
         FactorMaterializationRequest(
             definition_ids=("core.total_return.w5",),
@@ -247,9 +239,7 @@ def test_short_cold_materialization_trims_runtime_history_without_changing_rows(
     expected = expected.loc[
         pd.to_datetime(expected["session_date"]).dt.date >= date(2007, 1, 8)
     ].reset_index(drop=True)
-    pd.testing.assert_frame_equal(
-        load_factor_dataset(trimmed, "factor_value_daily"), expected
-    )
+    pd.testing.assert_frame_equal(load_factor_dataset(trimmed, "factor_value_daily"), expected)
     assert full.evaluation_stats is not None
     assert trimmed.evaluation_stats is not None
     assert trimmed.evaluation_stats.evaluated_rows < full.evaluation_stats.evaluated_rows
@@ -364,9 +354,7 @@ def test_same_coverage_old_bucket_revision_is_migrated_then_reused(tmp_path: Pat
     assert migrated.dataset("factor_value_daily").reused_partition_count == 0
     assert migrated.dataset("factor_value_daily").impact_plan_path is not None
     plan = json.loads(
-        migrated.dataset("factor_value_daily").impact_plan_path.read_text(
-            encoding="utf-8"
-        )
+        migrated.dataset("factor_value_daily").impact_plan_path.read_text(encoding="utf-8")
     )
     assert plan["reason_codes"] == ["physical_partition_policy_changed"]
     assert reused.dataset("factor_value_daily").factor_series_revision_id == (
@@ -522,10 +510,7 @@ def test_run_context_rejects_a_mixed_stock_and_etf_experiment() -> None:
     etf = replace(pool.asset_states[1], instrument_family="etf")
     with pytest.raises(
         RunContextError,
-        match=(
-            "market_execution_environment_requires_one_market_"
-            "instrument_family_and_currency"
-        ),
+        match=("market_execution_environment_requires_one_market_instrument_family_and_currency"),
     ):
         _inputs(pool=replace(pool, asset_states=(pool.asset_states[0], etf)))
 
@@ -586,19 +571,24 @@ def test_every_frozen_factor_definition_executes_in_one_shared_daily_runtime(
 
 
 def test_v025_risk_factors_materialize_per_security_and_reuse_existing_series_lane(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     registry = FactorRegistry.model_validate_json(
         (ROOT / "v0.25/registries/factors.v0.25.0.json").read_text(encoding="utf-8")
     )
     monkeypatch.setattr(
-        "style_rotation.factor.materialization.load_factor_registry", lambda: registry,
+        "style_rotation.factor.materialization.load_factor_registry",
+        lambda: registry,
     )
     service = FactorMaterializationService(_Publisher(), factor_root=tmp_path / "factors")
-    request = FactorMaterializationRequest(definition_ids=(
-        "core.normalized_atr.w20", "core.realized_volatility.w126",
-        "core.amihud_illiquidity.w20",
-    ))
+    request = FactorMaterializationRequest(
+        definition_ids=(
+            "core.normalized_atr.w20",
+            "core.realized_volatility.w126",
+            "core.amihud_illiquidity.w20",
+        )
+    )
     inputs = _full_inputs()
     result = service.materialize(inputs, request)
     reused = service.materialize(inputs, request)
@@ -612,8 +602,9 @@ def test_v025_risk_factors_materialize_per_security_and_reuse_existing_series_la
     assert reused.reused and reused.evaluation_stats is None
     for dataset in result.datasets:
         manifest = json.loads(dataset.manifest_path.read_text(encoding="utf-8"))
-        assert str(inputs.context.binding("benchmark_market").dataset_revision_id) not in (
-            manifest["input_dataset_revision_ids"]
+        assert (
+            str(inputs.context.binding("benchmark_market").dataset_revision_id)
+            not in (manifest["input_dataset_revision_ids"])
         )
 
 
@@ -894,3 +885,68 @@ def _pool() -> ResolvedAssetPool:
         bindings=bindings,
         asset_states=asset_states,
     )
+
+
+def test_unified_valuation_rebuilds_factor_cache_with_actual_source_lineage(tmp_path):
+    from dataclasses import asdict
+
+    from style_rotation.data.security_history import SecurityHistoryReference
+    from style_rotation.data.unified import AssetDataReference
+
+    legacy = _inputs()
+    publisher = _Publisher()
+    service = FactorMaterializationService(publisher, factor_root=tmp_path / "factors")
+    request = FactorMaterializationRequest(definition_ids=("core.total_return.w5",))
+    original = service.materialize(legacy, request)
+
+    def unified(generation):
+        refs = tuple(
+            SecurityHistoryReference(
+                state.security_sid,
+                legacy.context.window.result_end_session,
+                legacy.context.knowledge_cutoff_at,
+                (
+                    AssetDataReference(
+                        state.security_sid,
+                        state.listing_sid,
+                        "market_daily_bar",
+                        uuid.UUID(int=generation),
+                        str(generation) * 64,
+                        legacy.context.knowledge_cutoff_at,
+                    ),
+                ),
+                (),
+            )
+            for state in legacy.context.security_asset_states
+        )
+        identity = {
+            **legacy.context.identity_document(),
+            "schema": "migratory_bird.resolved_run_context.v4",
+            "unified_valuation": tuple(asdict(r) for r in refs),
+        }
+        context = replace(
+            legacy.context, unified_valuation=refs, run_context_id=sha256_hexdigest(identity)
+        )
+        frames = {role: legacy.frame(role) for role in legacy.roles}
+        if generation == 2:
+            values = frames["valuation_market"]
+            values.loc[values.session_date == values.session_date.max(), "close_adj"] *= 1.5
+        return ResolvedRunInputs(context=context, frames=frames)
+
+    first = service.materialize(unified(1), request)
+    repeated = service.materialize(unified(1), request)
+    corrected = service.materialize(unified(2), request)
+    assert first.materialization_id != original.materialization_id
+    assert not first.reused and repeated.reused and not corrected.reused
+    assert corrected.materialization_id != first.materialization_id
+    assert len(publisher.manifests) == 3
+    for generation, result in ((1, first), (2, corrected)):
+        manifest = json.loads(result.dataset("factor_value_daily").manifest_path.read_text())
+        assert str(uuid.UUID(int=generation)) in manifest["input_dataset_revision_ids"]
+        assert (
+            str(legacy.context.binding("valuation_market").dataset_revision_id)
+            not in manifest["input_dataset_revision_ids"]
+        )
+    left = load_factor_dataset(first, "factor_value_daily")
+    right = load_factor_dataset(corrected, "factor_value_daily")
+    assert not left["value"].equals(right["value"])

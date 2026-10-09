@@ -94,9 +94,7 @@ class ProductionRefreshSubject(StrictModel):
 
 
 class ProductionRefreshPlan(StrictModel):
-    schema_version: Literal["v0.24.production_refresh_plan.v3"] = (
-        "v0.24.production_refresh_plan.v3"
-    )
+    schema_version: Literal["v0.24.production_refresh_plan.v3"] = "v0.24.production_refresh_plan.v3"
     lane: ProductionLane
     activation_channel: str
     market_key: str
@@ -110,9 +108,7 @@ class ProductionRefreshPlan(StrictModel):
     provider_contract_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     cleaning_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     calendar_revision_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
-    parent_market_revision_fingerprint: str | None = Field(
-        default=None, pattern=r"^[0-9a-f]{64}$"
-    )
+    parent_market_revision_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     expected_head_generation: int | None = Field(default=None, ge=1)
     knowledge_cutoff_at: datetime
 
@@ -246,9 +242,7 @@ def build_production_refresh_plan(
     first_ordinal = target_ordinal - asset_history_retention_sessions + 1
     coordinate_base_ordinal = first_ordinal - TOTAL_RETURN_COORDINATE_BASE_SESSIONS
     if coordinate_base_ordinal < 0:
-        raise ValueError(
-            "bound calendar lacks the declared production history and coordinate base"
-        )
+        raise ValueError("bound calendar lacks the declared production history and coordinate base")
     return ProductionRefreshPlan(
         lane=lane,
         activation_channel=definition.activation_channel,
@@ -257,9 +251,7 @@ def build_production_refresh_plan(
         universe_definition_id=universe_definition_id,
         membership_revision_id=membership_revision_id,
         target_session=target_session,
-        coordinate_buffer_sessions=ordered_calendar[
-            coordinate_base_ordinal:first_ordinal
-        ],
+        coordinate_buffer_sessions=ordered_calendar[coordinate_base_ordinal:first_ordinal],
         asset_history_sessions=ordered_calendar[first_ordinal : target_ordinal + 1],
         subjects=tuple(sorted(subjects, key=lambda item: str(item.security_sid))),
         provider_contract_fingerprint=provider_contract_fingerprint,
@@ -276,9 +268,26 @@ def assess_production_market_revision(
     plan: ProductionRefreshPlan,
     manifest: DatasetRevisionManifest,
     frame: pd.DataFrame,
+    reviewed_history_states: tuple = (),
 ) -> ProductionQualityReport:
     """Apply common canonical checks plus current freshness/history/identity checks."""
 
+    from style_rotation.data.reviewed_gaps import allowed_gap_sessions
+
+    states = {r.security_sid: r for r in reviewed_history_states}
+    if len(states) != len(reviewed_history_states) or set(states) - {
+        s.security_sid for s in plan.subjects
+    }:
+        raise ValueError("reviewed_gap_scope_invalid")
+    allowed = {
+        sid: allowed_gap_sessions(
+            ref,
+            sessions=plan.asset_history_sessions,
+            target_session=plan.target_session,
+            known_at=plan.knowledge_cutoff_at,
+        )
+        for sid, ref in states.items()
+    }
     common = assess_dataset_revision(manifest=manifest, frame=frame)
     findings: list[ProductionQualityFinding] = [
         ProductionQualityFinding(
@@ -350,16 +359,32 @@ def assess_production_market_revision(
                         )
                     )
             elif missing_required:
-                reason_codes.append("incomplete_listing_history_in_asset_retention_window")
+                if missing_required <= allowed.get(subject.security_sid, frozenset()):
+                    evidence = states[subject.security_sid]
+                    findings.append(
+                        ProductionQualityFinding(
+                            "warning",
+                            "reviewed_historical_price_gap",
+                            subject.security_sid,
+                            subject.listing_sid,
+                            dict(
+                                missing_sessions=tuple(sorted(missing_required)),
+                                status_revision_id=evidence.source_revision_id,
+                                status_fingerprint=evidence.source_fingerprint,
+                                knowledge_cutoff=evidence.knowledge_cutoff,
+                                historical_rows_filled=False,
+                            ),
+                        )
+                    )
+                else:
+                    reason_codes.append("incomplete_listing_history_in_asset_retention_window")
             if plan.market_key == "CN" and plan.target_session in observed:
                 latest = rows.loc[rows["session_date"] == plan.target_session]
                 latest_volume = pd.to_numeric(
                     latest["volume_provider_split_normalized"], errors="coerce"
                 )
                 if latest_volume.empty or latest_volume.isna().any() or (latest_volume <= 0).any():
-                    nontradable_reason_codes.append(
-                        "latest_cn_session_zero_volume_or_suspended"
-                    )
+                    nontradable_reason_codes.append("latest_cn_session_zero_volume_or_suspended")
                     findings.append(
                         ProductionQualityFinding(
                             "warning",

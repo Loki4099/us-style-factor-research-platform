@@ -73,6 +73,16 @@ def _due(day: date, next_day: date, frequency: Frequency | None) -> bool:
 
 
 def eligible_subjects_on_session(inputs: ResolvedRunInputs, day: date) -> set[str]:
+    if getattr(inputs.context, "unified_investment", None) is not None:
+        from style_rotation.experiment.unified_eligibility import eligible_investment_sessions
+
+        return {
+            str(sid)
+            for sid, days in eligible_investment_sessions(
+                inputs.context.unified_investment, sessions=(day,)
+            ).items()
+            if day in days
+        }
     return {
         str(s.security_sid)
         for s in inputs.context.security_asset_states
@@ -159,6 +169,7 @@ def build_framework_targets(
     only_pair: tuple[str | None, str | None] | None = None,
     check_cancelled: Callable[[], None] | None = None,
     next_execution_session: date | None = None,
+    maintenance_stop_before: date | None = None,
 ) -> tuple[FrameworkTargetResult, ...]:
     """Scores: decision_id, security_sid, score, known_at; timing has one row per day."""
     calendar = daily_decision_calendar(inputs)
@@ -237,6 +248,8 @@ def build_framework_targets(
         decisions = []
         trace = []
         for day, next_day in zip(days[:-1], days[1:], strict=True):
+            if maintenance_stop_before is not None and next_day >= maintenance_stop_before:
+                break
             if check_cancelled is not None:
                 check_cancelled()
             in_window = inputs.context.window.requested_start <= day and (

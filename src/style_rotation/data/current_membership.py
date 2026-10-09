@@ -21,7 +21,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from sqlalchemy import Engine, and_, func, insert, select
+from sqlalchemy import Engine, and_, func, insert, select, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.core.canonical import sha256_hexdigest
@@ -43,6 +43,7 @@ _OTHER_EXCHANGE_TO_MIC = {
 }
 _SUPPORTED_CURRENT_VENUES = frozenset({"XNAS", *_OTHER_EXCHANGE_TO_MIC.values()})
 CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS = 7
+CURRENT_MEMBERSHIP_PARSER_POLICY = "spy-observation-v4-separated-listing-date"
 _CUSIP = re.compile(r"^[0-9A-Z]{9}$")
 _XLSX_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 
@@ -85,6 +86,7 @@ class CurrentSp500Evidence:
     constituents: tuple[CurrentSp500Constituent, ...]
     excluded_non_security_rows: tuple[dict[str, str], ...]
     reviewed_symbol_mappings: tuple[dict[str, str], ...] = ()
+    listing_observed_session: date | None = None
 
     @property
     def fingerprint(self) -> str:
@@ -100,6 +102,7 @@ class CurrentMembershipPublication:
     coverage_end: date
     knowledge_cutoff_at: datetime
     reused: bool
+    listing_observed_session: date | None = None
 
 
 class PublicEvidenceUnavailableError(RuntimeError):
@@ -136,7 +139,12 @@ def fetch_public_evidence(
                     "media_type": response.headers.get_content_type(),
                     "final_url": response.geturl(),
                     "status_code": int(response.status),
-                    "headers": dict(response.headers.items()),
+                    "headers": {
+                        key.lower(): value
+                        for key, value in response.headers.items()
+                        if key.lower()
+                        in {"content-type", "content-length", "etag", "last-modified", "date"}
+                    },
                     "provider_key": provider_key,
                 }
             break
@@ -226,6 +234,41 @@ def parse_current_sp500_evidence(
                 }
             )
             continue
+        # A zero-value distribution entitlement before regular-way trading is
+        # not evidence that the index added a constituent. This narrow reviewed
+        # exception does not discard arbitrary zero-weight equities or assert
+        # anything about membership on/after the distribution date.
+        if (
+            symbol == "VYLR"
+            and name == "VYLOR INC"
+            and row.get("Identifier", "").strip().upper() == "92892R108"
+            and date(2026, 9, 24) <= as_of < date(2026, 10, 1)
+            and float(row["Weight"]) == 0.0
+            and row.get("Local Currency", "").strip().upper() == "USD"
+            and any(
+                parent.get("Ticker", "").strip().upper() == "CTVA"
+                and parent.get("Identifier", "").strip().upper() == "22052L104"
+                and float(parent["Shares Held"]) == float(row["Shares Held"]) > 0
+                for parent in rows
+            )
+        ):
+            excluded.append(
+                {
+                    "kind": "pre_regular_way_distribution_entitlement",
+                    "name": name,
+                    "symbol": symbol,
+                    "cusip": "92892R108",
+                    "parent_symbol": "CTVA",
+                    "reviewed_source_payload_sha256": (
+                        "2b8e8ee000fba0130f1fa735f26035f2306c4c1bae01806feca0193e873d22e9"
+                    ),
+                    "regular_way_expected_from": "2026-10-01",
+                    "source_url": "https://www.sec.gov/Archives/edgar/data/2128626/"
+                    "000119312526402928/ck0002128626-20260924.htm",
+                    "reason": "zero_value_one_for_one_distribution_before_regular_way",
+                }
+            )
+            continue
         yahoo_symbol = _provider_symbol(symbol)
         # The fund file temporarily uses Bloomberg's placeholder after the
         # September 10 holding-company reorganization. Never infer an alias
@@ -305,6 +348,9 @@ def parse_current_sp500_evidence(
         constituents=ordered,
         excluded_non_security_rows=tuple(excluded),
         reviewed_symbol_mappings=tuple(reviewed_mappings),
+        listing_observed_session=listing_directory_session(
+            nasdaq_listed_payload, other_listed_payload
+        ),
     )
 
 
@@ -362,7 +408,9 @@ class CurrentSp500MembershipRepository:
                 )
         return artifact_id, evidence_run_id
 
-    def find(self, target_session: date) -> CurrentMembershipPublication | None:
+    def find(
+        self, target_session: date, *, require_current_policy: bool = False
+    ) -> CurrentMembershipPublication | None:
         universe_definition_id = _current_universe_definition_id(self.universe_key)
         with self._engine.connect() as connection:
             row = (
@@ -373,6 +421,7 @@ class CurrentSp500MembershipRepository:
                         _MEMBERSHIP_REVISION.c.content_fingerprint,
                         _MEMBERSHIP_REVISION.c.coverage_end,
                         _MEMBERSHIP_REVISION.c.knowledge_cutoff_at,
+                        _MEMBERSHIP_REVISION.c.disclosure_document,
                     )
                     .select_from(
                         _UNIVERSE.join(
@@ -384,6 +433,12 @@ class CurrentSp500MembershipRepository:
                     .where(
                         and_(
                             _UNIVERSE.c.universe_definition_id == universe_definition_id,
+                            (
+                                _MEMBERSHIP_REVISION.c.disclosure_document["parser_policy"].astext
+                                == CURRENT_MEMBERSHIP_PARSER_POLICY
+                                if require_current_policy
+                                else True
+                            ),
                             _MEMBERSHIP_REVISION.c.coverage_end <= target_session,
                             _MEMBERSHIP_REVISION.c.coverage_end
                             >= target_session
@@ -414,6 +469,10 @@ class CurrentSp500MembershipRepository:
             coverage_end=row["coverage_end"],
             knowledge_cutoff_at=row["knowledge_cutoff_at"],
             reused=True,
+            listing_observed_session=date.fromisoformat(
+                row.get("disclosure_document", {}).get("listing_observed_session")
+                or str(row["coverage_end"])
+            ),
         )
 
     def publish(
@@ -454,6 +513,7 @@ class CurrentSp500MembershipRepository:
                     "source_snapshots": sources,
                     "members": members,
                     "excluded_non_security_rows": evidence.excluded_non_security_rows,
+                    "parser_policy": CURRENT_MEMBERSHIP_PARSER_POLICY,
                 }
             )
             membership_revision_id = uuid.uuid5(
@@ -474,6 +534,7 @@ class CurrentSp500MembershipRepository:
                     coverage_end=evidence.as_of_session,
                     knowledge_cutoff_at=evidence.knowledge_cutoff_at,
                     reused=True,
+                    listing_observed_session=evidence.listing_observed_session,
                 )
             if (
                 connection.scalar(
@@ -506,11 +567,8 @@ class CurrentSp500MembershipRepository:
                     storage_uri=None,
                     metadata_document={
                         "membership_mode": "current_snapshot",
-                        "source_snapshot_ids": [
-                            str(state_street_snapshot_id),
-                            str(nasdaq_listed_snapshot_id),
-                            str(other_listed_snapshot_id),
-                        ],
+                        "parser_policy": CURRENT_MEMBERSHIP_PARSER_POLICY,
+                        "source_snapshot_ids": [str(snapshot) for snapshot, _, _ in sources],
                     },
                     published_at=evidence.knowledge_cutoff_at,
                 )
@@ -545,12 +603,16 @@ class CurrentSp500MembershipRepository:
                     content_fingerprint=content_fingerprint,
                     disclosure_document={
                         "membership_mode": "current_snapshot",
+                        "parser_policy": CURRENT_MEMBERSHIP_PARSER_POLICY,
                         "current_member_count": len(members),
                         "venue_counts": dict(sorted(exchange_counts.items())),
                         "excluded_non_security_rows": list(evidence.excluded_non_security_rows),
                         "historical_pit_claimed": False,
                         "source_is_official_index_constituent_file": False,
                         "source_proxy": "State Street SPY daily holdings",
+                        "listing_observed_session": str(
+                            evidence.listing_observed_session or evidence.as_of_session
+                        ),
                     },
                 )
             )
@@ -578,6 +640,7 @@ class CurrentSp500MembershipRepository:
             coverage_end=evidence.as_of_session,
             knowledge_cutoff_at=evidence.knowledge_cutoff_at,
             reused=False,
+            listing_observed_session=evidence.listing_observed_session,
         )
 
     @staticmethod
@@ -620,6 +683,34 @@ class CurrentSp500MembershipRepository:
             if row is None or row["content_hash"] != payload_hash:
                 raise ValueError("current membership Source Snapshot does not resolve exactly")
             resolved.append((snapshot_id, row["artifact_id"], role))
+        for payload_hash in sorted(
+            {
+                row["reviewed_source_payload_sha256"]
+                for row in evidence.excluded_non_security_rows
+                if "reviewed_source_payload_sha256" in row
+            }
+        ):
+            row = (
+                connection.execute(
+                    select(_SOURCE.c.snapshot_id, _SOURCE.c.artifact_id)
+                    .where(
+                        _SOURCE.c.content_hash == payload_hash,
+                        _SOURCE.c.fetched_at <= evidence.knowledge_cutoff_at,
+                    )
+                    .order_by(_SOURCE.c.fetched_at, _SOURCE.c.snapshot_id)
+                    .limit(1)
+                )
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                raise ValueError("current_proxy_classification_source_missing")
+            from style_rotation.data.ingestion.lake import DockerVolumeBlobStore
+
+            DockerVolumeBlobStore().read(payload_hash)
+            resolved.append(
+                (row["snapshot_id"], row["artifact_id"], "current_proxy_classification_source")
+            )
         return tuple(resolved)
 
     @staticmethod
@@ -645,7 +736,8 @@ class CurrentSp500MembershipRepository:
         for row in connection.execute(select(_LISTING)).mappings():
             listing_map.setdefault(row["security_sid"], []).append(dict(row))
         resolved: list[tuple[CurrentSp500Constituent, uuid.UUID, uuid.UUID]] = []
-        through = evidence.as_of_session + timedelta(days=1)
+        observed_listing_day = evidence.listing_observed_session or evidence.as_of_session
+        through = observed_listing_day + timedelta(days=1)
         for item in evidence.constituents:
             by_cusip = cusip_map.get(item.cusip, set())
             by_symbol = symbol_map.get(item.yahoo_symbol, set())
@@ -677,18 +769,36 @@ class CurrentSp500MembershipRepository:
                 if row["venue_mic"] == item.venue_mic
                 and row["currency"] == item.currency
                 and row["calendar_key"] == "XNYS"
-                and (row["valid_to"] is None or evidence.as_of_session < row["valid_to"])
+                and (row["valid_to"] is None or observed_listing_day < row["valid_to"])
             ]
             if len(exact_listings) > 1:
                 raise ValueError(f"multiple authoritative current Listings: {item.yahoo_symbol}")
             if exact_listings:
                 listing_sid = exact_listings[0]["listing_sid"]
+                require_reviewed_listing_change(
+                    connection,
+                    security_sid,
+                    listing_sid,
+                    listing_map.get(security_sid, []),
+                    candidate_venue=item.venue_mic,
+                    candidate_currency=item.currency,
+                    known_at=evidence.knowledge_cutoff_at,
+                )
             else:
-                valid_from = evidence.as_of_session
+                valid_from = observed_listing_day
                 listing_sid = uuid.uuid5(
                     uuid.NAMESPACE_URL,
                     f"MigratoryBird-v0.24:listing:{security_sid}:{item.venue_mic}:"
                     f"{item.currency}:XNYS",
+                )
+                require_reviewed_listing_change(
+                    connection,
+                    security_sid,
+                    listing_sid,
+                    listing_map.get(security_sid, []),
+                    candidate_venue=item.venue_mic,
+                    candidate_currency=item.currency,
+                    known_at=evidence.knowledge_cutoff_at,
                 )
                 connection.execute(
                     insert(_LISTING).values(
@@ -724,13 +834,33 @@ class CurrentSp500MembershipRepository:
                 ("yahoo_yfinance", "acquisition_symbol_current", item.yahoo_symbol),
             )
             for provider_key, identifier_type, value in identifiers:
+                overlaps = [
+                    row
+                    for row in identifier_rows
+                    if row["provider_key"] == provider_key
+                    and row["identifier_type"] == identifier_type
+                    and row["identifier_value"] == value
+                    and (row["valid_from"] is None or row["valid_from"] < through)
+                    and (row["valid_to"] is None or row["valid_to"] > observed_listing_day)
+                ]
+                if overlaps:
+                    if any(
+                        row["security_sid"] != security_sid
+                        or row["listing_sid"] not in (None, listing_sid)
+                        for row in overlaps
+                    ):
+                        raise ValueError("current_identifier_overlap_conflict:" + value)
+                    # Re-observation changes source evidence, not the identity
+                    # interval. Keep the original interval and its evidence;
+                    # the new membership artifact retains the new source receipt.
+                    continue
                 semantic = {
                     "security_sid": security_sid,
                     "listing_sid": listing_sid,
                     "provider_key": provider_key,
                     "identifier_type": identifier_type,
                     "identifier_value": value,
-                    "valid_from": evidence.as_of_session,
+                    "valid_from": observed_listing_day,
                     "valid_to": through,
                     "membership_evidence_fingerprint": evidence.fingerprint,
                 }
@@ -755,7 +885,7 @@ class CurrentSp500MembershipRepository:
                             provider_key=provider_key,
                             identifier_type=identifier_type,
                             identifier_value=value,
-                            valid_from=evidence.as_of_session,
+                            valid_from=observed_listing_day,
                             valid_to=through,
                             evidence_fingerprint=fingerprint,
                         )
@@ -834,6 +964,63 @@ def _parse_state_street_rows(payload: bytes) -> tuple[date, tuple[dict[str, str]
         if any(mapped.values()):
             holdings.append(mapped)
     return as_of, tuple(holdings)
+
+
+def listing_directory_session(*payloads):
+    """Directory timestamp is an observation date, never a historical effective date."""
+    dates = set()
+    for payload in payloads:
+        match = re.search(rb"File Creation Time: (\d{8})", payload)
+        if match:
+            dates.add(datetime.strptime(match[1].decode(), "%m%d%Y").date())
+    if len(dates) > 1:
+        raise ValueError("listing_directory_observation_dates_differ")
+    return next(iter(dates), None)
+
+
+def require_reviewed_listing_change(
+    connection,
+    security_sid,
+    listing_sid,
+    existing,
+    *,
+    candidate_venue=None,
+    candidate_currency="USD",
+    known_at=None,
+):
+    """Do not publish a new conflicting primary listing then break all readers."""
+    if any(
+        r.get("market_key", "US") != "US"
+        or r.get("currency", candidate_currency) != candidate_currency
+        or r.get("calendar_key", "XNYS") != "XNYS"
+        for r in existing
+        if r["venue_mic"] != "UNRESOLVED"
+    ):
+        raise ValueError("current_listing_change_market_currency_mismatch")
+    others = [
+        r
+        for r in existing
+        if r["listing_sid"] != listing_sid and r["venue_mic"] not in {"UNRESOLVED", candidate_venue}
+    ]
+    if not others:
+        return
+    reviewed = set(
+        connection.execute(
+            text(
+                "SELECT from_listing_sid,to_listing_sid FROM catalog.listing_transition "
+                "WHERE security_sid=:sid AND (:known IS NULL OR known_at<=:known)"
+            ),
+            dict(sid=security_sid, known=known_at),
+        ).all()
+    )
+    connected = {listing_sid}
+    while True:
+        more = {node for edge in reviewed if set(edge) & connected for node in edge}
+        if more <= connected:
+            break
+        connected |= more
+    if any(r["listing_sid"] not in connected for r in others):
+        raise ValueError("current_listing_change_requires_dated_review:" + str(security_sid))
 
 
 def _parse_listing_directories(

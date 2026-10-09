@@ -85,9 +85,7 @@ def test_model_calendar_uses_common_cn_venue_sessions_and_latest_close() -> None
     first = context.window.first_factor_ready_session
     second = first + timedelta(days=1)
     first_close = pd.Timestamp(first).tz_localize("UTC") + pd.Timedelta(hours=7)
-    second_early = pd.Timestamp(second).tz_localize("UTC") + pd.Timedelta(
-        hours=6, minutes=59
-    )
+    second_early = pd.Timestamp(second).tz_localize("UTC") + pd.Timedelta(hours=6, minutes=59)
     second_close = pd.Timestamp(second).tz_localize("UTC") + pd.Timedelta(hours=7)
     calendar = pd.DataFrame(
         {
@@ -314,8 +312,14 @@ def test_exact_feature_target_batch_is_shared_across_model_members(tmp_path: Pat
 
     assert ridge.stats.shared_batch_reused is False
     assert ols.stats.shared_batch_reused is True
-    assert ols.training_context.features is ridge.training_context.features
-    assert ols.training_context.target_values is ridge.training_context.target_values
+    np.testing.assert_array_equal(ols.training_context.features, ridge.training_context.features)
+    np.testing.assert_array_equal(
+        ols.training_context.target_values, ridge.training_context.target_values
+    )
+    assert not np.shares_memory(ols.training_context.features, ridge.training_context.features)
+    assert not np.shares_memory(
+        ols.training_context.target_values, ridge.training_context.target_values
+    )
     assert ols.training_context.training_context_id != ridge.training_context.training_context_id
 
 
@@ -415,17 +419,14 @@ def test_target_cohort_is_frozen_but_outcome_can_cross_membership_exit(
     assert context.target_values is not None
     assert context.target_missing_reasons is not None
     exiting_item = next(
-        item
-        for item in inputs.context.security_asset_states
-        if item.effective_to is not None
+        item for item in inputs.context.security_asset_states if item.effective_to is not None
     )
     exiting = str(exiting_item.security_sid)
     assert exiting_item.effective_to is not None
     membership_exit_ordinal = context.sessions.index(exiting_item.effective_to)
     observation_ordinal = membership_exit_ordinal - 3
-    exiting_observation = (
-        (context.row_session_ordinals == observation_ordinal)
-        & (context.row_security_sids.astype(str) == exiting)
+    exiting_observation = (context.row_session_ordinals == observation_ordinal) & (
+        context.row_security_sids.astype(str) == exiting
     )
     assert exiting_observation.sum() == 1
     assert np.isfinite(context.target_values[exiting_observation]).all()
@@ -474,17 +475,17 @@ def test_missing_post_exit_price_uses_complete_lifecycle_outcome_only(
     event = inputs.context.lifecycle_events[0]
     membership_exit_ordinal = context.sessions.index(event.effective_session)
     observation_ordinal = membership_exit_ordinal - 3
-    selected = (
-        (context.row_session_ordinals == observation_ordinal)
-        & (context.row_security_sids.astype(str) == str(event.security_sid))
+    selected = (context.row_session_ordinals == observation_ordinal) & (
+        context.row_security_sids.astype(str) == str(event.security_sid)
     )
 
     assert selected.sum() == 1
     assert np.isfinite(context.target_values[selected]).all()
     assert pd.isna(context.target_missing_reasons[selected]).all()
-    assert context.target_maturity_ordinals[selected].item() > context.target_exit_ordinals[
-        selected
-    ].item()
+    assert (
+        context.target_maturity_ordinals[selected].item()
+        > context.target_exit_ordinals[selected].item()
+    )
     exact_exit = context.sessions[context.target_exit_ordinals[selected].item()]
     execution = inputs.execution_market()
     assert execution.loc[
@@ -498,26 +499,29 @@ def test_incomplete_post_exit_outcome_is_excluded_without_horizon_shift(
 ) -> None:
     inputs = _inputs(member_exit_ordinal=103, drop_post_exit=True)
     inputs, signals, signal_id = _security_signals(tmp_path, inputs=inputs)
-    context = ModelRuntime().run(
-        inputs,
-        signals,
-        ModelRunRequest(
-            "ridge.incomplete-outcome.v1",
-            "ridge_cross_sectional_regression",
-            (signal_id,),
-            target_key="forward_rank_h5",
-            training_preset_key="expanding_daily_ridge_alpha1_v1",
-        ),
-    ).training_context
+    context = (
+        ModelRuntime()
+        .run(
+            inputs,
+            signals,
+            ModelRunRequest(
+                "ridge.incomplete-outcome.v1",
+                "ridge_cross_sectional_regression",
+                (signal_id,),
+                target_key="forward_rank_h5",
+                training_preset_key="expanding_daily_ridge_alpha1_v1",
+            ),
+        )
+        .training_context
+    )
     exiting_item = next(
         item for item in inputs.context.security_asset_states if item.effective_to is not None
     )
     assert exiting_item.effective_to is not None
     membership_exit_ordinal = context.sessions.index(exiting_item.effective_to)
     observation_ordinal = membership_exit_ordinal - 3
-    selected = (
-        (context.row_session_ordinals == observation_ordinal)
-        & (context.row_security_sids.astype(str) == str(exiting_item.security_sid))
+    selected = (context.row_session_ordinals == observation_ordinal) & (
+        context.row_security_sids.astype(str) == str(exiting_item.security_sid)
     )
 
     assert np.isnan(context.target_values[selected]).all()
@@ -706,9 +710,7 @@ def _inputs(
     drop_post_exit: bool = False,
 ) -> ResolvedRunInputs:
     sessions = pd.bdate_range("2024-01-02", periods=230)
-    member_exit = (
-        sessions[member_exit_ordinal].date() if member_exit_ordinal is not None else None
-    )
+    member_exit = sessions[member_exit_ordinal].date() if member_exit_ordinal is not None else None
     pool = _pool(
         sessions[0].date(),
         sessions[-1].date(),
@@ -772,15 +774,10 @@ def _inputs(
         market = market.loc[
             ~(
                 market["security_sid"].astype(str).eq(str(source_sid))
-                & (
-                    pd.to_datetime(market["session_date"]).dt.date
-                    >= member_exit
-                )
+                & (pd.to_datetime(market["session_date"]).dt.date >= member_exit)
             )
         ].copy()
-    benchmark = market.loc[
-        market["security_sid"] == str(context.available_security_sids[0])
-    ].copy()
+    benchmark = market.loc[market["security_sid"] == str(context.available_security_sids[0])].copy()
     selection = market
     if member_exit is not None:
         exiting = next(

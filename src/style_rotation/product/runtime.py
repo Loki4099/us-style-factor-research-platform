@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 import pandas as pd
 from pydantic import TypeAdapter
-from sqlalchemy import Engine, insert, select, update
+from sqlalchemy import Engine, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
 from style_rotation.catalog.research_methods import current_research_method_registry
@@ -135,6 +135,7 @@ class ProductRecommendationService:
         product_root: Path,
         production_refresh: ProductionCurrentRefreshBoundary | None = None,
         framework_sessions: FrameworkSessionService | None = None,
+        unified_framework_inputs: bool = False,
     ) -> None:
         self._engine = engine
         self._compiler = compiler
@@ -144,6 +145,9 @@ class ProductRecommendationService:
         self._product_root = product_root.resolve()
         self._production_refresh = production_refresh
         self._framework_sessions = framework_sessions
+        if unified_framework_inputs and engine.url.database != "style_rotation_v030_candidate":
+            raise ValueError("unified_product_inputs_require_candidate")
+        self._unified_framework_inputs = unified_framework_inputs
         self._lock = threading.RLock()
 
     def active_product_keys(self) -> tuple[str, ...]:
@@ -173,6 +177,15 @@ class ProductRecommendationService:
             if "framework_selection" in binding.configuration:
                 from style_rotation.product.framework_recommendation import run_framework_due
 
+                if self._engine.url.database == "style_rotation_v030_candidate":
+                    from style_rotation.product.run_revision import product_execution
+
+                    with product_execution(self._engine, binding) as owner:
+                        self._run_owner = owner
+                        try:
+                            return run_framework_due(self, binding)
+                        finally:
+                            self._run_owner = None
                 return run_framework_due(self, binding)
             from style_rotation.config.runtime_release import runtime_contract_release
 
@@ -361,6 +374,19 @@ class ProductRecommendationService:
         configuration = row["resolved_configuration"]
         if not isinstance(configuration, dict):
             raise ProductRecommendationError("product_configuration_is_invalid")
+        if (
+            self._engine.url.database == "style_rotation_v030_candidate"
+            and "research_framework_selection" in configuration
+        ):
+            from style_rotation.data.investment_scope import ProductInvestmentScopes
+
+            # Product scope must survive the temporary research session.
+            ProductInvestmentScopes(self._engine).validate(row["product_version_id"])
+        from style_rotation.product.execution_binding import execution_configuration
+
+        configuration = execution_configuration(
+            self._engine, row["product_version_id"], configuration
+        )
         return _ProductBinding(
             product_key=str(row["product_key"]),
             product_version_id=cast(uuid.UUID, row["product_version_id"]),
@@ -474,7 +500,19 @@ class ProductRecommendationService:
         *,
         decision_session: date,
         asset_pool_revision_id: uuid.UUID,
+        input_document: dict[str, object] | None = None,
     ) -> tuple[uuid.UUID, bool]:
+        if input_document is not None:
+            from style_rotation.product.run_revision import start_revision
+
+            return start_revision(
+                self._engine,
+                binding,
+                decision_session=decision_session,
+                asset_pool_revision_id=asset_pool_revision_id,
+                input_document=input_document,
+                lease_owner=getattr(self, "_run_owner", None),
+            )
         fingerprint = sha256_hexdigest(
             {
                 "schema": "migratory_bird.product_run.v0.24",
@@ -495,6 +533,11 @@ class ProductRecommendationService:
                     .where(
                         _RUN.c.product_version_id == binding.product_version_id,
                         _RUN.c.decision_session == decision_session,
+                        *(
+                            [text("input_document IS NULL")]
+                            if self._engine.url.database == "style_rotation_v030_candidate"
+                            else []
+                        ),
                     )
                     .with_for_update()
                 )
@@ -675,6 +718,12 @@ class ProductRecommendationService:
             f"{recommendation.recommendation_fingerprint}",
         )
         with self._engine.begin() as connection:
+            candidate = self._engine.url.database == "style_rotation_v030_candidate"
+            if candidate:
+                connection.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
+                    dict(key=f"product-publish:{binding.product_version_id}"),
+                )
             for model_state_record in model_states:
                 model_state_id = uuid.uuid5(
                     uuid.NAMESPACE_URL,
@@ -705,8 +754,11 @@ class ProductRecommendationService:
                 .on_conflict_do_nothing(
                     index_elements=[_RECOMMENDATION.c.recommendation_fingerprint]
                 )
-            )
-            if inserted.rowcount:
+                .returning(_RECOMMENDATION.c.product_recommendation_id)
+            ).scalar_one_or_none()
+            # psycopg may report rowcount=-1; use explicit RETURNING to tell a
+            # new immutable recommendation from an already published one.
+            if inserted is not None:
                 connection.execute(
                     insert(_MEMBER),
                     [
@@ -726,6 +778,16 @@ class ProductRecommendationService:
                 .mappings()
                 .one_or_none()
             )
+            revision = False
+            if candidate:
+                from style_rotation.product.run_revision import require_revision_base
+
+                revision = require_revision_base(
+                    connection,
+                    product_run_id,
+                    head["product_recommendation_id"] if head is not None else None,
+                    lease_owner=getattr(self, "_run_owner", None),
+                )
             now = datetime.now(UTC)
             if head is None:
                 connection.execute(
@@ -743,11 +805,13 @@ class ProductRecommendationService:
                         == head["product_recommendation_id"]
                     )
                 ).scalar_one()
-                if recommendation.decision_session == current_session:
+                if recommendation.decision_session == current_session and not revision:
                     raise ProductRecommendationError(
                         "product_same_session_recommendation_conflicts"
                     )
-                if recommendation.decision_session > current_session:
+                if recommendation.decision_session > current_session or (
+                    revision and recommendation.decision_session == current_session
+                ):
                     connection.execute(
                         update(_HEAD)
                         .where(_HEAD.c.product_version_id == binding.product_version_id)
@@ -882,7 +946,14 @@ class ProductRecommendationService:
         with self._engine.begin() as connection:
             connection.execute(
                 update(_RUN)
-                .where(_RUN.c.product_run_id == product_run_id)
+                .where(
+                    _RUN.c.product_run_id == product_run_id,
+                    *(
+                        [_RUN.c.lease_owner == self._run_owner]
+                        if getattr(self, "_run_owner", None)
+                        else []
+                    ),
+                )
                 .values(
                     status="failed",
                     finished_at=datetime.now(UTC),

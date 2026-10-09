@@ -165,6 +165,12 @@ def main() -> int:
         )
     )
 
+    from style_rotation.data.rate_publication import publish_rate_location
+
+    publish_rate_location(
+        engine, args.data_root or output_root, output_root,
+        revision_id, manifest.revision_fingerprint,
+    )
     asset_pools = AssetPoolService(engine)
     activated: dict[str, str] = {}
     channels = () if args.dataset_only else (
@@ -284,6 +290,7 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path("data/v024/reference-rate"),
     )
+    parser.add_argument("--data-root", type=Path, help="Shared consumer object root")
     parser.add_argument("--start", type=date.fromisoformat, default=date(1981, 9, 1))
     parser.add_argument("--end", type=date.fromisoformat, default=date.today())
     return parser

@@ -413,3 +413,23 @@ test.each([false, true])("framework version is independent of legacy timing avai
   expect(calls.some(call => call.url.endsWith("/product-timing"))).toBe(false);
   expect(screen.queryByText("当前择时绑定与所选版本不同，请切换到当前产品版本。")).not.toBeInTheDocument();
 });
+
+
+test("candidate exclusion reasons explain qualification separately from ranking", async () => {
+  installApi();
+  const original = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    if (String(input).startsWith(`/api/v2/current/products/${PRODUCT_KEY}?`)) {
+      const body = await response.json();
+      if (body.current_recommendation) {
+        const member = body.current_recommendation.members.find((m: {selected: boolean}) => !m.selected);
+        if (member) member.missing_reason = "factor_history_not_ready";
+      }
+      return Response.json(body);
+    }
+    return response;
+  });
+  render(<App />);
+  expect(await screen.findByText("因子所需有效历史不足")).toBeInTheDocument();
+});

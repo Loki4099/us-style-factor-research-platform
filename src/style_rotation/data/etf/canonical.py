@@ -43,13 +43,10 @@ def parse_yahoo_chart_snapshot(
     security_sid: str,
     listing_sid: str,
     payload_sha256: str,
-    incomplete_bar_policy: Literal["block_snapshot", "exclude_observation"] = (
-        "block_snapshot"
-    ),
-    invalid_bar_policy: Literal["block_snapshot", "exclude_observation"] = (
-        "block_snapshot"
-    ),
+    incomplete_bar_policy: Literal["block_snapshot", "exclude_observation"] = ("block_snapshot"),
+    invalid_bar_policy: Literal["block_snapshot", "exclude_observation"] = ("block_snapshot"),
     coordinate_required_start: date | None = None,
+    listing_start: date | None = None,
 ) -> ParsedCanonicalSnapshot:
     """Parse one frozen Yahoo chart body without fill, repair, or NAV substitution."""
     actual_hash = hashlib.sha256(payload).hexdigest()
@@ -99,6 +96,34 @@ def parse_yahoo_chart_snapshot(
         raise ValueError(f"Yahoo chart contains no market bars for {symbol}")
     if dates != sorted(dates) or len(dates) != len(set(dates)):
         raise ValueError(f"Yahoo chart dates are not unique and sorted for {symbol}")
+    boundary_findings = []
+    if listing_start is not None:
+        boundary = listing_start.isoformat()
+        keep = [i for i, day in enumerate(dates) if day >= boundary]
+        excluded_dates = [day for day in dates if day < boundary]
+        excluded_actions = sorted(day for day in actions_by_date if day < boundary)
+        if excluded_dates or excluded_actions:
+            boundary_findings.append(
+                dict(
+                    severity="warning",
+                    rule_code="outside_listing_history_excluded",
+                    symbol=symbol,
+                    listing_start=boundary,
+                    excluded_bar_count=len(excluded_dates),
+                    excluded_start=min(excluded_dates) if excluded_dates else None,
+                    excluded_end=max(excluded_dates) if excluded_dates else None,
+                    excluded_action_dates=excluded_actions,
+                    resolution="raw_retained_not_valid_for_this_listing",
+                )
+            )
+        dates = [dates[i] for i in keep]
+        required_arrays = {
+            name: [values[i] for i in keep] for name, values in required_arrays.items()
+        }
+        provider_adjclose = [provider_adjclose[i] for i in keep]
+        actions_by_date = {day: value for day, value in actions_by_date.items() if day >= boundary}
+        if not dates:
+            raise ValueError("Yahoo chart has no bars within listing history")
     action_dates_without_bars = sorted(
         event_date
         for event_date in actions_by_date
@@ -112,7 +137,7 @@ def parse_yahoo_chart_snapshot(
     split_factors = _future_split_factors(dates, actions_by_date)
     snapshot_id = source_snapshot_id(payload_sha256)
     observations: list[dict[str, Any]] = []
-    findings: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = boundary_findings
     used_action_dates: set[str] = set()
 
     with localcontext() as context:
@@ -157,18 +182,14 @@ def parse_yahoo_chart_snapshot(
                 open_value, high_value, close_value
             ):
                 if invalid_bar_policy == "block_snapshot":
-                    raise ValueError(
-                        f"Yahoo OHLC geometry is invalid for {symbol}/{session_date}"
-                    )
+                    raise ValueError(f"Yahoo OHLC geometry is invalid for {symbol}/{session_date}")
                 findings.append(
                     {
                         "severity": "warning",
                         "rule_code": "provider_ohlc_geometry_invalid_excluded_no_fill",
                         "symbol": symbol,
                         "session_date": session_date,
-                        "resolution": (
-                            "observation_absent_from_canonical_and_production_history"
-                        ),
+                        "resolution": ("observation_absent_from_canonical_and_production_history"),
                     }
                 )
                 continue
@@ -208,9 +229,7 @@ def parse_yahoo_chart_snapshot(
             findings.append(
                 {
                     "severity": "warning",
-                    "rule_code": (
-                        "leading_distribution_coordinate_candidate_excluded"
-                    ),
+                    "rule_code": ("leading_distribution_coordinate_candidate_excluded"),
                     "symbol": symbol,
                     "session_date": removed["session_date"],
                     "resolution": "raw_action_retained_candidate_not_used_as_anchor",

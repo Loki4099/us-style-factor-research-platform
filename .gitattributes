@@ -17,3 +17,6 @@
 v*/**/*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol
 v*/contract_release.*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol
 reports/**/*.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol
+
+# Current release fingerprint also binds exact bytes.
+src/style_rotation/config/current_release.json -text whitespace=blank-at-eol,space-before-tab,cr-at-eol

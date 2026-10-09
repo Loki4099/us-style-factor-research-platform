@@ -35,7 +35,7 @@ _HEAD = V024_METADATA.tables["product.recommendation_head"]
 _RUN = V024_METADATA.tables["ops.product_run"]
 _SECURITY = V024_METADATA.tables["catalog.security"]
 
-LifecycleState = Literal["not_activated", "active", "suspended"]
+LifecycleState = Literal["not_activated", "active", "suspended", "invalidated"]
 RecommendationState = Literal["current", "degraded", "unavailable"]
 
 
@@ -360,6 +360,10 @@ class ProductManagementService:
     ) -> ProductLifecycleResult:
         if expected_generation < 0:
             raise ProductManagementError("product_deployment_generation_is_invalid")
+        from style_rotation.product.validity import record_invalidations, require_valid_product
+
+        record_invalidations(self._engine)
+        require_valid_product(self._engine, product_version_id)
         now = datetime.now(UTC)
         with self._engine.begin() as connection:
             definition = (
@@ -384,8 +388,11 @@ class ProductManagementService:
             if version is None:
                 raise ProductManagementError("product_version_not_found")
             from style_rotation.config.runtime_release import runtime_contract_release
-            if (runtime_contract_release().manifest.contract_version == "0.25.0"
-                and "framework_selection" not in version["resolved_configuration"]):
+
+            if (
+                runtime_contract_release().manifest.contract_version == "0.25.0"
+                and "framework_selection" not in version["resolved_configuration"]
+            ):
                 raise ProductManagementError("historical_product_requires_framework_redeployment")
             promotion = version["resolved_configuration"].get("rotation_promotion", {})
             if promotion.get("deployment_grade") == "RESEARCH_ONLY":
@@ -618,9 +625,15 @@ class ProductManagementService:
             LifecycleState,
             "not_activated" if deployment is None else deployment["lifecycle_state"],
         )
+        from style_rotation.product.validity import invalidation_reasons
+
+        invalid = invalidation_reasons(self._engine, selected["product_version_id"])
+        if invalid:
+            lifecycle = "invalidated"
+            evidence = tuple(evidence) + invalid
         if head is None:
             recommendation_state: RecommendationState = "unavailable"
-        elif unresolved_failure:
+        elif unresolved_failure or invalid:
             recommendation_state = "degraded"
         else:
             recommendation_state = "current"
@@ -703,6 +716,7 @@ class ProductManagementService:
                     .order_by(_MEMBER.c.member_role, _MEMBER.c.member_key)
                 ).mappings()
             )
+            symbols = _dated_symbols(connection, member_rows, row["decision_session"])
             result.append(
                 ProductRecommendationSnapshot(
                     product_recommendation_id=row["product_recommendation_id"],
@@ -719,7 +733,12 @@ class ProductManagementService:
                     product_model_state_id=row["product_model_state_id"],
                     strategy_identity=row["strategy_identity"],
                     warning_codes=_canonical_strings(row["warning_codes"]),
-                    members=tuple(_member_snapshot(item) for item in member_rows),
+                    members=tuple(
+                        _member_snapshot(
+                            {**item, "display_symbol": symbols.get(item["security_sid"])}
+                        )
+                        for item in member_rows
+                    ),
                 )
             )
         return tuple(result)
@@ -769,7 +788,8 @@ def _member_snapshot(row: object) -> ProductRecommendationMemberSnapshot:
         member_key=str(value["member_key"]),
         security_sid=cast(uuid.UUID | None, value["security_sid"]),
         security_key=security_key,
-        symbol=(None if security_key is None else security_key.removeprefix("v024:").upper()),
+        symbol=value.get("display_symbol")
+        or (None if security_key is None else security_key.removeprefix("v024:").upper()),
         name=cast(str | None, value["name"]),
         rank=cast(int | None, value["rank"]),
         score=None if score is None else float(cast(float, score)),
@@ -1070,3 +1090,24 @@ def _has_newer_failure(
         )
         is not None
     )
+
+
+def _dated_symbols(connection, members, day):
+    from sqlalchemy import or_
+
+    identifiers = V024_METADATA.tables["catalog.identifier_interval"]
+    ids = {m["security_sid"] for m in members if m["security_sid"] is not None}
+    if not ids:
+        return {}
+    rows = connection.execute(
+        select(identifiers.c.security_sid, identifiers.c.identifier_value).where(
+            identifiers.c.security_sid.in_(ids),
+            identifiers.c.identifier_type == "provider_symbol",
+            or_(identifiers.c.valid_from.is_(None), identifiers.c.valid_from <= day),
+            or_(identifiers.c.valid_to.is_(None), identifiers.c.valid_to > day),
+        )
+    )
+    choices = {}
+    for sid, symbol in rows:
+        choices.setdefault(sid, set()).add(symbol)
+    return {sid: next(iter(values)) for sid, values in choices.items() if len(values) == 1}

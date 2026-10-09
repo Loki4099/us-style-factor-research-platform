@@ -289,7 +289,10 @@ class DatasetContract(StrictModel):
 class DataContractsCatalog(StrictModel):
     framework_inputs: FrameworkInputPolicy | FactorOwnedInputPolicy | None = None
     schema_version: Literal[
-        "v0.24.data_contracts.v4", "v0.25.data_contracts.v1", "v0.26.data_contracts.v1"
+        "v0.24.data_contracts.v4",
+        "v0.25.data_contracts.v1",
+        "v0.26.data_contracts.v1",
+        "v0.30.data_contracts.v1",
     ]
     contract_kind: Literal["data_contracts"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")

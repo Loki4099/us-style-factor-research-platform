@@ -42,7 +42,15 @@ def framework_router(
     def market(channel: str, security_sid: UUID) -> AssetMarketView:
         actor()
         svc = runtime()
-        return read_asset_market(svc.pools, svc.data_root, channel, security_sid)
+        return read_asset_market(
+            svc.pools,
+            svc.data_root,
+            channel,
+            security_sid,
+            assets=(
+                svc.contexts._unified_assets if getattr(svc, "unified_inputs", False) else None
+            ),
+        )
 
     @router.get("/source-readiness/{channel}")
     def source_readiness(channel: str, http_request: Request) -> dict[str, str]:
@@ -50,6 +58,21 @@ def framework_router(
         svc = runtime()
         try:
             pool = svc.pools.resolve(profile="research_backtest", activation_channel=channel)
+            if getattr(svc, "unified_inputs", False):
+                from style_rotation.data.manual_selection import pool_asset_identities
+
+                identities = pool_asset_identities(svc.contexts._unified_assets, pool)
+                if not identities:
+                    raise ValueError("source_asset_catalog_empty")
+                svc.pools.verify_dependencies(
+                    pool, data_root=svc.data_root, excluded_roles=frozenset({"valuation_market"})
+                )
+                return {
+                    "status": "ready",
+                    "channel": channel,
+                    "validation_scope": "catalog_and_reference_locations",
+                    "configuration_validation": "required",
+                }
             svc.pools.verify_dependencies(pool, data_root=svc.data_root)
             return {"status": "ready", "channel": channel}
         except (ValueError, LookupError, OSError) as error:
@@ -65,6 +88,13 @@ def framework_router(
         actor()
         svc = runtime()
         try:
+            if getattr(svc, "unified_inputs", False):
+                from style_rotation.experiment.unified_inputs import (
+                    resolve_unified_framework_inputs,
+                )
+
+                resolve_unified_framework_inputs(svc, request)
+                return {"status": "valid"}
             window, _, _ = svc._resolve_window(request)
             from style_rotation.catalog.factor_selection import FactorExperimentSelection
 
@@ -103,6 +133,13 @@ def framework_router(
             return runtime().window(request)
         except (ValueError, LookupError) as error:
             reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
+            if reason.startswith("data_publication_not_ready"):
+                return error_response(
+                    http_request,
+                    status_code=503,
+                    code="framework_data_unavailable",
+                    details={"reason": reason},
+                )
             return error_response(  # type: ignore[return-value]
                 http_request,
                 status_code=422,
@@ -117,7 +154,12 @@ def framework_router(
             return runtime().compile(request, actor=actor())
         except (ValueError, LookupError) as error:
             reason = public_diagnostic_summary(str(error)) or "framework_configuration_invalid"
-            if reason.startswith("Dataset ") or reason == "dataset_manifest_missing":
+            if (
+                reason.startswith(
+                    ("Dataset ", "data_publication_not_ready", "signal_fact_projection_not_ready")
+                )
+                or reason == "dataset_manifest_missing"
+            ):
                 return error_response(  # type: ignore[return-value]
                     http_request,
                     status_code=503,
@@ -138,7 +180,14 @@ def framework_router(
     @router.post("/tasks", response_model=FrameworkTask, status_code=202)
     def submit(request: FrameworkSubmit) -> FrameworkTask:
         mutation()
-        return runtime().submit(request, actor=actor())
+        try:
+            return runtime().submit(request, actor=actor())
+        except LookupError as error:
+            if str(error).startswith("data_publication_not_ready"):
+                from fastapi import HTTPException
+
+                raise HTTPException(503, "data_publication_not_ready") from error
+            raise
 
     @router.get("/tasks", response_model=list[FrameworkTask])
     def tasks() -> list[FrameworkTask]:

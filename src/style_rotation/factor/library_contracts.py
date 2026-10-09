@@ -324,7 +324,10 @@ class FactorRegistry(StrictModel):
     catalog: FactorCatalogContract | None = Field(default=None, exclude_if=lambda v: v is None)
     framework_inputs: FrameworkInputPolicy | FactorOwnedInputPolicy | None = None
     schema_version: Literal[
-        "v0.24.factor_registry.v4", "v0.25.factor_registry.v1", "v0.26.factor_registry.v1"
+        "v0.24.factor_registry.v4",
+        "v0.25.factor_registry.v1",
+        "v0.26.factor_registry.v1",
+        "v0.30.factor_registry.v1",
     ]
     contract_kind: Literal["factors"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -345,7 +348,9 @@ class FactorRegistry(StrictModel):
 
     @model_validator(mode="after")
     def validate_registry(self) -> Self:
-        if (self.schema_version == "v0.26.factor_registry.v1") != (self.catalog is not None):
+        if (self.schema_version in {"v0.26.factor_registry.v1", "v0.30.factor_registry.v1"}) != (
+            self.catalog is not None
+        ):
             raise ValueError("factor_catalog_schema_generation_mismatch")
         if self.catalog is not None:
             definitions = {d.definition_id: d for d in self.definitions}
@@ -362,7 +367,8 @@ class FactorRegistry(StrictModel):
                 ):
                     raise ValueError("factor_catalog_cannot_relabel_existing_formula")
                 fields = {
-                    str(n.params["field_key"]) for n in walk_expression(definition.raw_expression)
+                    str(n.params["field_key"])
+                    for n in walk_expression(definition.raw_expression)
                     if n.op == "Field"
                 }
                 if {i.field_key for i in entry.inputs} != fields:

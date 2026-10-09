@@ -7,16 +7,15 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from threading import RLock
 
 import pandas as pd
-from sqlalchemy import Engine, and_, insert, select
+from sqlalchemy import Engine, and_, select
 from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.engine import RowMapping
 
-from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.revision.contracts import (
     DatasetRevisionManifest,
     DatasetRevisionPartition,
@@ -88,6 +87,7 @@ class DatasetRevisionReader:
         *,
         data_contract_sha256: str,
         maximum_verified_objects: int = 512,
+        maximum_payload_bytes: int = 0,
     ) -> None:
         if maximum_verified_objects < 1:
             raise ValueError("Verified object cache must be positive")
@@ -98,6 +98,10 @@ class DatasetRevisionReader:
         self._verified_objects: OrderedDict[tuple[str, int, int, str], None] = OrderedDict()
         self._manifest_cache: dict[tuple[uuid.UUID, str, str], DatasetRevisionManifest] = {}
         self._lock = RLock()
+        self._maximum_payload_bytes = maximum_payload_bytes
+        self._payload_bytes = 0
+        self._payloads = OrderedDict()
+        self._validated_payloads = OrderedDict()
 
     def verify_location(
         self, *, dataset_revision_id: uuid.UUID, revision_fingerprint: str, data_root: Path
@@ -105,7 +109,8 @@ class DatasetRevisionReader:
         """Check registered manifest identity and availability before configuration use."""
         self._resolve_location(
             dataset_revision_id=dataset_revision_id,
-            revision_fingerprint=revision_fingerprint, data_root=data_root,
+            revision_fingerprint=revision_fingerprint,
+            data_root=data_root,
         )
 
     def read(
@@ -131,7 +136,7 @@ class DatasetRevisionReader:
                 raise ValueError("Dataset locator manifest differs from PostgreSQL revision")
             with self._lock:
                 self._manifest_cache[cache_key] = manifest
-        plan = plan_dataset_revision_read(manifest, read_request)
+        plan = _plan_dataset_revision_read(manifest, read_request, revision_fingerprint)
         database_keys = self._database_partition_keys(
             dataset_revision_id=dataset_revision_id,
             manifest=manifest,
@@ -145,7 +150,112 @@ class DatasetRevisionReader:
             request=read_request,
             plan=plan,
             verifier=self._verify_object,
+            payload_reader=(
+                lambda path, partition, manifest, projection: self._read_payload(
+                    path, partition, manifest, projection, read_request.subject_keys
+                )
+            )
+            if self._maximum_payload_bytes
+            else None,
         )
+
+    def verify_slice(self, *, dataset_revision_id, revision_fingerprint, data_root, request):
+        """Recheck immutable cached-derived inputs without decoding the same Parquet rows."""
+        location = self._resolve_location(
+            dataset_revision_id=dataset_revision_id,
+            revision_fingerprint=revision_fingerprint,
+            data_root=data_root,
+        )
+        key = (dataset_revision_id, revision_fingerprint, location.manifest_hash)
+        with self._lock:
+            manifest = self._manifest_cache.get(key)
+        if manifest is None:
+            manifest = load_dataset_revision_manifest(location.manifest_path)
+            if manifest.revision_fingerprint != revision_fingerprint:
+                raise ValueError("Dataset locator manifest differs from PostgreSQL revision")
+            with self._lock:
+                self._manifest_cache[key] = manifest
+        plan = _plan_dataset_revision_read(manifest, request, revision_fingerprint)
+        if (
+            self._database_partition_keys(
+                dataset_revision_id=dataset_revision_id, manifest=manifest, plan=plan
+            )
+            != plan.partition_keys
+        ):
+            raise ValueError("Dataset partition plan differs between PostgreSQL and manifest")
+        selected = set(plan.partition_keys)
+        for partition in manifest.partitions:
+            if partition.partition_key in selected:
+                self._verify_object(
+                    _confined_path(location.object_root.resolve(), partition.relative_object_path),
+                    partition,
+                )
+
+    def _read_payload(self, path, partition, manifest, projection, subject_keys=()):
+        # Caller verifies the file first. Stat and content identity prevent reuse
+        # after modification; cache is bounded and never changes frozen references.
+        from style_rotation.runtime.integrity import file_identity
+
+        key = (
+            str(path),
+            file_identity(path),
+            partition.payload_hash,
+            tuple(projection or ()),
+            manifest.subject_identity,
+            manifest.time_axis,
+            partition.row_count,
+            partition.subject_keys,
+            partition.year,
+        )
+        validation_key = key
+        key = (*key, tuple(subject_keys))
+        with self._lock:
+            cached = self._payloads.get(key)
+            if cached is not None:
+                self._payloads.move_to_end(key)
+                return cached[0]
+        with self._lock:
+            axes_verified = validation_key in self._validated_payloads
+            if axes_verified:
+                self._validated_payloads.move_to_end(validation_key)
+        if subject_keys and axes_verified:
+            # Whole-partition axes were validated against this exact manifest and
+            # file identity. The caller still verifies bytes before every read.
+            # Push down the subject predicate instead of decoding every asset
+            # again after the bounded payload cache evicts a shared partition.
+            payload = pd.read_parquet(
+                path,
+                columns=list(projection) if projection else None,
+                filters=[(manifest.subject_identity, "in", list(subject_keys))],
+            )
+            value = (
+                payload,
+                pd.DatetimeIndex(pd.to_datetime(payload[manifest.time_axis])),
+                payload[manifest.subject_identity].astype(str),
+            )
+        else:
+            value = _read_validated_payload(path, partition, manifest, projection)
+            with self._lock:
+                self._validated_payloads[validation_key] = None
+                while len(self._validated_payloads) > self._maximum_verified_objects:
+                    self._validated_payloads.popitem(last=False)
+        if subject_keys:
+            payload, times, subjects = value
+            selected = subjects.isin(subject_keys)
+            value = (payload.loc[selected].copy(), times[selected], subjects.loc[selected].copy())
+        size = int(value[0].memory_usage(deep=True).sum()) + int(value[2].memory_usage(deep=True))
+        if size <= self._maximum_payload_bytes:
+            with self._lock:
+                # Concurrent reads can have populated the same immutable object.
+                previous = self._payloads.pop(key, None)
+                if previous is not None:
+                    self._payload_bytes -= previous[1]
+                self._payloads[key] = (value, size)
+                self._payload_bytes += size
+                while self._payload_bytes > self._maximum_payload_bytes:
+                    _, (_, removed) = self._payloads.popitem(last=False)
+                    self._payload_bytes -= removed
+        return value
 
     def _resolve_location(
         self,
@@ -155,6 +265,17 @@ class DatasetRevisionReader:
         data_root: Path,
     ) -> _DatasetLocation:
         root = data_root.resolve()
+        if self._engine.dialect.name == "postgresql":
+            from sqlalchemy import text
+
+            with self._engine.connect() as c:
+                if c.scalar(text("SELECT to_regclass('data.dataset_retirement')")) and c.scalar(
+                    text(
+                        "SELECT EXISTS(SELECT 1 FROM data.dataset_retirement WHERE dataset_revision_id=:r)"
+                    ),
+                    dict(r=dataset_revision_id),
+                ):
+                    raise LookupError("dataset_retired_to_lake_explicit_replay_required")
         with self._engine.connect() as connection:
             identity = (
                 connection.execute(
@@ -170,8 +291,7 @@ class DatasetRevisionReader:
                         _ATTESTATION,
                         and_(
                             _ATTESTATION.c.dataset_key == _DEFINITION.c.dataset_key,
-                            _ATTESTATION.c.data_contract_sha256
-                            == self._data_contract_sha256,
+                            _ATTESTATION.c.data_contract_sha256 == self._data_contract_sha256,
                         ),
                     )
                     .where(_REVISION.c.dataset_revision_id == dataset_revision_id)
@@ -181,32 +301,23 @@ class DatasetRevisionReader:
             )
             locator_row = (
                 connection.execute(
-                    select(_LOCATOR).where(
-                        _LOCATOR.c.dataset_revision_id == dataset_revision_id
-                    )
+                    select(_LOCATOR).where(_LOCATOR.c.dataset_revision_id == dataset_revision_id)
                 )
                 .mappings()
                 .one_or_none()
             )
-        locator: dict[str, object] | None = (
-            None if locator_row is None else dict(locator_row)
-        )
+        locator: dict[str, object] | None = None if locator_row is None else dict(locator_row)
         if identity is None:
             raise LookupError(
                 "Dataset revision is absent or lacks current Data Contract attestation"
             )
         if (
             identity["revision_fingerprint"] != revision_fingerprint
-            or identity["definition_fingerprint"]
-            != identity["dataset_definition_fingerprint"]
+            or identity["definition_fingerprint"] != identity["dataset_definition_fingerprint"]
         ):
             raise ValueError("Dataset revision or contract attestation identity differs")
         if locator is None:
-            locator = self._discover_and_register_location(
-                dataset_revision_id=dataset_revision_id,
-                revision_fingerprint=revision_fingerprint,
-                data_root=root,
-            )
+            raise LookupError("dataset_locator_missing_explicit_publication_required")
         if (
             locator["revision_fingerprint"] != revision_fingerprint
             or locator["storage_backend"] != "local_filesystem"
@@ -224,58 +335,6 @@ class DatasetRevisionReader:
             manifest_hash=manifest_hash,
         )
 
-    def _discover_and_register_location(
-        self,
-        *,
-        dataset_revision_id: uuid.UUID,
-        revision_fingerprint: str,
-        data_root: Path,
-    ) -> dict[str, object]:
-        matches = tuple(
-            path.resolve()
-            for path in data_root.rglob(f"{revision_fingerprint}.json")
-            if path.parent.name == "manifests"
-        )
-        if len(matches) != 1:
-            raise LookupError(
-                "Dataset manifest must resolve exactly once before locator registration"
-            )
-        manifest_path = matches[0]
-        manifest = load_dataset_revision_manifest(manifest_path)
-        if manifest.revision_fingerprint != revision_fingerprint:
-            raise ValueError("Discovered Dataset manifest identity differs")
-        object_root = (manifest_path.parent.parent / "objects").resolve()
-        if not object_root.is_relative_to(data_root) or not object_root.is_dir():
-            raise ValueError("Discovered Dataset object root escapes or is missing")
-        manifest_hash = _file_sha256(manifest_path)
-        document = {
-            "dataset_revision_id": dataset_revision_id,
-            "revision_fingerprint": revision_fingerprint,
-            "storage_backend": "local_filesystem",
-            "manifest_uri": manifest_path.relative_to(data_root).as_posix(),
-            "manifest_hash": manifest_hash,
-            "object_root_uri": object_root.relative_to(data_root).as_posix(),
-        }
-        row = {
-            **document,
-            "locator_fingerprint": sha256_hexdigest(document),
-            "registered_at": datetime.now(UTC),
-        }
-        with self._engine.begin() as connection:
-            existing = (
-                connection.execute(
-                    select(_LOCATOR).where(
-                        _LOCATOR.c.dataset_revision_id == dataset_revision_id
-                    )
-                )
-                .mappings()
-                .one_or_none()
-            )
-            if existing is None:
-                connection.execute(insert(_LOCATOR).values(**row))
-                return row
-            return dict(existing)
-
     def _database_partition_keys(
         self,
         *,
@@ -292,9 +351,7 @@ class DatasetRevisionReader:
         )
         if plan.subject_keys:
             query = query.where(
-                _PARTITION.c.subject_scope["subject_keys"].has_any(
-                    array(list(plan.subject_keys))
-                )
+                _PARTITION.c.subject_scope["subject_keys"].has_any(array(list(plan.subject_keys)))
             )
         with self._engine.connect() as connection:
             candidates = tuple(connection.execute(query).mappings())
@@ -316,27 +373,29 @@ class DatasetRevisionReader:
         return tuple(sorted(result))
 
     def _verify_object(self, path: Path, partition: DatasetRevisionPartition) -> None:
-        if not path.is_file() or path.stat().st_size != partition.byte_count:
-            raise ValueError(f"Dataset revision object size differs: {partition.partition_key}")
-        stat = path.stat()
-        key = (str(path), stat.st_size, stat.st_mtime_ns, partition.payload_hash)
-        with self._lock:
-            if key in self._verified_objects:
-                self._verified_objects.move_to_end(key)
-                return
-        if _file_sha256(path) != partition.payload_hash:
-            raise ValueError(f"Dataset revision object hash differs: {partition.partition_key}")
-        with self._lock:
-            self._verified_objects[key] = None
-            self._verified_objects.move_to_end(key)
-            while len(self._verified_objects) > self._maximum_verified_objects:
-                self._verified_objects.popitem(last=False)
+        from style_rotation.runtime.integrity import FILES
+
+        try:
+            FILES.verify(path, partition.payload_hash, size=partition.byte_count)
+        except ValueError as error:
+            if str(error) == "evidence_object_size_differs":
+                raise ValueError("Dataset revision object size differs") from error
+            if str(error) == "evidence_hash_differs":
+                raise ValueError("Dataset revision object hash differs") from error
+            raise
 
 
 def plan_dataset_revision_read(
     manifest: DatasetRevisionManifest,
     request: DatasetReadRequest,
 ) -> DatasetReadPlan:
+    return _plan_dataset_revision_read(manifest, request, manifest.revision_fingerprint)
+
+
+def _plan_dataset_revision_read(manifest, request, verified_fingerprint):
+    # Private reader manifests were hash-checked against PostgreSQL on load.
+    # Do not serialize the full market manifest again for each individual asset.
+    # The public planner still fingerprints caller-owned mutable nested payloads.
     start = request.start or manifest.coverage_start
     end = request.end or manifest.coverage_end
     if start < manifest.coverage_start or end > manifest.coverage_end:
@@ -355,13 +414,10 @@ def plan_dataset_revision_read(
         for partition in manifest.partitions
         if partition.coverage_start <= end
         and partition.coverage_end >= start
-        and (
-            not requested_subjects
-            or not requested_subjects.isdisjoint(partition.subject_keys)
-        )
+        and (not requested_subjects or not requested_subjects.isdisjoint(partition.subject_keys))
     )
     return DatasetReadPlan(
-        revision_fingerprint=manifest.revision_fingerprint,
+        revision_fingerprint=verified_fingerprint,
         partition_keys=tuple(item.partition_key for item in selected),
         requested_start=start,
         requested_end=end,
@@ -372,6 +428,22 @@ def plan_dataset_revision_read(
     )
 
 
+def _read_validated_payload(path, partition, manifest, projection):
+    payload = pd.read_parquet(path, columns=list(projection) if projection else None)
+    required = {manifest.subject_identity, manifest.time_axis}
+    if not required.issubset(payload.columns):
+        raise ValueError("Dataset revision partition is missing its declared axes")
+    if len(payload) != partition.row_count:
+        raise ValueError("Dataset revision partition row count differs")
+    payload_subjects = tuple(sorted(set(payload[manifest.subject_identity].astype(str).unique())))
+    if payload_subjects != partition.subject_keys:
+        raise ValueError("Dataset revision partition subject scope differs")
+    times = pd.DatetimeIndex(pd.to_datetime(payload[manifest.time_axis], errors="raise"))
+    if set(times.year.unique()) != {partition.year}:
+        raise ValueError("Dataset revision partition year scope differs")
+    return payload, times, payload[manifest.subject_identity].astype(str)
+
+
 def read_dataset_revision(
     *,
     object_root: Path,
@@ -379,6 +451,7 @@ def read_dataset_revision(
     request: DatasetReadRequest,
     plan: DatasetReadPlan | None = None,
     verifier: Callable[[Path, DatasetRevisionPartition], None] | None = None,
+    payload_reader=None,
 ) -> DatasetReadResult:
     resolved_plan = plan or plan_dataset_revision_read(manifest, request)
     by_key = {item.partition_key: item for item in manifest.partitions}
@@ -396,23 +469,14 @@ def read_dataset_revision(
         else:
             verifier(path, partition)
         verified += 1
-        payload = pd.read_parquet(path, columns=list(projection) if projection else None)
-        required = {manifest.subject_identity, manifest.time_axis}
-        if not required.issubset(payload.columns):
-            raise ValueError("Dataset revision partition is missing its declared axes")
-        if len(payload) != partition.row_count:
-            raise ValueError("Dataset revision partition row count differs")
-        payload_subjects = tuple(sorted(set(payload[manifest.subject_identity].astype(str))))
-        if payload_subjects != partition.subject_keys:
-            raise ValueError("Dataset revision partition subject scope differs")
-        times = pd.DatetimeIndex(pd.to_datetime(payload[manifest.time_axis], errors="raise"))
-        if set(times.year) != {partition.year}:
-            raise ValueError("Dataset revision partition year scope differs")
+        payload, times, subjects = (payload_reader or _read_validated_payload)(
+            path, partition, manifest, projection
+        )
         selector = (times >= pd.Timestamp(resolved_plan.requested_start)) & (
             times <= pd.Timestamp(resolved_plan.requested_end)
         )
         if request.subject_keys:
-            selector &= payload[manifest.subject_identity].astype(str).isin(request.subject_keys)
+            selector &= subjects.isin(request.subject_keys)
         if request.as_of is not None:
             cutoff_axis = manifest.availability_axis or manifest.time_axis
             if cutoff_axis not in payload.columns:
@@ -488,10 +552,11 @@ def _confined_path(root: Path, relative_value: str) -> Path:
 
 
 def _verify_file(path: Path, *, expected_hash: str) -> None:
+    from style_rotation.runtime.integrity import FILES
+
     if not path.is_file():
         raise ValueError("dataset_manifest_missing")
-    if _file_sha256(path) != expected_hash:
-        raise ValueError("Dataset manifest failed content verification")
+    FILES.verify(path, expected_hash)
 
 
 def _file_sha256(path: Path) -> str:

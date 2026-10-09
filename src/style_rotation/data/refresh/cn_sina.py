@@ -25,9 +25,7 @@ from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.refresh.cleaning import build_total_return_panel
 from style_rotation.data.refresh.planning import ProviderFetchRequest, ProviderRawResponse
 
-_HISTORY_URL = (
-    "https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
-)
+_HISTORY_URL = "https://finance.sina.com.cn/realstock/company/{symbol}/hisdata_klc2/klc_kl.js"
 _ACTION_URL = "https://finance.sina.com.cn/realstock/company/{symbol}/hfq.js"
 _ACTION_DOCUMENT = re.compile(r"=\s*(\{.*?\})\s*(?:/\*|$)", re.DOTALL)
 
@@ -139,6 +137,8 @@ def clean_akshare_sina_payload(
     history_payload = _response_bytes(responses, "history")
     action_payload = _response_bytes(responses, "actions")
     history = _decode_history(history_payload)
+    if "recent" in responses:
+        history = merge_recent_sina(history, _response_bytes(responses, "recent"))
     actions = _decode_actions(action_payload)
     return _canonicalize_sina_frames(
         history,
@@ -178,10 +178,9 @@ def _canonicalize_sina_frames(
     numeric_ohlc = rows[["open_raw", "high_raw", "low_raw", "close_raw"]]
     if numeric_ohlc.isna().any(axis=None) or (numeric_ohlc <= 0).any(axis=None):
         raise ValueError("Sina ETF history contains missing or nonpositive OHLC")
-    if (
-        (rows["high_raw"] < numeric_ohlc[["open_raw", "close_raw"]].max(axis=1)).any()
-        or (rows["low_raw"] > numeric_ohlc[["open_raw", "close_raw"]].min(axis=1)).any()
-    ):
+    if (rows["high_raw"] < numeric_ohlc[["open_raw", "close_raw"]].max(axis=1)).any() or (
+        rows["low_raw"] > numeric_ohlc[["open_raw", "close_raw"]].min(axis=1)
+    ).any():
         raise ValueError("Sina ETF history contains invalid OHLC geometry")
     if (rows["volume_raw"] < 0).any() or (rows["price_scale"] <= 0).any():
         raise ValueError("Sina ETF history contains invalid volume or split scale")
@@ -190,13 +189,9 @@ def _canonicalize_sina_frames(
         raise ValueError("Sina ETF cumulative cash action is not monotonic")
     rows["cash_dividend"] = rows["cash_dividend"].clip(lower=0.0)
     scale_ratio = rows["price_scale"] / rows["price_scale"].shift()
-    rows["split_ratio"] = (
-        scale_ratio.where((scale_ratio - 1.0).abs() > 1e-12, 0.0).fillna(0.0)
-    )
+    rows["split_ratio"] = scale_ratio.where((scale_ratio - 1.0).abs() > 1e-12, 0.0).fillna(0.0)
     for field in ("open", "high", "low", "close"):
-        rows[f"{field}_provider_split_normalized"] = (
-            rows[f"{field}_raw"] * rows["price_scale"]
-        )
+        rows[f"{field}_provider_split_normalized"] = rows[f"{field}_raw"] * rows["price_scale"]
     rows["volume_provider_split_normalized"] = rows["volume_raw"] / rows["price_scale"]
     rows["close_as_traded"] = rows["close_raw"]
     rows["capital_gain_distribution"] = 0.0
@@ -224,6 +219,9 @@ def _canonicalize_sina_frames(
         )
         for values in rows[list(fingerprint_fields)].itertuples(index=False, name=None)
     ]
+    from style_rotation.data.reviewed_actions import correct_canonical_actions
+
+    rows, _ = correct_canonical_actions(rows)
     panel = rows.set_index(["listing_sid", "session_date"]).sort_index()
     canonical = build_total_return_panel(panel)
     canonical.attrs["cleaning_findings"] = ()
@@ -304,13 +302,45 @@ def _decode_actions(payload: bytes) -> pd.DataFrame:
     required = ["effective_date", "price_scale", "cash_offset"]
     if not set(required).issubset(frame.columns):
         raise ValueError("Sina ETF action response has an unknown schema")
-    frame["effective_date"] = pd.to_datetime(
-        frame["effective_date"], errors="raise"
-    ).dt.normalize()
-    frame[["price_scale", "cash_offset"]] = frame[
-        ["price_scale", "cash_offset"]
-    ].apply(pd.to_numeric, errors="raise")
+    frame["effective_date"] = pd.to_datetime(frame["effective_date"], errors="raise").dt.normalize()
+    frame[["price_scale", "cash_offset"]] = frame[["price_scale", "cash_offset"]].apply(
+        pd.to_numeric, errors="raise"
+    )
     frame = frame.sort_values("effective_date", kind="mergesort")
     if frame["effective_date"].duplicated().any():
         raise ValueError("Sina ETF action response contains duplicate effective dates")
     return frame[required]
+
+
+def merge_recent_sina(history: pd.DataFrame, payload: bytes) -> pd.DataFrame:
+    """Append recent raw bars only after exact source-coordinate overlap checks."""
+    import numpy as np
+
+    match = re.search(r"=\s*\((\[.*\])\)\s*;?\s*$", payload.decode("utf-8"), re.DOTALL)
+    if match is None:
+        raise ValueError("sina_recent_envelope_invalid")
+    records = json.loads(match.group(1))
+    if not isinstance(records, list) or not records:
+        raise ValueError("sina_recent_rows_absent")
+    recent = pd.DataFrame(records).rename(
+        columns={
+            "day": "session_date",
+            **{k: k + "_raw" for k in ("open", "high", "low", "close", "volume")},
+        }
+    )
+    recent["session_date"] = pd.to_datetime(recent["session_date"], errors="raise").dt.normalize()
+    fields = [k + "_raw" for k in ("open", "high", "low", "close", "volume")]
+    for field in fields:
+        recent[field] = pd.to_numeric(recent[field], errors="raise")
+    if recent.session_date.duplicated().any():
+        raise ValueError("sina_recent_duplicate_session")
+    overlap = history.merge(recent, on="session_date", suffixes=("_history", "_recent"))
+    if len(overlap) < 3:
+        raise ValueError("sina_recent_insufficient_overlap")
+    for field in fields:
+        if not np.allclose(
+            overlap[field + "_history"], overlap[field + "_recent"], rtol=1e-6, atol=1e-5
+        ):
+            raise ValueError("sina_recent_overlap_differs:" + field)
+    tail = recent.loc[recent.session_date.gt(history.session_date.max()), ["session_date", *fields]]
+    return pd.concat([history, tail], ignore_index=True).sort_values("session_date")

@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import tempfile
+import uuid
 from collections import OrderedDict
 from collections.abc import Callable, MutableMapping
 from datetime import date
@@ -180,9 +181,7 @@ def publish_factor_partitions(
     years = pd.DatetimeIndex(frame["session_date"]).year
     if dataset_key == "factor_value_daily":
         security_ids = tuple(sorted(set(frame["security_sid"].astype(str))))
-        buckets = stable_factor_subject_buckets(
-            security_ids, bucket_count=security_bucket_count
-        )
+        buckets = stable_factor_subject_buckets(security_ids, bucket_count=security_bucket_count)
         scopes = tuple(sorted(set(buckets.values())))
     else:
         buckets = {}
@@ -282,9 +281,7 @@ def resolve_factor_revision(
             if decoded_partitions is not None:
                 decoded_partitions[cache_key] = payload
         sessions = pd.to_datetime(payload["session_date"], errors="raise").dt.date
-        local = payload.loc[
-            (sessions >= requested_start) & (sessions <= requested_end)
-        ]
+        local = payload.loc[(sessions >= requested_start) & (sessions <= requested_end)]
         if not local.empty:
             frames.append(local)
     if not frames:
@@ -349,9 +346,20 @@ def write_factor_manifest(path: Path, manifest: FactorDatasetRevisionManifest) -
         if existing != manifest:
             raise ValueError("Factor revision manifest identity collision")
         return
-    temporary = path.with_suffix(f".{os.getpid()}.tmp")
-    temporary.write_text(document, encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_suffix(f".{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(document, encoding="utf-8")
+        try:
+            # Atomic create-if-absent: another publisher must never be overwritten.
+            os.link(temporary, path)
+        except FileExistsError:
+            existing = FactorDatasetRevisionManifest.model_validate_json(
+                path.read_text(encoding="utf-8")
+            )
+            if existing != manifest:
+                raise ValueError("Factor revision manifest identity collision") from None
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load_factor_manifest(path: Path) -> FactorDatasetRevisionManifest:

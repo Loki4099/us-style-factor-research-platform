@@ -1,32 +1,34 @@
-# MigratoryBird · v0.26
+# MigratoryBird · v0.30
 
-当前唯一正式版本为 v0.26，入口 http://127.0.0.1:8000 。版本指针为 `src/style_rotation/config/current_release.json`，本机数据库和文件位置由 `deployment/active-runtime.json` 绑定。
+当前正式版本为 **v0.30.0**（v0.30首个正式版，2026-10-09）。第一阶段功能与正确性验收已在披露限制内通过；性能优化进入下一轮。运行入口 http://127.0.0.1:8000 。版本指针为 `src/style_rotation/config/current_release.json`，本机运行绑定在 `deployment/v030-runtime.json`，由 `deployment/active-runtime.json` 指定。
 
-活跃工作区：`C:\Dev\MigratoryBird`。OneDrive 原目录仅保留最新源码压缩包与迁移说明，不再作为开发或运行入口。详见 [工作区迁移](docs/workspace-migration-v026.md)。
+活跃代码仅位于 `C:/Dev/MigratoryBird`。OneDrive 原目录仅为源码交付快照，不作为开发或运行入口。
 
-## 启动与数据
+## 启动与存储
 
-启动现有 PostgreSQL 容器 `migratorybird-v025-p1-postgres` 后运行 `scripts/start-services.ps1`；停止使用 `scripts/stop-services.ps1`。容器名为沿用名称，当前数据库是 `style_rotation_v026_s6`，并非仍运行 v0.25。候选端口 8026 已退役，不再并行启动。
+启动 Docker Desktop 中现有 PostgreSQL 和原始湖容器后，运行 `scripts/start-services.ps1`；停止使用 `scripts/stop-services.ps1`。沿用 `migratorybird-v025-p1-postgres` 容器，唯一工作数据库为 `style_rotation_v030_candidate`，原始湖为 `migratorybird-data-lake`，文件位于 `C:/ProgramData/MigratoryBird/v030`。不要创建第二套数据库栈、定时 PowerShell 或新端口实例。
 
-正式文件位于 `%LOCALAPPDATA%/MigratoryBird/data/v026`，不在 OneDrive；旧数据库及 v025 文件仅保留作回退。AWS 与 SafeCapitAI 中央数据接入尚未实施。
+客户端服务管理一个隐藏更新器：按交易日历补追缺口，发布质量合格的资产事实，再推进产品推荐和滚动回测。关闭浏览器页面不会停止服务；关机、休眠或 Docker 停止期间不采集，恢复后补追。更新状态见 `/api/v2/data-freshness`。
 
-## 本版能力与边界
+## 当前数据与消费者
 
-因子直接选择、中文名称与中英文搜索；资产技术因子和市场技术因子分类；经典与 Qlib Alpha158 来源分组；多输入计算、市场信号向资产面板对齐；Ridge、LightGBM 与组合择时消费。共 220 个可选因子，15 条活动产品（8 条 A 股、7 条美股）。原研究因子已恢复，执行规则沿用已确认的 v0.25 规则，不宣称完全复现原研究。
+资产行情、历史成员、状态及参考序列各有唯一权威入口。实验与产品共用资产历史，采集和历史整理仅由维护侧执行。15条在用产品（8条A股、7条美股）采用当前发行的显式执行输入绑定；2条暂停父产品保持暂停。历史签署证据不回写，不得冒充按新数据计算的最新结果。
 
-产品目录默认显示活动产品。2 条停用内部父策略保留历史依赖；另 1 条无引用父策略已归档退役。最新推荐和固定研究回测是不同输出：持续净值尚未接通，图表明确显示截止日。普通实验任务仍为进程内状态，重启后不恢复计算；已保存产品和研究证据持久化。
+推荐信号日和最新估值日独立判断。实验临时存在，不承诺重启后恢复；永久产品及证据持久化。成员来源缺漏、上市前未核实前身数据和资产状态缺口必须披露，不能伪造价格或默认为退市。
 
-## 发布依据
+## 唯一计划与契约
 
-- [发布冻结与恢复](v0.26/RELEASE_FREEZE.md)
-- [最终业务契约](v0.26/FINAL_CONTRACT.md)
-- [机器契约清单](v0.26/contracts/contract_release.v0.26.0.json)
-- [S6 验收记录](v0.26/S6_ACCEPTANCE_AND_RELEASE.md)
+- 本机唯一主实施计划和恢复点：`docs/v0.30/IMPLEMENTATION_PLAN.md`（详细本机过程记录不随公开源码发行）
+- [统一资产数据契约](docs/v0.30/UNIFIED_DATA_CONTRACT.md)
+- [当前五组件机器契约](v0.30/contracts/contract_release.v0.30.0.json)
+- [正式版范围与验收摘要](docs/v0.30/RELEASE_v0.30.0.md)
 
-历史 v0.24/v0.25 契约、迁移和兼容读取仅为追溯与恢复保留，不是另一套当前系统。不要改写已发布证据的哈希或仅因版本号旧而删除数据库迁移。
+旧独立worker入口、旧工作库及工作目录按正式发行清单归档退役。保留的历史契约、迁移和产品签署证据是当前回归/审计依赖，不是另一套在线行情；禁止作为输入自动回退。SafeCapitAI及AWS数据库不属于本轮清退范围。
 
-## 验证
+## 开发检查
 
-设置 `PYTHONPATH=src;scripts` 后运行 `.venv/Scripts/python.exe -m pytest tests/unit`；前端运行 test、lint、build。正式运行核验使用 `scripts/verify_v026_frontend_products.py --port 8000`。数据库集成测试只使用独立测试库。
+设置 `PYTHONPATH=.;src;scripts`，使用 `.venv/Scripts/python.exe -B -m pytest tests/unit`。前端使用 `npm --prefix frontend test` 和 `npm --prefix frontend run build`。开发回归、API冒烟与正式全面验收分别记录，不能用单元通过代替15产品及中美实验的端到端验收。
 
-后续统一数据接入与持续净值进入下一阶段，不在 v0.26 冻结范围内。本机备份不等于异地备份。
+## 正式发行记录
+
+见 [v0.30.0 发布说明](docs/v0.30/RELEASE_v0.30.0.md)。内部数据库名 `style_rotation_v030_candidate` 和组合函数的 candidate 命名沿用已验收实现，不代表另有第二套工作库。

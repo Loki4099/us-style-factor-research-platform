@@ -508,6 +508,7 @@ def test_shared_input_cache_evicts_only_after_last_compilation_reference(service
 @pytest.mark.parametrize("missing_day", [None, date(2007, 1, 5)])
 def test_benchmark_subject_coverage_is_checked_before_submission(service, monkeypatch, missing_day):
     original = service.pools.load_dataset
+
     def load(pool, *, role, **kwargs):
         frame = original(pool, role=role, **kwargs)
         if role == "benchmark_market":
@@ -515,6 +516,7 @@ def test_benchmark_subject_coverage_is_checked_before_submission(service, monkey
             if missing_day:
                 frame = frame.loc[frame.session_date.dt.date != missing_day]
         return frame
+
     monkeypatch.setattr(service.pools, "load_dataset", load)
     automatic = request().model_copy(update={"start": None, "end": None})
     if missing_day:
@@ -525,3 +527,90 @@ def test_benchmark_subject_coverage_is_checked_before_submission(service, monkey
         assert service.window(automatic).history_start < date(2007, 1, 3)
         with pytest.raises(ValueError, match="framework_window_outside_ready_coverage:2007-01-03"):
             service.compile(request(), actor="one")
+
+
+def test_automatic_window_tracks_publications_and_keeps_submitted_evidence(service):
+    from dataclasses import replace
+
+    automatic = request().model_copy(update={"start": None, "end": None})
+    before = service.window(automatic)
+    full = service.pools.pool
+    # A shorter admitted release limits the default, even if files contain later bars.
+    service.pools.pool = replace(full, coverage_end=before.end.replace(day=before.end.day - 1))
+    earlier = service.window(automatic)
+    assert earlier.end < before.end
+    compiled = service.compile(automatic, actor="auto")
+    service.pools.pool = replace(full, asset_pool_revision_id=uuid4())
+    with pytest.raises(Exception, match="automatic_window_inputs_changed_recompile"):
+        service.submit(
+            FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="auto"
+        )
+    assert service.window(automatic).end == before.end
+    assert service.window(automatic).start == before.start
+
+
+def test_manual_window_retains_explicit_dates(service):
+    window = service.window(request())
+    assert window.start == request().start
+    assert window.end == request().end
+
+
+def test_automatic_submission_checks_unified_inputs_even_when_legacy_pool_is_unchanged(
+    service, monkeypatch
+):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from style_rotation.experiment.run_context import RunContextError
+
+    automatic = request().model_copy(update={"start": None, "end": None})
+    compiled = service.compile(automatic, actor="freshness")
+    plan = service.plans[compiled.compiled_id]
+    # Simulate a compiled unified context; rejection must precede task creation.
+    plan.resolved = replace(
+        plan.resolved, investment=SimpleNamespace(unified_valuation=("pinned",))
+    )
+
+    def changed(context):
+        raise RunContextError("run_context_unified_inputs_changed_recompile")
+
+    monkeypatch.setattr(service.contexts, "require_current_unified_inputs", changed)
+    with pytest.raises(RunContextError, match="unified_inputs_changed_recompile"):
+        service.submit(
+            FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()),
+            actor="freshness",
+        )
+    assert not service.task_plans
+
+
+def test_already_submitted_task_is_not_rebound_by_freshness_validation(service, monkeypatch):
+    automatic = request().model_copy(update={"start": None, "end": None})
+    compiled = service.compile(automatic, actor="frozen")
+    submission = FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4())
+    original = service.submit(submission, actor="frozen")
+
+    def forbidden(context):
+        raise AssertionError("idempotent submission must keep original inputs")
+
+    monkeypatch.setattr(service.contexts, "require_current_unified_inputs", forbidden)
+    assert service.submit(submission, actor="frozen").task_id == original.task_id
+    service.lane.submit(lambda: None).result(timeout=20)
+
+
+def test_detail_uses_light_provenance_without_expanding_context(service, monkeypatch):
+    from style_rotation.experiment.run_context import ResolvedRunContext
+
+    compiled = service.compile(request(), actor="one")
+    task = service.submit(
+        FrameworkSubmit(compiled_id=compiled.compiled_id, submission_key=uuid4()), actor="one"
+    )
+    service.lane.submit(lambda: None).result(timeout=20)
+    result = service.result(task.task_id, actor="one")
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("detail expanded complete context evidence")
+
+    monkeypatch.setattr(ResolvedRunContext, "evidence_document", forbidden)
+    detail = service.detail(task.task_id, result.paths[0].result_id, actor="one")
+    assert detail.provenance["full_evidence_available"]
+    assert "investment_context" not in detail.provenance

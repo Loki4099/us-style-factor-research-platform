@@ -760,7 +760,10 @@ class ResearchDefenseTimingPolicySeed(StrictModel):
 class ResearchMethodRegistry(StrictModel):
     framework_runtime: FrameworkResearchPolicy | FactorOwnedResearchPolicy | None = None
     schema_version: Literal[
-        "v0.24.research_methods.v8", "v0.25.research_methods.v1", "v0.26.research_methods.v1"
+        "v0.24.research_methods.v8",
+        "v0.25.research_methods.v1",
+        "v0.26.research_methods.v1",
+        "v0.30.research_methods.v1",
     ]
     contract_kind: Literal["research_methods"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -789,7 +792,9 @@ class ResearchMethodRegistry(StrictModel):
     def validate_registry(self) -> ResearchMethodRegistry:
         _unique("Market timing method", [item.method_key for item in self.market_timing_methods])
         if self.market_timing_methods and self.schema_version not in {
-            "v0.25.research_methods.v1", "v0.26.research_methods.v1",
+            "v0.25.research_methods.v1",
+            "v0.26.research_methods.v1",
+            "v0.30.research_methods.v1",
         }:
             raise ValueError("Market timing requires the new Research Method schema")
         _unique("Decision Schedule", [item.schedule_key for item in self.decision_schedules])

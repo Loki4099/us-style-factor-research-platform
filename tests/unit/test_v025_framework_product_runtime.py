@@ -9,6 +9,8 @@ from tests.unit.test_v025_framework_session import service as service
 
 
 def runtime(service, monkeypatch):
+    monkeypatch.setattr("style_rotation.product.validity.record_invalidations", lambda engine: 0)
+    monkeypatch.setattr("style_rotation.product.validity.require_valid_product", lambda *args: None)
     draft = request()
     window, start, end = service._resolve_window(draft)
     resolve = service.resolver.resolve
@@ -72,7 +74,8 @@ def test_framework_recommendation_keeps_unscored_investment_members(service, mon
         branch["frequencies"] = ["daily"]
     doc["investment"]["selection"] = {"mode": "all_pool", "subject_keys": []}
     doc["branches"][1]["signals"]["sources"][0]["selection"] = {
-        "mode": "all_pool", "subject_keys": []
+        "mode": "all_pool",
+        "subject_keys": [],
     }
     binding.configuration["framework_selection"] = doc
     absent_sid = str(investment.context.available_security_sids[0])
@@ -96,3 +99,32 @@ def test_framework_recommendation_keeps_unscored_investment_members(service, mon
     assert missing.score is None and missing.rank is None
     assert missing.missing_reason == "insufficient_history"
     assert missing.target_weight == 0 and not missing.selected
+
+
+def test_candidate_input_change_during_preparation_cannot_publish(service, monkeypatch):
+    from style_rotation.product import run_revision
+
+    runner, binding = runtime(service, monkeypatch)
+    runner._engine = SimpleNamespace(url=SimpleNamespace(database="style_rotation_v030_candidate"))
+    snapshots = iter(({"heads": ["old"]}, {"heads": ["new"]}))
+    monkeypatch.setattr(run_revision, "candidate_inputs", lambda engine, **kwargs: next(snapshots))
+    result = run_framework_due(runner, binding)
+    assert result.status == "failed"
+    assert result.failure_code == "framework_product_inputs_changed_during_run"
+    runner._persist_recommendation.assert_not_called()
+    runner._fail_run.assert_called_once()
+    assert runner._start_run.call_args.kwargs["input_document"]["catalog"] == {"heads": ["old"]}
+
+
+def test_candidate_framework_passes_versioned_inputs_to_revision_run(service, monkeypatch):
+    from style_rotation.product import run_revision
+
+    runner, binding = runtime(service, monkeypatch)
+    runner._engine = SimpleNamespace(url=SimpleNamespace(database="style_rotation_v030_candidate"))
+    monkeypatch.setattr(run_revision, "candidate_inputs", lambda engine, **kwargs: {"heads": ["fixed"]})
+    result = run_framework_due(runner, binding)
+    assert result.status == "completed", runner._fail_run.call_args
+    document = runner._start_run.call_args.kwargs["input_document"]
+    assert document["catalog"] == {"heads": ["fixed"]}
+    assert document["investment_context"]
+    assert document["resolved_sources"]

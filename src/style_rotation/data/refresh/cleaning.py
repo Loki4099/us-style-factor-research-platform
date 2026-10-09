@@ -19,6 +19,8 @@ def clean_yahoo_chart_payload(
     exclude_incomplete_observations: bool = False,
     exclude_invalid_observations: bool = False,
     coordinate_required_start: date | None = None,
+    listing_start: date | None = None,
+    distributions=(),
 ) -> pd.DataFrame:
     """Clean one Listing's exact Yahoo chart response into the canonical axis."""
 
@@ -29,26 +31,23 @@ def clean_yahoo_chart_payload(
         listing_sid=listing_sid,
         payload_sha256=hashlib.sha256(payload).hexdigest(),
         incomplete_bar_policy=(
-            "exclude_observation"
-            if exclude_incomplete_observations
-            else "block_snapshot"
+            "exclude_observation" if exclude_incomplete_observations else "block_snapshot"
         ),
         invalid_bar_policy=(
-            "exclude_observation"
-            if exclude_invalid_observations
-            else "block_snapshot"
+            "exclude_observation" if exclude_invalid_observations else "block_snapshot"
         ),
         coordinate_required_start=coordinate_required_start,
+        listing_start=listing_start,
     )
     rows: list[dict[str, object]] = []
     for item in parsed.rows:
         if item["total_return_index"] is None:
             raise ValueError("Yahoo chart has a broken total-return action chain")
         provider = item["provider_split_normalized_ohlcv"]
-        distributions = item["cash_distributions"]
+        cash_distributions = item["cash_distributions"]
         split = item["split_event"]
         assert isinstance(provider, dict)
-        assert isinstance(distributions, dict)
+        assert isinstance(cash_distributions, dict)
         assert isinstance(split, dict)
         rows.append(
             {
@@ -63,8 +62,8 @@ def clean_yahoo_chart_payload(
                 "close_as_traded": item["raw_as_traded_ohlcv"]["close"],
                 "provider_adj_close_evidence": item["provider_adj_close"],
                 "volume_provider_split_normalized": provider["volume"],
-                "cash_dividend": distributions["dividend"],
-                "capital_gain_distribution": distributions["capital_gain"],
+                "cash_dividend": cash_distributions["dividend"],
+                "capital_gain_distribution": cash_distributions["capital_gain"],
                 "split_ratio": split["ratio"],
                 "source_as_of_at": as_of_at,
                 "source_row_fingerprint": item["row_fingerprint"],
@@ -90,6 +89,10 @@ def clean_yahoo_chart_payload(
     frame[list(numeric)] = frame[list(numeric)].apply(pd.to_numeric, errors="coerce")
     frame = frame.set_index(["listing_sid", "session_date"]).sort_index()
     cleaned = build_total_return_panel(frame)
+    if distributions:
+        from style_rotation.data.security_distribution import apply_distribution_facts
+        cleaned = apply_distribution_facts(cleaned.reset_index(), distributions).set_index(
+            ["listing_sid", "session_date"]).sort_index()
     cleaned.attrs["cleaning_findings"] = parsed.findings
     return cleaned
 
@@ -110,9 +113,78 @@ def merge_canonical_increment(
         "session_date",
     ):
         raise ValueError("parent canonical panel has an invalid index")
-    retained = parent.loc[~parent.index.isin(combined_updates.index)]
-    merged = pd.concat([retained, combined_updates]).sort_index()
-    return build_total_return_panel(merged)
+    # Only a changed listing needs a return-chain rebuild. Volume corrections
+    # alter facts/provenance, not prices; a new tail uses one existing anchor.
+    from style_rotation.data.market_numeric import numeric_equal
+
+    derived = ("period_return", "total_return_index", "adjustment_factor",
+               "open_adj", "high_adj", "low_adj", "close_adj")
+    economic = ("open_provider_split_normalized", "high_provider_split_normalized",
+                "low_provider_split_normalized", "close_provider_split_normalized",
+                "close_as_traded", "cash_dividend", "capital_gain_distribution", "split_ratio",
+                "security_distribution_value")
+    facts = (*economic, "volume_provider_split_normalized")
+    parents = {str(k): g for k, g in parent.groupby(level="listing_sid", sort=False)}
+    results = []
+    counters = dict(reused_listing_count=0, appended_listing_count=0,
+                    volume_corrected_listing_count=0, rebuilt_listing_count=0)
+    for sid, update in combined_updates.groupby(level="listing_sid", sort=False):
+        old = parents.pop(str(sid), None)
+        if old is None or not set(derived) <= set(old):
+            results.append(build_total_return_panel(update))
+            counters["rebuilt_listing_count"] += 1
+            continue
+        common = old.index.intersection(update.index)
+        new = update.loc[~update.index.isin(old.index)]
+        changed = set()
+        for column in facts:
+            if column not in old or column not in update:
+                if column == "security_distribution_value":
+                    present = update if column in update else old
+                    if column in present and present.loc[common, column].fillna(0).ne(0).any():
+                        changed.add(column)
+                continue
+            left, right = old.loc[common, column], update.loc[common, column]
+            if not numeric_equal(column, left.fillna(0) if column == "security_distribution_value" else left,
+                                 right.fillna(0) if column == "security_distribution_value" else right):
+                changed.add(column)
+        inserted = not new.empty and new.index.get_level_values("session_date").min() <= (
+            old.index.get_level_values("session_date").max()
+        )
+        if not len(common) or inserted or changed.intersection(economic):
+            retained = old.loc[~old.index.isin(update.index)]
+            results.append(build_total_return_panel(pd.concat([retained, update]).sort_index()))
+            counters["rebuilt_listing_count"] += 1
+            continue
+        result = old.copy()
+        if changed:
+            # Retain exact old price coordinates and update only genuinely changed
+            # facts. New source times must not rewrite every unchanged overlap row.
+            for key in common:
+                if not numeric_equal("volume_provider_split_normalized",
+                                     old.loc[key, "volume_provider_split_normalized"],
+                                     update.loc[key, "volume_provider_split_normalized"]):
+                    for column in ("volume_provider_split_normalized", "source_as_of_at",
+                                   "source_row_fingerprint"):
+                        if column in update:
+                            result.loc[key, column] = update.loc[key, column]
+            counters["volume_corrected_listing_count"] += 1
+        if not new.empty:
+            anchor = result.sort_index().iloc[-1:]
+            tail = build_total_return_panel(pd.concat([anchor, new]).sort_index())
+            scale = float(anchor.iloc[0].total_return_index)
+            for column in derived[1:]:
+                tail[column] = tail[column] * scale
+            result = pd.concat([result, tail.iloc[1:]]).sort_index()
+            counters["appended_listing_count"] += 1
+        elif not changed:
+            counters["reused_listing_count"] += 1
+        results.append(result)
+    counters["reused_listing_count"] += len(parents)
+    results.extend(parents.values())
+    merged = pd.concat(results).sort_index()
+    merged.attrs["incremental_maintenance"] = counters
+    return merged
 
 
 def build_total_return_panel(frame: pd.DataFrame) -> pd.DataFrame:
@@ -145,6 +217,9 @@ def build_total_return_panel(frame: pd.DataFrame) -> pd.DataFrame:
             if len(security_sids) != 1:
                 raise ValueError(f"Listing {listing_sid} maps to multiple Security identities")
         result = calculate_total_return_ohlc(
+            base_session_is_anchor=True,
+            security_distribution_value=(listing["security_distribution_value"].fillna(0.0)
+                if "security_distribution_value" in listing else None),
             open_price=pd.to_numeric(
                 listing["open_provider_split_normalized"], errors="coerce"
             ).to_numpy(),

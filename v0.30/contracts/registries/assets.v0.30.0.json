@@ -1,0 +1,935 @@
+{
+  "consumption_profiles": [
+    {
+      "activation_semantics": "immutable_pinned_revision",
+      "allowed_consumers": [
+        "factor",
+        "signal",
+        "model",
+        "strategy",
+        "backtest"
+      ],
+      "data_time_semantics": "event_time_and_knowledge_time_are_separate_and_every_run_pins_exact_input_revisions",
+      "forbidden_consumers": [
+        "unqualified_live_product_execution"
+      ],
+      "key": "research_backtest",
+      "membership_semantics": "point_in_time_membership_or_evidence_backed_historical_reconstruction_with_bias_disclosure",
+      "purpose": "Reproducible historical research and backtests using frozen inputs and historically valid population semantics.",
+      "quality_priority": "historical_validity_population_integrity_and_reproducibility",
+      "requirements": [
+        "no_current_membership_substitution_for_historical_population",
+        "expected_sessions_are_evaluated_per_listing_validity_and_membership_interval",
+        "continuous_usable_history_is_published_as_an_objective_fact_without_a_fixed_warmup",
+        "experiment_selection_and_legal_start_are_never_decided_by_the_asset_layer",
+        "every_input_revision_and_availability_policy_is_frozen",
+        "retrospective_or_reconstructed_inputs_are_explicitly_classified_and_disclosed",
+        "later_corrections_create_new_revisions_and_never_mutate_pinned_history"
+      ]
+    },
+    {
+      "activation_semantics": "rolling_compare_and_swap_head",
+      "allowed_consumers": [
+        "current_product_input",
+        "monitoring",
+        "current_recommendation"
+      ],
+      "data_time_semantics": "latest_observation_and_ingestion_time_with_per_category_freshness_and_staleness_policy",
+      "forbidden_consumers": [
+        "historical_population_backtest",
+        "research_backtest_without_requalification"
+      ],
+      "key": "production_current",
+      "membership_semantics": "latest_evidence_backed_current_membership_at_the_activation_cutoff",
+      "purpose": "Current operational data and product inputs maintained by incremental automatic refresh with explicit freshness objectives.",
+      "quality_priority": "freshness_current_operability_and_safe_degradation",
+      "requirements": [
+        "automatic_refresh_health_and_last_success_are_observable",
+        "freshness_and_maximum_staleness_are_defined_per_bound_data_category",
+        "latest_completed_session_is_present_for_each_currently_eligible_listing",
+        "current_history_coverage_and_continuity_are_exposed_without_assuming_a_product_lookback",
+        "product_specific_computation_readiness_is_decided_after_the_exact_product_dependencies_are_known",
+        "partial_provider_failure_is_explicit_and_never_silently_filled",
+        "historical_point_in_time_claim_is_forbidden_unless_independently_proved",
+        "a_rolling_head_never_mutates_an_already_published_revision"
+      ]
+    }
+  ],
+  "contract_kind": "assets",
+  "contract_version": "0.30.0",
+  "data_binding_policy": {
+    "binding_shape": "generic_dataset_role_to_exact_revision",
+    "contract_authority": "data_contracts_component",
+    "cross_profile_reuse": "allowed_only_after_independent_quality_assessment_for_each_profile",
+    "fixed_market_only_release_columns": "forbidden",
+    "new_category_rule": "publish_versioned_category_schema_and_quality_policy_then_bind_revision",
+    "required_coordinates": [
+      "data_binding_set_id",
+      "dataset_role",
+      "data_category",
+      "dataset_key",
+      "dataset_revision_id",
+      "usage_profile",
+      "quality_assessment_id"
+    ],
+    "unsupported_category_rule": "retain_raw_evidence_but_forbid_activation"
+  },
+  "downstream_output": {
+    "asset_layer_forbidden_decisions": [
+      "selected_security_subset",
+      "factor_warmup",
+      "model_readiness",
+      "strategy_breadth",
+      "requested_start",
+      "legal_experiment_window"
+    ],
+    "configuration_readiness_owner": "research_methods_component_and_experiment_runtime",
+    "downstream_fail_closed": "missing_inactive_wrong_profile_or_nonpassing_revision_rejects_execution",
+    "downstream_quality_recheck": "forbidden_rely_on_pinned_profile_passed_asset_pool_revision",
+    "out_of_scope_semantics": "row_absent_not_missing",
+    "production_boundary": "profile_passed_current_rows_intersected_with_current_eligibility_snapshot",
+    "production_subject_identity": "security_sid",
+    "production_to_research_fallback": "forbidden",
+    "required_lineage": [
+      "asset_pool_revision_id",
+      "data_binding_set_id",
+      "quality_gate_id"
+    ],
+    "research_computation_history_boundary": "profile_passed_data_rows_for_securities_reached_by_the_pinned_membership_revision_with_listing_and_lifecycle_validity",
+    "research_population_boundary": "time_local_membership_intersected_with_exact_research_asset_state_intervals",
+    "research_subject_identity": "security_sid"
+  },
+  "entities": [
+    {
+      "database_table": "catalog.security",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Permanent economic-security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Stable human-readable internal key; never a provider ticker.",
+          "name": "security_key",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Display name from the activated master-data revision.",
+          "name": "name",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Open operational execution family such as stock or etf. Detailed economic classifications never belong in this field and never decide runtime legality.",
+          "name": "instrument_family",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Lifecycle status supported by evidence.",
+          "name": "status",
+          "nullable": false
+        }
+      ],
+      "key": "security",
+      "primary_key": [
+        "security_sid"
+      ],
+      "storage": "postgresql_identity",
+      "temporal_policy": "immutable_identity_mutable_facts_are_revisioned"
+    },
+    {
+      "database_table": "catalog.listing",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Permanent listing-occurrence identity.",
+          "name": "listing_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Economic Security represented by the Listing.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Canonical operational market namespace used to select market-specific calendars and execution rules; it is not descriptive research metadata.",
+          "name": "market_key",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "ISO market identifier code or a versioned declared venue identifier when ISO MIC is unavailable.",
+          "name": "venue_mic",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "ISO quote currency.",
+          "name": "currency",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Trading-calendar identity resolved through a bound calendar Dataset revision.",
+          "name": "calendar_key",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Inclusive first supported session; null means unproved, not unbounded.",
+          "name": "valid_from",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Exclusive end; null means no evidenced end in this revision.",
+          "name": "valid_to",
+          "nullable": true
+        }
+      ],
+      "key": "listing",
+      "primary_key": [
+        "listing_sid"
+      ],
+      "storage": "postgresql_identity",
+      "temporal_policy": "half_open_validity_interval"
+    },
+    {
+      "database_table": "catalog.identifier_interval",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable identifier-interval row identity.",
+          "name": "identifier_interval_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Resolved Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Resolved Listing when the identifier is listing-specific.",
+          "name": "listing_sid",
+          "nullable": true
+        },
+        {
+          "data_type": "string",
+          "description": "Provider namespace from a versioned source definition.",
+          "name": "provider_key",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Ticker, FIGI, ISIN, CUSIP, or another declared identifier kind.",
+          "name": "identifier_type",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Provider-visible identifier value.",
+          "name": "identifier_value",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Inclusive start supported by evidence.",
+          "name": "valid_from",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Exclusive end supported by evidence.",
+          "name": "valid_to",
+          "nullable": true
+        },
+        {
+          "data_type": "sha256",
+          "description": "Identity evidence binding.",
+          "name": "evidence_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "identifier_interval",
+      "primary_key": [
+        "identifier_interval_id"
+      ],
+      "storage": "postgresql_versioned_metadata",
+      "temporal_policy": "half_open_non_overlapping_per_provider_identifier"
+    },
+    {
+      "database_table": "catalog.universe_definition",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Versioned universe-definition identity.",
+          "name": "universe_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Stable logical universe key; the actual members remain revision data.",
+          "name": "universe_key",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Fixed, current, PIT, or reconstructed membership semantics.",
+          "name": "membership_mode",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "Source, derivation, effective-time, knowledge-time, and disclosure rules.",
+          "name": "methodology_document",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Canonical methodology fingerprint.",
+          "name": "methodology_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "universe_definition",
+      "primary_key": [
+        "universe_definition_id"
+      ],
+      "storage": "postgresql_versioned_metadata",
+      "temporal_policy": "immutable_versioned_methodology"
+    },
+    {
+      "database_table": "data.universe_membership_interval",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Exact immutable membership revision.",
+          "name": "membership_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Universe methodology used to derive membership.",
+          "name": "universe_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Resolved Security member.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Inclusive first member session.",
+          "name": "effective_from",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Exclusive end; null only for an open evidenced interval.",
+          "name": "effective_to",
+          "nullable": true
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "When this membership fact was knowable under the declared knowledge class.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Provider PIT, evidence-backed reconstruction, current snapshot, or fixed membership.",
+          "name": "knowledge_class",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Exact source-row or derivation evidence.",
+          "name": "source_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "universe_membership_interval",
+      "primary_key": [
+        "membership_revision_id",
+        "security_sid",
+        "effective_from"
+      ],
+      "storage": "partitioned_columnar_with_postgresql_revision_metadata",
+      "temporal_policy": "half_open_non_overlapping_intervals_with_separate_knowledge_time"
+    },
+    {
+      "database_table": "catalog.security_lifecycle_event",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable event identity.",
+          "name": "lifecycle_event_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Lifecycle dataset revision.",
+          "name": "lifecycle_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Affected Security.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Termination, merger, conversion, relisting, or another declared event.",
+          "name": "event_type",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "When the event was known for the declared usage profile.",
+          "name": "known_at",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Session on which the state transition applies.",
+          "name": "effective_session",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Last tradable session when applicable.",
+          "name": "last_trading_session",
+          "nullable": true
+        },
+        {
+          "data_type": "date",
+          "description": "Settlement session when applicable.",
+          "name": "settlement_session",
+          "nullable": true
+        },
+        {
+          "data_type": "json",
+          "description": "Validated cash/security legs required to close a held position.",
+          "name": "settlement_document",
+          "nullable": true
+        },
+        {
+          "data_type": "sha256",
+          "description": "Exact event evidence binding.",
+          "name": "evidence_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "security_lifecycle_event",
+      "primary_key": [
+        "lifecycle_event_id"
+      ],
+      "storage": "postgresql_versioned_metadata",
+      "temporal_policy": "event_time_with_known_at_and_supersession"
+    },
+    {
+      "database_table": "data.asset_pool_data_binding",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable set of exact data inputs bound to an Asset Pool release.",
+          "name": "data_binding_set_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Declared role in the current Asset Pool release, such as valuation_market, membership, lifecycle, or calendar.",
+          "name": "dataset_role",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned schema-and-quality category from data_contracts.",
+          "name": "data_category",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Logical Dataset definition key; it is not a provider identifier.",
+          "name": "dataset_key",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact immutable Dataset revision.",
+          "name": "dataset_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "research_backtest or production_current.",
+          "name": "usage_profile",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Required, optional, or conditional under the Asset Pool methodology.",
+          "name": "requirement_level",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Profile-specific passing Dataset quality assessment.",
+          "name": "quality_assessment_id",
+          "nullable": false
+        }
+      ],
+      "key": "asset_pool_data_binding",
+      "primary_key": [
+        "data_binding_set_id",
+        "dataset_role"
+      ],
+      "storage": "postgresql_versioned_metadata",
+      "temporal_policy": "immutable_binding_to_exact_dataset_revision"
+    },
+    {
+      "database_table": "data.research_asset_state_interval",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Exact research_backtest Asset Pool revision.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Passing research quality assessment bound to the revision.",
+          "name": "quality_gate_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Research Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact Listing used for input rows.",
+          "name": "listing_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Inclusive first session for this state.",
+          "name": "effective_from",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Exclusive end for this state.",
+          "name": "effective_to",
+          "nullable": true
+        },
+        {
+          "data_type": "boolean",
+          "description": "Membership state under the bound historical universe revision.",
+          "name": "is_member",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "The bound market-data category is objectively usable in this interval; this does not assert readiness for any factor, model, strategy, or experiment.",
+          "name": "has_usable_market_data",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Security may be traded on the session.",
+          "name": "is_tradable",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "How an existing position is valued through this interval.",
+          "name": "valuation_state",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "Evidence-backed reasons for unavailability or state transitions.",
+          "name": "reason_codes",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact generic data bindings used to derive the interval.",
+          "name": "source_data_binding_set_id",
+          "nullable": false
+        }
+      ],
+      "key": "research_asset_state_interval",
+      "primary_key": [
+        "asset_pool_revision_id",
+        "security_sid",
+        "effective_from"
+      ],
+      "storage": "postgresql_versioned_intervals",
+      "temporal_policy": "half_open_non_overlapping_intervals"
+    },
+    {
+      "database_table": "data.production_eligibility_snapshot",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Exact production_current Asset Pool revision.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Passing production quality assessment bound to the revision.",
+          "name": "quality_gate_id",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Current-state observation cutoff.",
+          "name": "observed_at",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Current Security identity.",
+          "name": "security_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Current Listing selected for operational data.",
+          "name": "listing_sid",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Membership state at observed_at.",
+          "name": "is_current_member",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Required current observation is available under its freshness policy.",
+          "name": "is_quotable",
+          "nullable": false
+        },
+        {
+          "data_type": "boolean",
+          "description": "Current operational trading state.",
+          "name": "is_tradable",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Fresh, stale-within-policy, or blocked under the bound category SLA.",
+          "name": "freshness_state",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "Evidence-backed current exclusion, staleness, or degradation reasons.",
+          "name": "reason_codes",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact generic data bindings used to derive the snapshot.",
+          "name": "source_data_binding_set_id",
+          "nullable": false
+        }
+      ],
+      "key": "production_eligibility_snapshot",
+      "primary_key": [
+        "asset_pool_revision_id",
+        "security_sid"
+      ],
+      "storage": "postgresql_versioned_snapshot",
+      "temporal_policy": "immutable_current_state_at_observed_at"
+    },
+    {
+      "database_table": "data.quality_gate_assessment",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable assessment identity.",
+          "name": "quality_gate_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact assessed Asset Pool.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Profile whose requirements were assessed.",
+          "name": "usage_profile",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Versioned profile-quality policy.",
+          "name": "policy_key",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Assessment execution time; not an input-availability substitute.",
+          "name": "assessed_at",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Passed or blocked; warnings are disclosures, not a third state.",
+          "name": "admission_status",
+          "nullable": false
+        },
+        {
+          "data_type": "int64",
+          "description": "Count of unresolved profile-invalidating findings.",
+          "name": "blocker_count",
+          "nullable": false
+        },
+        {
+          "data_type": "json",
+          "description": "Coverage, source, PIT/reconstruction, correction, freshness, and bias disclosures.",
+          "name": "disclosure_document",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Canonical assessment and evidence fingerprint.",
+          "name": "assessment_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "quality_gate_assessment",
+      "primary_key": [
+        "quality_gate_id"
+      ],
+      "storage": "postgresql_versioned_metadata",
+      "temporal_policy": "immutable_assessment_of_exact_inputs_and_usage_profile"
+    },
+    {
+      "database_table": "data.asset_pool_release",
+      "fields": [
+        {
+          "data_type": "uuid",
+          "description": "Immutable downstream-consumable Asset Pool identity.",
+          "name": "asset_pool_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "research_backtest or production_current.",
+          "name": "usage_profile",
+          "nullable": false
+        },
+        {
+          "data_type": "string",
+          "description": "Profile-specific active channel; profiles never share an implicit head.",
+          "name": "activation_channel",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact universe definition.",
+          "name": "universe_definition_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact membership revision appropriate to the usage profile.",
+          "name": "membership_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact set of category-typed Dataset revisions.",
+          "name": "data_binding_set_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Research asset-state intervals or production current eligibility snapshot revision.",
+          "name": "profile_state_revision_id",
+          "nullable": false
+        },
+        {
+          "data_type": "uuid",
+          "description": "Exact passing profile quality assessment.",
+          "name": "quality_gate_id",
+          "nullable": false
+        },
+        {
+          "data_type": "timestamp_utc",
+          "description": "Maximum permitted information time represented by the release.",
+          "name": "knowledge_cutoff_at",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Derived first covered date; revision data, never a contract constant.",
+          "name": "coverage_start",
+          "nullable": false
+        },
+        {
+          "data_type": "date",
+          "description": "Derived last covered date; revision data, never a contract constant.",
+          "name": "coverage_end",
+          "nullable": false
+        },
+        {
+          "data_type": "sha256",
+          "description": "Fingerprint of every bound revision, profile, and policy.",
+          "name": "release_fingerprint",
+          "nullable": false
+        }
+      ],
+      "key": "asset_pool_release",
+      "primary_key": [
+        "asset_pool_revision_id"
+      ],
+      "storage": "postgresql_activation_metadata",
+      "temporal_policy": "immutable_revision_with_profile_specific_compare_and_swap_activation"
+    }
+  ],
+  "framework_inputs": {
+    "alignment": "market_series_for_timing_or_explicit_model_broadcast",
+    "availability": "native_calendar_then_available_at_investment_decision_cutoff",
+    "dependencies": "server_resolves_named_inputs_from_factor_registry",
+    "lineage": "each_input_pins_subject_quality_dataset_revision_calendar_and_availability",
+    "quality": "each_input_requires_passed_profile_no_synthetic_missing_values",
+    "selection": "factor_selection_without_user_source_configuration",
+    "source_scope": "asset_and_market_technical_with_historical_macro_readers",
+    "storage": "reuse_canonical_security_dataset_revisions_without_copying_by_role"
+  },
+  "identity_policy": {
+    "descriptive_metadata_policy": "separate_optional_information_never_an_execution_gate",
+    "instrument_family_policy": "open_canonical_execution_family_not_descriptive_taxonomy",
+    "legacy_asset_id": "forbidden",
+    "market_identity": "listing_sid",
+    "market_key_policy": "open_canonical_operational_key",
+    "provider_identifier_role": "dated_lookup_only_not_identity",
+    "research_identity": "security_sid",
+    "runtime_coordinate": "listing_market_key_plus_security_instrument_family",
+    "runtime_identity_generation": "forbidden",
+    "terminal_security": "retained_with_history_and_lifecycle_not_deleted",
+    "ticker_reuse": "separate_security_identity_or_non_overlapping_evidence_backed_intervals",
+    "unknown_identity": "retain_source_evidence_but_exclude_from_activated_output"
+  },
+  "inventory_policy": {
+    "contract_role": "schema_quality_and_usage_rules_only",
+    "current_asset_readiness": "configuration_specific_readiness_is_owned_by_research_or_product_runtime",
+    "current_coverage_metrics": "forbidden",
+    "data_category_extensibility": "new_versioned_category_contract_without_asset_identity_schema_change",
+    "hard_coded_asset_counts": "forbidden",
+    "hard_coded_coverage_dates": "forbidden",
+    "hard_coded_member_lists": "forbidden",
+    "instrument_extensibility": "open_operational_family_key_without_schema_change",
+    "record_authority": "activated_database_revisions",
+    "unsupported_asset_claims": "forbidden"
+  },
+  "purpose": "Define the only legal asset identity, profile-specific data admission, objective availability facts, generic data binding, and downstream-output rules. It defines schemas and data quality; it never decides an experiment selection, warm-up length, legal backtest start, current instruments, members, counts, symbols, coverage dates, or provider inventories.",
+  "quality_gate": {
+    "admission_statuses": [
+      "passed",
+      "blocked"
+    ],
+    "common_checks": {
+      "identity": [
+        "security_and_listing_resolve_exactly_once",
+        "provider_identifier_intervals_do_not_overlap_or_reuse_identity",
+        "unresolved_source_identity_cannot_enter_activated_output"
+      ],
+      "lineage": [
+        "all_input_revisions_profiles_and_policies_are_content_bound",
+        "quality_assessment_references_the_exact_output_revision",
+        "activation_is_compare_and_swap_and_never_mutates_a_published_revision"
+      ],
+      "schema": [
+        "every_bound_dataset_conforms_to_its_versioned_data_category_schema",
+        "event_time_knowledge_time_and_ingestion_time_are_not_conflated",
+        "category_specific_units_nullability_and_value_constraints_pass"
+      ]
+    },
+    "consumer_rule": "only_exact_profile_passed_asset_pool_revision_is_consumable",
+    "excluded_rows": "absent_from_profile_output",
+    "missing_inside_population_interval": "blocker_unless_the_interval_is_released_as_evidence_backed_unavailable_or_nontradable_state",
+    "profile_checks": {
+      "production_current": {
+        "freshness": [
+          "every_required_data_binding_has_category_specific_freshness_budget",
+          "latest_success_and_staleness_reason_are_observable",
+          "stale_beyond_policy_or_unknown_freshness_blocks_affected_output"
+        ],
+        "history": [
+          "current_output_reports_observed_history_coverage_and_continuity_without_a_downstream_lookback",
+          "fresh_but_short_history_is_disclosed_as_an_objective_fact_not_misclassified_as_bad_market_data",
+          "product_runtime_resolves_its_own_factor_signal_and_model_history_requirement"
+        ],
+        "lifecycle": [
+          "current_listing_and_trading_state_are_evidence_backed",
+          "terminal_or_suspended_assets_are_not_silently_treated_as_fresh"
+        ],
+        "membership": [
+          "current_membership_has_evidence_at_or_before_activation_cutoff",
+          "identifier_and_listing_are_current_at_observed_at"
+        ],
+        "operations": [
+          "automatic_refresh_is_incremental_idempotent_and_lease_safe",
+          "partial_provider_failure_is_explicit_per_subject",
+          "last_good_revision_remains_immutable_during_failed_refresh"
+        ]
+      },
+      "research_backtest": {
+        "history": [
+          "expected_sessions_are_listing_specific_and_within_validity_intervals",
+          "usable_history_continuity_is_measured_on_the_bound_calendar_without_a_fixed_warmup",
+          "missing_or_invalid_session_resets_the_reported_continuous_history",
+          "no_missing_session_inside_a_published_usable_market_data_interval",
+          "a_potentially_held_missing_session_requires_explicit_nontradable_state_and_last_legal_close_valuation",
+          "an_unrepairable_gap_is_published_as_an_unavailable_asset_state_and_discloses_representation_loss",
+          "factor_model_strategy_and_experiment_lookbacks_are_forbidden_in_asset_admission"
+        ],
+        "lifecycle": [
+          "listing_validity_contains_every_tradable_session",
+          "temporary_nontradability_has_evidence_reason_codes_and_a_declared_valuation_state",
+          "terminal_or_conversion_event_has_evidence",
+          "potentially_held_terminal_event_has_complete_settlement_instructions"
+        ],
+        "membership": [
+          "membership_intervals_are_half_open_ordered_and_non_overlapping",
+          "historical_population_is_pit_or_evidence_backed_reconstruction",
+          "current_membership_is_never_substituted_for_past_membership",
+          "membership_knowledge_class_and_bias_limits_are_disclosed"
+        ],
+        "reproducibility": [
+          "exact_dataset_revisions_are_pinned_for_the_entire_run",
+          "later_corrections_publish_new_revisions",
+          "replay_resolves_identical_rows_and_profile_decisions"
+        ]
+      }
+    },
+    "subject_coverage_rule": "expected_rows_are_evaluated_per_listing_validity_and_membership_interval",
+    "synthetic_fill": "forbidden_unless_a_separately_versioned_data_category_method_permits_it",
+    "warning_rule": "warnings_are_non_admission_disclosures_only"
+  },
+  "schema_version": "v0.30.asset_contracts.v1"
+}

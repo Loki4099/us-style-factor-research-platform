@@ -304,7 +304,10 @@ def test_public_api_declares_the_active_contract_and_keeps_historical_read_schem
     openapi_path = ROOT / "frontend" / "src" / "api" / "openapi.generated.json"
     openapi_source = openapi_path.read_text(encoding="utf-8")
 
-    assert "## Current formal release: v0.25" in readme
+    from style_rotation.config.current_release import current_release_manifest
+
+    version = ".".join(current_release_manifest().system_version.split(".")[:2])
+    assert f"# MigratoryBird · v{version}" in readme
     for content in (readme, api_source, schema_source, openapi_source):
         assert "v0.23.0" not in content
 

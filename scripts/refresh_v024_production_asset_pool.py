@@ -15,8 +15,9 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
 import pandas as pd
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, text
 
 from style_rotation.config.runtime_release import runtime_contract_release
 from style_rotation.core.canonical import sha256_hexdigest
@@ -31,6 +32,7 @@ from style_rotation.data.calendar import XNYSCalendarGenerator, XSHGCalendarGene
 from style_rotation.data.contracts import DataContractsCatalog
 from style_rotation.data.current_membership import (
     CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS,
+    CURRENT_MEMBERSHIP_PARSER_POLICY,
     NASDAQ_LISTED_URL,
     OTHER_LISTED_URL,
     STATE_STREET_SPY_HOLDINGS_URL,
@@ -99,6 +101,7 @@ _MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
         "distributions": ["cash_dividend", "capital_gain_distribution"],
         "provider_adjusted_close": "evidence_only",
         "coordinate_anchor": "first_clean_session_in_ten_session_prebuffer",
+        "base_session_actions": "preserved_anchor_not_realized.v1",
         "invalid_provider_ohlc": "exclude_observation_no_fill_or_repair",
         "increment": "ten_session_overlap_with_full_window_rebase_fallback",
     }
@@ -113,12 +116,23 @@ _CN_MARKET_CLEANING_FINGERPRINT = sha256_hexdigest(
         "provider_hfq_price": "never_published",
         "source_range": "capture_full_history_then_publish_completed_bound_sessions",
         "publication_coordinate": "rebase_after_bound_window_selection",
+        "base_session_actions": "preserved_anchor_not_realized.v1",
+        "reviewed_actions": "cn_official_actions.v1",
     }
 )
 
 
-def main() -> int:
-    arguments = _parser().parse_args()
+def main(
+    argv: list[str] | None = None,
+    *,
+    snapshot_factory=None,
+    provider_factory=None,
+    normalized_observer=None,
+    run_observer=None,
+    allow_member_observation_failure=False,
+    recheck_current=False,
+) -> int:
+    arguments = _parser().parse_args(argv)
     now = arguments.now or datetime.now(UTC)
     if now.tzinfo is None:
         raise ValueError("--now must include a timezone")
@@ -134,9 +148,7 @@ def main() -> int:
     operations = V024ProductionRefreshRepository(engine)
     try:
         catalog_path = runtime_contract_release().component_path("data_contracts")
-        catalog = DataContractsCatalog.model_validate_json(
-            catalog_path.read_text(encoding="utf-8")
-        )
+        catalog = DataContractsCatalog.model_validate_json(catalog_path.read_text(encoding="utf-8"))
         repository.register_dataset_definitions(
             catalog,
             contract_release_sha256=_CONTRACT_RELEASE_SHA256,
@@ -149,10 +161,46 @@ def main() -> int:
             history_start=arguments.history_start,
         )
         context = _resolve_lane_context(engine, arguments.lane)
-        if context.get("production_coverage_end") is not None and (
-            context["production_coverage_end"] >= target_session
-            and (arguments.history_start is None
-                 or context["production_coverage_start"] <= arguments.history_start)
+        prior_membership = context["membership_revision_id"]
+        prior_references = {
+            k: v["dataset_revision_id"] for k, v in context["shared_research_bindings"].items()
+        }
+        candidate_member_current = True
+        if (
+            arguments.lane == "us_stock_sp500"
+            and engine.url.database == "style_rotation_v030_candidate"
+        ):
+            with engine.connect() as c:
+                observed = (
+                    c.execute(
+                        select(
+                            _MEMBERSHIP_REVISION.c.coverage_end,
+                            _MEMBERSHIP_REVISION.c.disclosure_document,
+                        ).where(
+                            _MEMBERSHIP_REVISION.c.membership_revision_id
+                            == context["membership_revision_id"]
+                        )
+                    )
+                    .mappings()
+                    .one_or_none()
+                )
+            candidate_member_current = (
+                observed is not None
+                and observed["coverage_end"] >= target_session
+                and observed["disclosure_document"].get("parser_policy")
+                == CURRENT_MEMBERSHIP_PARSER_POLICY
+            )
+        if (
+            not recheck_current
+            and candidate_member_current
+            and context.get("production_coverage_end") is not None
+            and (
+                context["production_coverage_end"] >= target_session
+                and (
+                    arguments.history_start is None
+                    or context["production_coverage_start"] <= arguments.history_start
+                )
+            )
         ):
             print(
                 json.dumps(
@@ -170,15 +218,47 @@ def main() -> int:
             return 0
         if arguments.lane == "us_stock_sp500":
             membership_repository = CurrentSp500MembershipRepository(engine)
-            current_membership = membership_repository.find(target_session)
-            if current_membership is None and not arguments.dry_run:
-                current_membership = _refresh_current_stock_membership(
-                    engine,
-                    target_session=target_session,
-                    requested_at=now,
-                    raw_root=output_root / "membership-raw",
-                    user_agent=arguments.evidence_user_agent,
+            current_membership = membership_repository.find(
+                target_session,
+                require_current_policy=engine.url.database == "style_rotation_v030_candidate",
+            )
+            if (
+                current_membership is None
+                or recheck_current
+                or (
+                    engine.url.database == "style_rotation_v030_candidate"
+                    and current_membership.coverage_end < target_session
                 )
+            ) and not arguments.dry_run:
+                try:
+                    current_membership = _refresh_current_stock_membership(
+                        engine,
+                        target_session=target_session,
+                        requested_at=now,
+                        raw_root=output_root / "membership-raw",
+                        user_agent=arguments.evidence_user_agent,
+                        snapshot_factory=snapshot_factory,
+                    )
+                except (ValueError, PublicEvidenceUnavailableError) as error:
+                    if not (
+                        allow_member_observation_failure
+                        and engine.url.database == "style_rotation_v030_candidate"
+                    ):
+                        raise
+                    # Preserve the prior observed list solely as an acquisition universe.
+                    # Canonical membership remains independently dated and is never extended here.
+                    current_membership = None
+                    context["independent_asset_acquisition"] = True
+                    context["member_observation_pending"] = type(error).__name__
+                    print(
+                        json.dumps(
+                            {
+                                "status": "member_observation_pending_prices_continue",
+                                "reason": type(error).__name__,
+                            }
+                        ),
+                        flush=True,
+                    )
             if current_membership is not None:
                 _bind_current_membership(context, current_membership)
         preflight = _preflight_context(
@@ -200,16 +280,21 @@ def main() -> int:
         if lane.market_key == "US" and not arguments.dry_run:
             context["shared_research_bindings"]["treasury_3mo"] = _refresh_shared_rate_if_stale(
                 context["shared_research_bindings"]["treasury_3mo"],
-                target_session=target_session, database_url=arguments.database_url,
-                object_root=arguments.object_root, contract_path=catalog_path,
+                target_session=target_session,
+                database_url=arguments.database_url,
+                object_root=arguments.object_root,
+                contract_path=catalog_path,
             )
         refresh_policy = load_daily_refresh_policy(lane.market_key)
         asset_history_retention = refresh_policy.production_history_retention_sessions
         if arguments.history_start is not None:
-            asset_history_retention = max(asset_history_retention, sum(
-                arguments.history_start <= item.session_date <= target_session
-                for item in generated_calendar.sessions
-            ))
+            asset_history_retention = max(
+                asset_history_retention,
+                sum(
+                    arguments.history_start <= item.session_date <= target_session
+                    for item in generated_calendar.sessions
+                ),
+            )
         calendar_manifest, calendar_revision_id, calendar_assessment = _publish_calendar(
             repository,
             context=context,
@@ -217,6 +302,7 @@ def main() -> int:
             target_session=target_session,
             asset_history_retention_sessions=asset_history_retention,
             output_root=calendar_root,
+            data_root=arguments.object_root.resolve().parent,
         )
         subjects = _subjects(
             engine,
@@ -224,7 +310,7 @@ def main() -> int:
             lane_key=arguments.lane,
             target_session=target_session,
         )
-        provider = _provider(lane.market_key)
+        provider = (provider_factory or _provider)(lane.market_key)
         cleaning_fingerprint = (
             _CN_MARKET_CLEANING_FINGERPRINT
             if lane.market_key == "CN"
@@ -235,9 +321,7 @@ def main() -> int:
             universe_definition_id=context["universe_definition_id"],
             membership_revision_id=context["membership_revision_id"],
             target_session=target_session,
-            calendar_sessions=tuple(
-                item.session_date for item in generated_calendar.sessions
-            ),
+            calendar_sessions=tuple(item.session_date for item in generated_calendar.sessions),
             asset_history_retention_sessions=asset_history_retention,
             subjects=subjects,
             provider_contract_fingerprint=provider.contract_fingerprint,
@@ -247,6 +331,9 @@ def main() -> int:
             expected_head_generation=context.get("production_head_generation"),
             knowledge_cutoff_at=now,
         )
+        from style_rotation.data.reviewed_gaps import load_reviewed_history_states
+
+        reviewed_history_states = load_reviewed_history_states(engine, plan)
         if arguments.dry_run:
             result = {
                 "status": "dry_run",
@@ -267,10 +354,19 @@ def main() -> int:
             operations.plan(plan, requested_at=now).run_id,
             worker_key=arguments.worker_key,
         )
+        if run_observer is not None:
+            run_observer(run)
         parent_manifest, parent_frame = _load_parent_market(
             context=context,
             output_root=output_root,
         )
+        # A changed cleaner must reparse raw history once. Combining an old
+        # cleaned prefix with a new cleaner would perpetuate lost base events.
+        if (
+            parent_manifest is not None
+            and parent_manifest.cleaning_version_fingerprint != plan.cleaning_fingerprint
+        ):
+            parent_frame = None
         try:
             canonical, snapshot_rows, acquisition_stats = _acquire_and_clean(
                 plan,
@@ -281,7 +377,31 @@ def main() -> int:
                 raw_root=output_root / "raw",
                 parent_frame=parent_frame,
                 max_workers=arguments.max_workers,
+                snapshot_factory=snapshot_factory,
+                normalized_observer=normalized_observer,
             )
+            references_unchanged = prior_references == {
+                k: v["dataset_revision_id"] for k, v in context["shared_research_bindings"].items()
+            }
+            if (
+                recheck_current
+                and context.get("production_coverage_end") == target_session
+                and _same_membership_facts(
+                    engine, prior_membership, context["membership_revision_id"]
+                )
+                and references_unchanged
+                and _same_market_facts(parent_frame, canonical)
+            ):
+                result = {
+                    "status": "rechecked_unchanged",
+                    "lane": plan.lane,
+                    "target_session": str(target_session),
+                    "refresh": acquisition_stats,
+                    "member_observation_pending": context.get("member_observation_pending"),
+                }
+                operations.complete(run, summary_document=result, knowledge_cutoff_at=now)
+                print(json.dumps(result, sort_keys=True))
+                return 0
             snapshot_rows.sort(
                 key=lambda item: (str(item["listing_sid"]), str(item["snapshot_id"]))
             )
@@ -297,8 +417,9 @@ def main() -> int:
                 frame=canonical,
                 generation_fingerprint=plan.fingerprint,
                 schema_fingerprint=sha256_hexdigest(
-                    next(item for item in catalog.datasets if item.key == "market_daily_bar")
-                    .model_dump(mode="json")
+                    next(
+                        item for item in catalog.datasets if item.key == "market_daily_bar"
+                    ).model_dump(mode="json")
                 ),
                 cleaning_version_fingerprint=plan.cleaning_fingerprint,
                 source_identity_by_subject=source_by_listing,
@@ -330,10 +451,20 @@ def main() -> int:
                 knowledge_cutoff_at=knowledge_cutoff,
                 inputs=revision_inputs,
             )
+            from style_rotation.data.ingestion.research import register_location
+
+            register_location(
+                engine,
+                arguments.object_root.resolve().parent,
+                market_revision_id,
+                market_manifest.revision_fingerprint,
+                output_root / "manifests" / (market_manifest.revision_fingerprint + ".json"),
+            )
             quality_report = assess_production_market_revision(
                 plan=plan,
                 manifest=market_manifest,
                 frame=canonical.reset_index(),
+                reviewed_history_states=reviewed_history_states,
             )
             market_assessment = _market_assessment(
                 market_revision_id,
@@ -449,13 +580,17 @@ def main() -> int:
                         ),
                     )
                 )
+            # Price publication owns only these roles. Independently refreshed
+            # references must survive the new binding set and retain their dates.
+            from style_rotation.data.reference_publication import preserve_references
+
+            bindings = preserve_references(engine, lane.activation_channel, bindings)
             publication = repository.publish_production_asset_pool(
                 universe_definition_id=plan.universe_definition_id,
                 membership_revision_id=plan.membership_revision_id,
                 bindings=tuple(bindings),
                 eligibility=tuple(
-                    ProductionEligibilityRow(**asdict(item))
-                    for item in quality_report.eligibility
+                    ProductionEligibilityRow(**asdict(item)) for item in quality_report.eligibility
                 ),
                 observed_at=knowledge_cutoff,
                 knowledge_cutoff_at=knowledge_cutoff,
@@ -500,6 +635,11 @@ def main() -> int:
                 "asset_history_retention_sessions": len(plan.asset_history_sessions),
                 "refresh": acquisition_stats,
                 "membership_count": context.get("current_membership_count"),
+                "member_observation_pending": context.get("member_observation_pending"),
+                "member_observation_through": str(context["membership_coverage_end"]),
+                "acquisition_scope_is_not_new_membership_evidence": bool(
+                    context.get("independent_asset_acquisition", False)
+                ),
                 "eligibility": _eligibility_disclosure(quality_report.eligibility),
             }
             operations.complete(
@@ -527,6 +667,63 @@ def main() -> int:
         engine.dispose()
 
 
+def _same_market_facts(previous, current):
+    """Retain the admitted head when a scheduled source recheck changes no facts."""
+    if previous is None or set(previous.columns) != set(current.columns):
+        return False
+    # Raw observations are retained separately. Their acquisition metadata must
+    # not invalidate identical prices, volumes or corporate-action facts.
+    provenance = ["source_as_of_at", "source_row_fingerprint"]
+    left = previous.drop(columns=provenance, errors="ignore").sort_index().sort_index(axis=1)
+    right = current.drop(columns=provenance, errors="ignore").sort_index().sort_index(axis=1)
+    return left.equals(right)
+
+
+def _same_membership_facts(engine, previous, current):
+    if previous == current:
+        return True
+    with engine.connect() as connection:
+        documents = []
+        for revision in (previous, current):
+            header = (
+                connection.execute(
+                    select(
+                        _MEMBERSHIP_REVISION.c.universe_definition_id,
+                        _MEMBERSHIP_REVISION.c.coverage_start,
+                        _MEMBERSHIP_REVISION.c.coverage_end,
+                        _MEMBERSHIP_REVISION.c.disclosure_document,
+                    ).where(_MEMBERSHIP_REVISION.c.membership_revision_id == revision)
+                )
+                .mappings()
+                .one()
+            )
+            # Only equivalent observations under the same parser are reusable.
+            policy = header["disclosure_document"].get("parser_policy")
+            if policy != CURRENT_MEMBERSHIP_PARSER_POLICY:
+                return False
+            members = tuple(
+                connection.execute(
+                    select(
+                        _MEMBERSHIP.c.security_sid,
+                        _MEMBERSHIP.c.effective_from,
+                        _MEMBERSHIP.c.effective_to,
+                    )
+                    .where(_MEMBERSHIP.c.membership_revision_id == revision)
+                    .order_by(_MEMBERSHIP.c.security_sid, _MEMBERSHIP.c.effective_from)
+                ).all()
+            )
+            documents.append(
+                (
+                    header["universe_definition_id"],
+                    header["coverage_start"],
+                    header["coverage_end"],
+                    policy,
+                    members,
+                )
+            )
+        return bool(documents[0][-1]) and documents[0] == documents[1]
+
+
 def _refresh_current_stock_membership(
     engine: Any,
     *,
@@ -534,6 +731,7 @@ def _refresh_current_stock_membership(
     requested_at: datetime,
     raw_root: Path,
     user_agent: str,
+    snapshot_factory=None,
 ) -> CurrentMembershipPublication:
     repository = CurrentSp500MembershipRepository(engine)
     scope_artifact_id, evidence_run_id = repository.ensure_scope_artifact(
@@ -558,7 +756,7 @@ def _refresh_current_stock_membership(
         series_key="us_current_other_exchange_listed_directory",
         user_agent=user_agent,
     )
-    snapshot_service = DailyRawSnapshotService(engine, object_root=raw_root)
+    snapshot_service = (snapshot_factory or DailyRawSnapshotService)(engine, object_root=raw_root)
     state_street_request = _evidence_request(
         subject_key=repository.universe_key,
         provider_symbol="SPY",
@@ -653,6 +851,8 @@ def _bind_current_membership(
             "membership_coverage_end": publication.coverage_end,
             "membership_knowledge_cutoff_at": publication.knowledge_cutoff_at,
             "current_membership_count": publication.membership_count,
+            "listing_observed_session": publication.listing_observed_session
+            or publication.coverage_end,
         }
     )
 
@@ -683,8 +883,7 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                     )
                     .join(
                         _UNIVERSE,
-                        _UNIVERSE.c.universe_definition_id
-                        == _RELEASE.c.universe_definition_id,
+                        _UNIVERSE.c.universe_definition_id == _RELEASE.c.universe_definition_id,
                     )
                 )
                 .where(
@@ -785,10 +984,14 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
             .where(
                 and_(
                     or_(
-                        and_(_HEAD.c.usage_profile == "research_backtest",
-                             _HEAD.c.activation_channel == lane.research_source_channel),
-                        and_(_HEAD.c.usage_profile == "production_current",
-                             _HEAD.c.activation_channel == "production_us_etf_exact20"),
+                        and_(
+                            _HEAD.c.usage_profile == "research_backtest",
+                            _HEAD.c.activation_channel == lane.research_source_channel,
+                        ),
+                        and_(
+                            _HEAD.c.usage_profile == "production_current",
+                            _HEAD.c.activation_channel == "production_us_etf_exact20",
+                        ),
                     ),
                     _BINDING.c.dataset_role.in_(("treasury_3mo",)),
                 )
@@ -802,8 +1005,9 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
     if production is not None:
         current_rate = bindings.get("treasury_3mo")
         research_rate = context["shared_research_bindings"].get("treasury_3mo")
-        if current_rate and (not research_rate or
-                             current_rate["coverage_end"] > research_rate["coverage_end"]):
+        if current_rate and (
+            not research_rate or current_rate["coverage_end"] > research_rate["coverage_end"]
+        ):
             context["shared_research_bindings"]["treasury_3mo"] = current_rate
         context.update(
             {
@@ -812,25 +1016,21 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                 "production_coverage_start": production["coverage_start"],
                 "membership_revision_id": production["membership_revision_id"],
                 "universe_definition_id": production["universe_definition_id"],
-                "parent_market_revision_id": bindings["valuation_market"][
-                    "dataset_revision_id"
-                ],
-                "parent_market_fingerprint": bindings["valuation_market"][
-                    "revision_fingerprint"
-                ],
+                "parent_market_revision_id": bindings["valuation_market"]["dataset_revision_id"],
+                "parent_market_fingerprint": bindings["valuation_market"]["revision_fingerprint"],
             }
         )
     context["calendar_parent_revision_id"] = bindings["calendar"]["dataset_revision_id"]
     context["calendar_parent_fingerprint"] = bindings["calendar"]["revision_fingerprint"]
-    context["benchmark_market_revision_id"] = bindings["benchmark_market"][
-        "dataset_revision_id"
-    ]
+    context["benchmark_market_revision_id"] = bindings["benchmark_market"]["dataset_revision_id"]
     context["benchmark_quality_assessment_id"] = bindings["benchmark_market"][
         "quality_assessment_id"
     ]
-    context["benchmark_coverage_end"] = production[
-        "coverage_end"
-    ] if production is not None else research["membership_coverage_end"]
+    context["benchmark_coverage_end"] = (
+        production["coverage_end"]
+        if production is not None
+        else research["membership_coverage_end"]
+    )
     benchmark_lane = {
         "us_stock_sp500": "us_etf_exact20",
         "cn_etf_industry6": "cn_etf_style9_plus_star1",
@@ -843,17 +1043,15 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
                         _BINDING.c.dataset_revision_id,
                         _BINDING.c.quality_assessment_id,
                         _RELEASE.c.coverage_start,
-                    _RELEASE.c.coverage_end,
+                        _RELEASE.c.coverage_end,
                     )
                     .select_from(
                         _HEAD.join(
                             _RELEASE,
-                            _RELEASE.c.asset_pool_revision_id
-                            == _HEAD.c.asset_pool_revision_id,
+                            _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
                         ).join(
                             _BINDING,
-                            _BINDING.c.data_binding_set_id
-                            == _RELEASE.c.data_binding_set_id,
+                            _BINDING.c.data_binding_set_id == _RELEASE.c.data_binding_set_id,
                         )
                     )
                     .where(
@@ -871,15 +1069,19 @@ def _resolve_lane_context(engine: Any, lane_key: ProductionLane) -> dict[str, An
         if benchmark is not None:
             context.update(
                 {
-                    "benchmark_market_revision_id": benchmark[
-                        "dataset_revision_id"
-                    ],
-                    "benchmark_quality_assessment_id": benchmark[
-                        "quality_assessment_id"
-                    ],
+                    "benchmark_market_revision_id": benchmark["dataset_revision_id"],
+                    "benchmark_quality_assessment_id": benchmark["quality_assessment_id"],
                     "benchmark_coverage_end": benchmark["coverage_end"],
                 }
             )
+    rate = context["shared_research_bindings"].get("treasury_3mo")
+    if rate is not None:
+        from style_rotation.data.rate_publication import canonical_rate_quality
+
+        context["shared_research_bindings"]["treasury_3mo"] = {
+            **rate,
+            "quality_assessment_id": canonical_rate_quality(engine, rate["dataset_revision_id"]),
+        }
     return context
 
 
@@ -892,9 +1094,9 @@ def _preflight_context(
     blockers: list[str] = []
     if (
         context["membership_mode"] != "fixed_research_selection"
-        and (
-            target_session - context["membership_coverage_end"]
-        ).days > CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS
+        and not context.get("independent_asset_acquisition", False)
+        and (target_session - context["membership_coverage_end"]).days
+        > CURRENT_MEMBERSHIP_MAX_AGE_CALENDAR_DAYS
     ):
         blockers.append("current_membership_evidence_stale")
     if lane_key == "us_stock_sp500" and (
@@ -928,9 +1130,7 @@ def _target_calendar(
     generated = generator.generate(calendar_start, now.date())
     policy = load_daily_refresh_policy("CN" if market_key == "CN" else "US")
     safe_target = latest_safe_completed_session(
-        session_closes=tuple(
-            (item.session_date, item.close_at_utc) for item in generated.sessions
-        ),
+        session_closes=tuple((item.session_date, item.close_at_utc) for item in generated.sessions),
         now=now,
         safe_delay_minutes=policy.safe_delay_after_close_minutes,
     )
@@ -963,63 +1163,86 @@ def _subjects(
         else "acquisition_symbol_hint"
     )
     identifier_session = (
-        context["membership_coverage_end"]
+        context.get("listing_observed_session", context["membership_coverage_end"])
         if context["membership_mode"] == "current_snapshot"
         else target_session
     )
     with engine.connect() as connection:
-        rows = connection.execute(
-            select(
-                _SECURITY.c.security_sid,
-                _SECURITY.c.instrument_family,
-                _LISTING.c.listing_sid,
-                _LISTING.c.market_key,
-                _LISTING.c.venue_mic,
-                _LISTING.c.currency,
-                _LISTING.c.calendar_key,
-                _LISTING.c.valid_from,
-                _LISTING.c.valid_to,
-                _IDENTIFIER.c.identifier_value.label("provider_symbol"),
-            )
-            .select_from(
-                _MEMBERSHIP.join(
-                    _SECURITY,
-                    _SECURITY.c.security_sid == _MEMBERSHIP.c.security_sid,
+        rows = (
+            connection.execute(
+                select(
+                    _SECURITY.c.security_sid,
+                    _SECURITY.c.instrument_family,
+                    _LISTING.c.listing_sid,
+                    _LISTING.c.market_key,
+                    _LISTING.c.venue_mic,
+                    _LISTING.c.currency,
+                    _LISTING.c.calendar_key,
+                    _LISTING.c.valid_from,
+                    _LISTING.c.valid_to,
+                    _IDENTIFIER.c.identifier_value.label("provider_symbol"),
                 )
-                .join(
-                    _LISTING,
-                    _LISTING.c.security_sid == _SECURITY.c.security_sid,
+                .select_from(
+                    _MEMBERSHIP.join(
+                        _SECURITY,
+                        _SECURITY.c.security_sid == _MEMBERSHIP.c.security_sid,
+                    )
+                    .join(
+                        _LISTING,
+                        _LISTING.c.security_sid == _SECURITY.c.security_sid,
+                    )
+                    .join(
+                        _IDENTIFIER,
+                        and_(
+                            _IDENTIFIER.c.security_sid == _SECURITY.c.security_sid,
+                            _IDENTIFIER.c.listing_sid == _LISTING.c.listing_sid,
+                            _IDENTIFIER.c.provider_key == provider_key,
+                            _IDENTIFIER.c.identifier_type == identifier_type,
+                        ),
+                    )
                 )
-                .join(
-                    _IDENTIFIER,
+                .where(
                     and_(
-                        _IDENTIFIER.c.security_sid == _SECURITY.c.security_sid,
-                        _IDENTIFIER.c.listing_sid == _LISTING.c.listing_sid,
-                        _IDENTIFIER.c.provider_key == provider_key,
-                        _IDENTIFIER.c.identifier_type == identifier_type,
-                    ),
+                        _MEMBERSHIP.c.membership_revision_id == context["membership_revision_id"],
+                        _MEMBERSHIP.c.effective_from <= target_session,
+                        (_MEMBERSHIP.c.effective_to.is_(None))
+                        | (_MEMBERSHIP.c.effective_to > target_session),
+                        (_LISTING.c.valid_from.is_(None))
+                        | (_LISTING.c.valid_from <= target_session),
+                        (_LISTING.c.valid_to.is_(None)) | (_LISTING.c.valid_to > target_session),
+                        (_IDENTIFIER.c.valid_from.is_(None))
+                        | (_IDENTIFIER.c.valid_from <= identifier_session),
+                        (_IDENTIFIER.c.valid_to.is_(None))
+                        | (_IDENTIFIER.c.valid_to > identifier_session),
+                    )
                 )
             )
-            .where(
-                and_(
-                    _MEMBERSHIP.c.membership_revision_id
-                    == context["membership_revision_id"],
-                    _MEMBERSHIP.c.effective_from <= target_session,
-                    (_MEMBERSHIP.c.effective_to.is_(None))
-                    | (_MEMBERSHIP.c.effective_to > target_session),
-                    (_LISTING.c.valid_from.is_(None)) | (_LISTING.c.valid_from <= target_session),
-                    (_LISTING.c.valid_to.is_(None)) | (_LISTING.c.valid_to > target_session),
-                    (_IDENTIFIER.c.valid_from.is_(None))
-                    | (_IDENTIFIER.c.valid_from <= identifier_session),
-                    (_IDENTIFIER.c.valid_to.is_(None))
-                    | (_IDENTIFIER.c.valid_to > identifier_session),
-                )
-            )
-        ).mappings().all()
+            .mappings()
+            .all()
+        )
     if not rows:
         raise ValueError("production membership has no current Listing subjects")
+    with engine.connect() as connection:
+        transitions = list(
+            connection.execute(
+                text(
+                    "SELECT from_listing_sid,to_listing_sid,effective_from FROM "
+                    "catalog.listing_transition "
+                    "WHERE known_at<=now() ORDER BY effective_from"
+                )
+            ).mappings()
+        )
+    starts = {r["to_listing_sid"]: r["effective_from"] for r in transitions}
+    stops = {r["from_listing_sid"]: r["effective_from"] for r in transitions}
     by_security: dict[uuid.UUID, dict[str, Any]] = {}
     for row in rows:
+        row = dict(row)
+        row["valid_from"] = starts.get(row["listing_sid"], row["valid_from"])
+        row["valid_to"] = stops.get(row["listing_sid"], row["valid_to"])
+        if (row["valid_from"] is not None and target_session < row["valid_from"]) or (
+            row["valid_to"] is not None and target_session >= row["valid_to"]
+        ):
+            continue
         if (
             str(row["market_key"]) != lane.market_key
             or str(row["instrument_family"]) != lane.instrument_family
@@ -1054,6 +1277,7 @@ def _publish_calendar(
     target_session: date,
     asset_history_retention_sessions: int,
     output_root: Path,
+    data_root: Path | None = None,
 ) -> tuple[DatasetRevisionManifest, uuid.UUID, DatasetAssessment]:
     sessions = [item for item in generated.sessions if item.session_date <= target_session]
     sessions = sessions[-asset_history_retention_sessions:]
@@ -1110,6 +1334,15 @@ def _publish_calendar(
                 ordinal=0,
             ),
         ),
+    )
+    from style_rotation.data.ingestion.research import register_location
+
+    register_location(
+        repository._engine,
+        data_root or output_root.parent.parent.parent,
+        revision_id,
+        manifest.revision_fingerprint,
+        output_root / "manifests" / (manifest.revision_fingerprint + ".json"),
     )
     blockers = int(
         frame.reset_index().duplicated(["calendar_key", "session_date"]).any()
@@ -1169,22 +1402,28 @@ def _acquire_and_clean(
     raw_root: Path,
     parent_frame: pd.DataFrame | None,
     max_workers: int,
+    snapshot_factory=None,
+    normalized_observer=None,
 ) -> tuple[pd.DataFrame, list[dict[str, Any]], dict[str, Any]]:
-    snapshots = DailyRawSnapshotService(engine, object_root=raw_root)
+    snapshots = (snapshot_factory or DailyRawSnapshotService)(engine, object_root=raw_root)
     policy = load_daily_refresh_policy(plan.market_key)
+    from style_rotation.data.security_distribution import read_distributions
+    distribution_map = read_distributions(
+        engine, [s.security_sid for s in plan.subjects], known_at=datetime.now(UTC))
     requests: dict[
         Any, tuple[ProductionRefreshSubject, uuid.UUID, date, ProviderFetchRequest, Any]
     ] = {}
     network_request_count = 0
     reused_raw_snapshot_count = 0
+    parent_groups = (
+        {str(sid): group for sid, group in parent_frame.groupby(level="listing_sid", sort=False)}
+        if parent_frame is not None
+        else {}
+    )
+    starts = incremental_starts(plan, parent_groups, policy.daily_market_overlap_sessions)
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         for subject in plan.subjects:
-            start = _incremental_start(
-                plan,
-                subject=subject,
-                parent_frame=parent_frame,
-                overlap_sessions=policy.daily_market_overlap_sessions,
-            )
+            start = starts[str(subject.listing_sid)]
             attempt_id = operations.start_subject(
                 run,
                 subject_key=str(subject.listing_sid),
@@ -1238,7 +1477,10 @@ def _acquire_and_clean(
                     subject,
                     response,
                     plan=plan,
+                    distributions=distribution_map.get(subject.security_sid, ()),
                 )
+                if normalized_observer is not None:
+                    normalized_observer(subject, response, publication, update_frame)
                 operations.finish_subject(
                     run,
                     attempt_id=attempt_id,
@@ -1260,7 +1502,7 @@ def _acquire_and_clean(
                 if (
                     start > plan.acquisition_start
                     and parent_frame is not None
-                    and _overlap_changed(parent_frame, update_frame)
+                    and _overlap_changed(parent_groups[str(subject.listing_sid)], update_frame)
                 ):
                     full_rebase_count += 1
                     rebase_attempt = operations.start_subject(
@@ -1278,19 +1520,30 @@ def _acquire_and_clean(
                             mode="cold_start",
                         )
                     )
-                    full_response = provider.fetch(full_request)
-                    full_publication = snapshots.publish(
-                        run_id=run.run_id,
-                        provider_key=provider.provider_key,
-                        request=full_request,
-                        response=full_response,
-                        scope_artifact_id=run.plan_artifact_id,
+                    full_cached = snapshots.reuse_exact(
+                        provider_key=provider.provider_key, request=full_request
                     )
+                    if full_cached is None:
+                        network_request_count += 1
+                        full_response = provider.fetch(full_request)
+                        full_publication = snapshots.publish(
+                            run_id=run.run_id,
+                            provider_key=provider.provider_key,
+                            request=full_request,
+                            response=full_response,
+                            scope_artifact_id=run.plan_artifact_id,
+                        )
+                    else:
+                        full_publication, full_response = full_cached
+                        reused_raw_snapshot_count += 1
                     update_frame = _clean_provider_payload(
                         subject,
                         full_response,
                         plan=plan,
+                        distributions=distribution_map.get(subject.security_sid, ()),
                     )
+                    if normalized_observer is not None:
+                        normalized_observer(subject, full_response, full_publication, update_frame)
                     operations.finish_subject(
                         run,
                         attempt_id=rebase_attempt,
@@ -1349,38 +1602,75 @@ def _acquire_and_clean(
     for finding in cleaning_findings:
         reason = str(finding.get("rule_code", "unspecified_cleaning_warning"))
         warning_reason_counts[reason] = warning_reason_counts.get(reason, 0) + 1
-    return canonical, snapshot_rows, {
-        "mode": "incremental_with_overlap" if incremental_count else "cold_start",
-        "request_count": len(snapshot_rows),
-        "network_request_count": network_request_count,
-        "reused_raw_snapshot_count": reused_raw_snapshot_count,
-        "incremental_request_count": incremental_count,
-        "cold_start_request_count": len(snapshot_rows) - incremental_count,
-        "full_rebase_request_count": full_rebase_count,
-        "overlap_sessions": policy.daily_market_overlap_sessions,
-        "cleaning_warning_count": len(cleaning_findings),
-        "cleaning_warning_reason_counts": dict(sorted(warning_reason_counts.items())),
-        "cleaning_warning_symbols": sorted(
-            {str(item["symbol"]) for item in cleaning_findings if item.get("symbol")}
-        ),
-    }
+    return (
+        canonical,
+        snapshot_rows,
+        {
+            "mode": "incremental_with_overlap" if incremental_count else "cold_start",
+            "request_count": len(snapshot_rows),
+            "network_request_count": network_request_count,
+            "reused_raw_snapshot_count": reused_raw_snapshot_count,
+            "cleaning_payload_cache": dict(hits=_CLEANED_PAYLOADS.hits,
+                misses=_CLEANED_PAYLOADS.misses, evictions=_CLEANED_PAYLOADS.evictions,
+                retained_bytes=_CLEANED_PAYLOADS.bytes),
+            "incremental_request_count": incremental_count,
+            "cold_start_request_count": len(snapshot_rows) - incremental_count,
+            "full_rebase_request_count": full_rebase_count,
+            "overlap_sessions": policy.daily_market_overlap_sessions,
+            "incremental_maintenance": merged.attrs.get("incremental_maintenance", {}),
+            "cleaning_warning_count": len(cleaning_findings),
+            "cleaning_warning_reason_counts": dict(sorted(warning_reason_counts.items())),
+            "cleaning_warning_symbols": sorted(
+                {str(item["symbol"]) for item in cleaning_findings if item.get("symbol")}
+            ),
+        },
+    )
 
 
 def _rebase_publication_window(frame: pd.DataFrame) -> pd.DataFrame:
-    """Anchor each Listing at the first actually published buffer session."""
+    # The first return has no prior close. Preserve the event fact nonetheless;
+    # the canonical calculator treats the first row as the coordinate anchor.
+    adjusted = ("total_return_index", "adjustment_factor", "open_adj", "high_adj",
+                "low_adj", "close_adj")
+    if not set(adjusted).issubset(frame.columns):
+        return build_total_return_panel(frame.copy())
+    result = frame.copy()
+    anchors = result.groupby(level="listing_sid")["total_return_index"].transform("first")
+    if not np.isfinite(anchors).all() or (anchors <= 0).any():
+        raise ValueError("publication_window_invalid_return_anchor")
+    result.loc[:, list(adjusted)] = result.loc[:, list(adjusted)].div(anchors, axis=0)
+    first = ~result.index.get_level_values("listing_sid").duplicated()
+    result.loc[first, "period_return"] = np.nan
+    return result
 
-    rebased = frame.copy()
-    first_rows = rebased.groupby(level="listing_sid", sort=True).head(1).index
-    rebased.loc[first_rows, "cash_dividend"] = 0.0
-    rebased.loc[first_rows, "capital_gain_distribution"] = 0.0
-    return build_total_return_panel(rebased)
+
+from style_rotation.runtime.reuse_cache import ByteReuseCache
+
+_CLEANED_PAYLOADS = ByteReuseCache(64 * 1024**2, maximum_entries=64)
 
 
-def _clean_provider_payload(
+def _clean_provider_payload(subject, response, *, plan, distributions=()):
+    import hashlib
+    key = sha256_hexdigest(dict(
+        payload=hashlib.sha256(response.payload).hexdigest(), subject=subject.model_dump(mode="json"),
+        cleaning=plan.cleaning_fingerprint, end=plan.acquisition_end_exclusive,
+        start=plan.asset_history_sessions[0], distributions=distributions,
+    ))
+    frame, reused = _CLEANED_PAYLOADS.get_or_compute(key, lambda: _clean_provider_payload_uncached(
+        subject, response, plan=plan, distributions=distributions))
+    # Byte-identical observations share parsed facts, while observation provenance
+    # remains attached to this capture. Values never escape by mutable alias.
+    frame["source_as_of_at"] = response.as_of_at
+    frame.attrs["cleaning_cache_reused"] = reused
+    return frame
+
+
+def _clean_provider_payload_uncached(
     subject: ProductionRefreshSubject,
     response: ProviderRawResponse,
     *,
     plan: ProductionRefreshPlan,
+    distributions=(),
 ) -> pd.DataFrame:
     if subject.provider_key == "akshare_sina":
         return clean_akshare_sina_payload(
@@ -1400,6 +1690,8 @@ def _clean_provider_payload(
         exclude_incomplete_observations=True,
         exclude_invalid_observations=True,
         coordinate_required_start=plan.asset_history_sessions[0],
+        listing_start=subject.listing_valid_from,
+        distributions=distributions,
     )
 
 
@@ -1426,6 +1718,42 @@ def _identity_provider_response(response: ProviderRawResponse) -> ProviderRawRes
     return response
 
 
+def incremental_starts(plan, parent_groups, overlap_sessions):
+    """One grouped parent index; include internal gaps and a bounded correction overlap."""
+    from bisect import bisect_left, bisect_right
+
+    sessions = tuple(plan.asset_history_sessions)
+    result = {}
+    for subject in plan.subjects:
+        key = str(subject.listing_sid)
+        frame = parent_groups.get(key)
+        if frame is None or frame.empty:
+            result[key] = plan.acquisition_start
+            continue
+        days = tuple(pd.DatetimeIndex(frame.index.get_level_values("session_date")).date)
+        first, last = min(days), max(days)
+        floor = max(plan.acquisition_start, subject.listing_valid_from)
+        if first > floor:
+            result[key] = plan.acquisition_start
+            continue
+        stop = bisect_right(sessions, last)
+        if not stop:
+            result[key] = plan.acquisition_start
+            continue
+        start = sessions[max(0, stop - overlap_sessions)]
+        observed = set(days)
+        gap = next(
+            (
+                day
+                for day in sessions[bisect_left(sessions, max(first, floor)) : stop]
+                if day not in observed
+            ),
+            None,
+        )
+        result[key] = min(start, gap) if gap is not None else start
+    return result
+
+
 def _incremental_start(
     plan: ProductionRefreshPlan,
     *,
@@ -1436,8 +1764,7 @@ def _incremental_start(
     if parent_frame is None:
         return plan.acquisition_start
     listing = parent_frame.loc[
-        parent_frame.index.get_level_values("listing_sid").astype(str)
-        == str(subject.listing_sid)
+        parent_frame.index.get_level_values("listing_sid").astype(str) == str(subject.listing_sid)
     ]
     if listing.empty:
         return plan.acquisition_start
@@ -1468,7 +1795,16 @@ def _overlap_changed(parent: pd.DataFrame, update: pd.DataFrame) -> bool:
         return True
     left = parent.loc[overlap, fields].apply(pd.to_numeric, errors="coerce")
     right = update.loc[overlap, fields].apply(pd.to_numeric, errors="coerce")
-    return not left.reset_index(drop=True).equals(right.reset_index(drop=True))
+    from style_rotation.data.market_numeric import numeric_equal
+
+    # A bounded volume correction does not change the price/action coordinate.
+    # Keep its new rows for publication, without downloading years of prices.
+    # Use the same representation tolerance as admission; invalids still fail.
+    return any(
+        not numeric_equal(field, left[field], right[field])
+        for field in fields
+        if field != "volume_provider_split_normalized"
+    )
 
 
 def _source_fingerprints(
@@ -1495,13 +1831,20 @@ def _market_assessment(
     plan: ProductionRefreshPlan,
     assessed_at: datetime,
 ) -> DatasetAssessment:
-    policy_fingerprint = sha256_hexdigest(
-        {
-            "policy": "daily_ohlcv_production_current_v0.24",
-            "plan": plan.fingerprint,
-            "asset_history_retention": len(plan.asset_history_sessions),
-        }
+    policy_document = {
+        "policy": "daily_ohlcv_production_current_v0.24",
+        "plan": plan.fingerprint,
+        "asset_history_retention": len(plan.asset_history_sessions),
+    }
+    reviewed = tuple(
+        asdict(f)
+        for f in quality_report.findings
+        if f.reason_code == "reviewed_historical_price_gap"
     )
+    if reviewed:
+        policy_document["policy"] = "daily_ohlcv_reviewed_history_gaps_v030"
+        policy_document["reviewed_history_gaps"] = reviewed
+    policy_fingerprint = sha256_hexdigest(policy_document)
     return DatasetAssessment(
         quality_assessment_id=uuid.uuid5(
             uuid.NAMESPACE_URL,
@@ -1510,14 +1853,12 @@ def _market_assessment(
         ),
         dataset_revision_id=revision_id,
         usage_profile="production_current",
-        policy_key="daily_ohlcv_production_current_v0.24",
+        policy_key=policy_document["policy"],
         policy_fingerprint=policy_fingerprint,
         admission_status=quality_report.status,
         blocker_count=quality_report.blocker_count,
         finding_document={
-            "findings": _json_document(
-                [asdict(item) for item in quality_report.findings]
-            ),
+            "findings": _json_document([asdict(item) for item in quality_report.findings]),
             "common": _json_document(asdict(quality_report.common_revision_quality)),
         },
         disclosure_document={
@@ -1530,20 +1871,40 @@ def _market_assessment(
 
 
 def _refresh_shared_rate_if_stale(
-    binding: dict[str, Any], *, target_session: date, database_url: str,
-    object_root: Path, contract_path: Path,
+    binding: dict[str, Any],
+    *,
+    target_session: date,
+    database_url: str,
+    object_root: Path,
+    contract_path: Path,
 ) -> dict[str, Any]:
     """Refresh real rate observations without rebinding historical research inputs."""
     if (target_session - binding["coverage_end"]).days <= 5:
         return binding
     command = [
-        sys.executable, str(Path(__file__).with_name("publish_v024_dgs3mo_research_baseline.py")),
-        "--database-url", database_url, "--contract", str(contract_path),
-        "--output-root", str(object_root / "shared" / "reference-rate"),
-        "--end", target_session.isoformat(), "--dataset-only",
+        sys.executable,
+        str(Path(__file__).with_name("publish_v024_dgs3mo_research_baseline.py")),
+        "--database-url",
+        database_url,
+        "--contract",
+        str(contract_path),
+        "--output-root",
+        str(object_root / "shared" / "reference-rate"),
+        "--data-root",
+        str(object_root.parent),
+        "--end",
+        target_session.isoformat(),
+        "--dataset-only",
     ]
-    completed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
-                               timeout=120, check=False)
+    completed = subprocess.run(
+        command,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+        check=False,
+        creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+    )
     if completed.returncode:
         logging.getLogger(__name__).error(
             "Reference rate refresh failed: %s",
@@ -1654,15 +2015,14 @@ def _parse_datetime(value: str) -> datetime:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Refresh one MigratoryBird v0.24 production lane")
     parser.add_argument("--database-url", required=True)
-    parser.add_argument(
-        "--lane", choices=tuple(PRODUCTION_LANES), required=True
-    )
-    parser.add_argument(
-        "--object-root", type=Path, default=Path("data/v024/production-current")
-    )
+    parser.add_argument("--lane", choices=tuple(PRODUCTION_LANES), required=True)
+    parser.add_argument("--object-root", type=Path, default=Path("data/v024/production-current"))
     parser.add_argument("--target-session", type=date.fromisoformat)
-    parser.add_argument("--history-start", type=date.fromisoformat,
-                        help="Explicit immutable history origin required by a deployed product")
+    parser.add_argument(
+        "--history-start",
+        type=date.fromisoformat,
+        help="Explicit immutable history origin required by a deployed product",
+    )
     parser.add_argument("--now", type=_parse_datetime)
     parser.add_argument("--worker-key", default="v024-production-refresh-local")
     parser.add_argument("--max-workers", type=int, default=8)

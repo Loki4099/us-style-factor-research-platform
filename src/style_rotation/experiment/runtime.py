@@ -49,6 +49,7 @@ from style_rotation.model.runtime import (
     ModelRuntimeResult,
     PreparedModelRun,
 )
+from style_rotation.runtime.task_policy import submit_measured
 from style_rotation.signal.materialization import (
     SignalMaterializationResult,
     SignalMaterializationService,
@@ -841,7 +842,10 @@ RuntimeResultT = TypeVar("RuntimeResultT", bound=TaskResult, covariant=True)
 
 class TaskRuntime(Protocol[RuntimePlanT, RuntimeResultT]):
     def run(
-        self, plan: RuntimePlanT, *, on_progress: ProgressCallback | None = None,
+        self,
+        plan: RuntimePlanT,
+        *,
+        on_progress: ProgressCallback | None = None,
         cancellation_requested: CancellationCheck | None = None,
     ) -> RuntimeResultT: ...
     def evict_inputs(self, run_context_id: str) -> bool: ...
@@ -933,10 +937,12 @@ class ExperimentTaskScheduler(Generic[PlanT, ResultT]):
             self._plans[plan.task_id] = plan
             cancellation = threading.Event()
             self._cancel[plan.task_id] = cancellation
-            self._futures[plan.task_id] = self._executor.submit(
+            self._futures[plan.task_id] = submit_measured(
+                self._executor,
                 self._execute,
                 plan,
                 cancellation,
+                check_guard=False,
             )
             return snapshot
 
@@ -986,15 +992,20 @@ class ExperimentTaskScheduler(Generic[PlanT, ResultT]):
                 failure=None,
                 revision=snapshot.revision + 1,
             )
-            self._futures[task_id] = self._executor.submit(
+            self._futures[task_id] = submit_measured(
+                self._executor,
                 self._execute,
                 plan,
                 cancellation,
+                check_guard=False,
             )
             return self._snapshots[task_id]
 
     def wait(
-        self, task_id: uuid.UUID, *, timeout: float | None = None,
+        self,
+        task_id: uuid.UUID,
+        *,
+        timeout: float | None = None,
     ) -> ExperimentTaskSnapshot[ResultT]:
         """Wait for a submitted task without consuming or releasing its session state."""
 
@@ -1217,6 +1228,10 @@ def _resolve_experiment_branch(
         configuration = identity["strategy_definition_and_preset"]
         assert isinstance(configuration, dict)
         configuration["market_timing_target_fingerprint"] = timing.fingerprint
+    if context.unified_valuation:
+        identity["strategy_definition_and_preset"]["unified_valuation_evidence"] = (
+            context.valuation_evidence_fingerprint
+        )
     fingerprint = sha256_hexdigest(identity)
     return ResolvedExperimentBranch(
         request=branch,

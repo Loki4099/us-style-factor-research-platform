@@ -14,6 +14,9 @@ $runtimeDirectory = if ($env:LOCALAPPDATA) {
     Join-Path $workspace ".codex_work\current-services"
 }
 $stateFile = Join-Path $runtimeDirectory "services.json"
+$activeBinding = Get-Content -LiteralPath (Join-Path $workspace "deployment\active-runtime.json") -Raw | ConvertFrom-Json
+$requirePipeline = $activeBinding.development_runtime -eq "v0.30"
+
 $powershell = (Get-Command powershell.exe -ErrorAction Stop).Source
 
 if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least 10" }
@@ -21,12 +24,16 @@ if ($HealthTimeoutSeconds -lt 10) { throw "HealthTimeoutSeconds must be at least
 $pythonCandidates = @(
     @(
         $env:STYLE_ROTATION_PYTHON,
-        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
-        (Join-Path $workspace ".venv\Scripts\python.exe")
+        (Join-Path $workspace ".venv\Scripts\python.exe"),
+        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe")
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
 )
 if ($pythonCandidates.Count -eq 0) { throw "No current Python runtime was found" }
 $python = $pythonCandidates[0]
+if ($requirePipeline) {
+    & $python -m style_rotation.runtime.storage_preflight
+    if ($LASTEXITCODE -ne 0) { throw "Candidate storage unavailable; start Docker Desktop and check the existing MigratoryBird stores" }
+}
 $contractReleaseAttestationJson = (& $python (
     Join-Path $PSScriptRoot "validate_current_contract_release.py"
 )).Trim()
@@ -41,6 +48,7 @@ try {
 $supportedReleases = @{
     "0.25.0" = @("MigratoryBird-v0.25", "v025_verified_database_active")
     "0.26.0" = @("MigratoryBird-v0.26", "v026_verified_database_active")
+    "0.30.0" = @("MigratoryBird-v0.30", "v030_verified_database_active")
 }
 $expectedRelease = $supportedReleases[$contractReleaseAttestation.contract_version]
 if (
@@ -58,14 +66,14 @@ if ($LASTEXITCODE -ne 0 -or -not $runtimeAttestationJson) {
 }
 $runtimeAttestation = $runtimeAttestationJson | ConvertFrom-Json
 $sourceRoot = Join-Path $workspace "src\style_rotation"
+[string[]]$sourceFiles = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter "*.py" | ForEach-Object { $_.FullName })
+[Array]::Sort($sourceFiles, [StringComparer]::Ordinal)
 $sourceDigestInput = @(
-    Get-ChildItem -LiteralPath $sourceRoot -Recurse -File -Filter "*.py" |
-        Sort-Object FullName |
-        ForEach-Object {
-            $relativePath = $_.FullName.Substring($sourceRoot.Length)
-            $contentHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-            "$relativePath=$contentHash"
-        }
+    foreach ($sourceFile in $sourceFiles) {
+        $relativePath = $sourceFile.Substring($sourceRoot.Length)
+        $contentHash = (Get-FileHash -LiteralPath $sourceFile -Algorithm SHA256).Hash
+        "$relativePath=$contentHash"
+    }
 ) -join "`n"
 $sourceDigestBytes = [Text.Encoding]::UTF8.GetBytes($sourceDigestInput)
 $sourceDigestAlgorithm = [Security.Cryptography.SHA256]::Create()
@@ -82,6 +90,17 @@ $runtimeAttestation | Add-Member -NotePropertyName source_fingerprint `
     -NotePropertyValue $sourceFingerprint
 $runtimeAttestation | Add-Member -NotePropertyName contract_release_sha256 `
     -NotePropertyValue $contractReleaseAttestation.contract_release_sha256
+# A changed database/development binding must restart an otherwise identical API.
+$bindingFingerprint = @(
+    "active-runtime.json", "v030-runtime.json" | ForEach-Object {
+        $bindingPath = Join-Path $workspace "deployment\$_"
+        if (Test-Path -LiteralPath $bindingPath) {
+            (Get-FileHash -LiteralPath $bindingPath -Algorithm SHA256).Hash
+        }
+    }
+) -join ":"
+$runtimeAttestation | Add-Member -NotePropertyName runtime_binding_fingerprint `
+    -NotePropertyValue $bindingFingerprint
 $runtimeAttestationJson = $runtimeAttestation | ConvertTo-Json -Compress
 if (-not $SkipFrontendBuild) {
     $pnpmCandidates = @(
@@ -267,7 +286,13 @@ do {
                 $records.ContainsKey($_) -and (Test-RecordedProcess $records[$_])
             }
         ).Count -eq $requiredServices.Count
+        $pipelineReady = $true
+        if ($requirePipeline) {
+            $dataStatus = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v2/pipeline-health" -TimeoutSec 5
+            $pipelineReady = $dataStatus.worker_alive -eq $true
+        }
         if (
+            $pipelineReady -and
             $health.quality.state -eq "ok" -and
             $runtimeStatus.mode -eq "active" -and
             $runtimeStatus.research_editing_allowed -eq $true -and
@@ -295,6 +320,10 @@ if ((Get-Date) -ge $deadline) {
     throw "The required current API service did not become ready"
 }
 Save-ServiceState
-Write-Output "Current $($contractReleaseAttestation.contract_version) local services are ready at http://127.0.0.1:8000"
+if ($requirePipeline) {
+    Write-Output "v0.30.0 services and automatic updater are ready at http://127.0.0.1:8000"
+} else {
+    Write-Output "Current $($contractReleaseAttestation.contract_version) local services are ready at http://127.0.0.1:8000"
+}
 Write-Output "Contract release attestation: $contractReleaseAttestationJson"
 Write-Output "Runtime attestation: $runtimeAttestationJson"

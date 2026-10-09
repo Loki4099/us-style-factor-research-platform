@@ -120,7 +120,7 @@ def compute(system, ids, *, start_index=1265):
     return plan, {r.entry.factor_id: r for r in service.materialize(plan)}
 
 
-def test_relative_return_matches_independent_calculation_and_reuses_cache(system):
+def test_relative_return_matches_independent_calculation_and_reuses_cache(system, monkeypatch):
     key = "context.RSP_SPY_REL_LOGRET_63"
     plan, results = compute(system, [key, "context.SPY_RET_21"])
     frame = results[key].rows()
@@ -131,6 +131,11 @@ def test_relative_return_matches_independent_calculation_and_reuses_cache(system
     expected = prices - prices.shift(63)
     np.testing.assert_allclose(frame.value, expected.iloc[1265:], rtol=1e-12, atol=1e-12)
     count = len(publisher.manifests)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("owned factor hit must not request any input role")
+
+    monkeypatch.setattr(system[0]._contexts, "_load_input_role", forbidden)
     again = system[0].materialize(plan)
     assert all(r.materialization.reused for r in again)
     assert len(publisher.manifests) == count

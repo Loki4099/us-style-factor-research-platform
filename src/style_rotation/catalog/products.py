@@ -457,7 +457,9 @@ class FactorOwnedProductRuntimeSeed(StrictModel):
 
 
 class ProductRegistry(StrictModel):
-    schema_version: Literal["v0.24.products.v3", "v0.25.products.v1", "v0.26.products.v1"]
+    schema_version: Literal[
+        "v0.24.products.v3", "v0.25.products.v1", "v0.26.products.v1", "v0.30.products.v1"
+    ]
     contract_kind: Literal["products"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
     scope: ProductScopeSeed
@@ -479,10 +481,16 @@ class ProductRegistry(StrictModel):
         keys = [item.product_key for item in self.deployment_candidates]
         if len(keys) != len(set(keys)):
             raise ValueError("Product candidate keys are duplicated")
-        if keys and self.schema_version not in {"v0.25.products.v1", "v0.26.products.v1"}:
+        if keys and self.schema_version not in {
+            "v0.25.products.v1",
+            "v0.26.products.v1",
+            "v0.30.products.v1",
+        }:
             raise ValueError("Deployment candidates require the new Product schema")
         if self.timing_runtime is not None and self.schema_version not in {
-            "v0.25.products.v1", "v0.26.products.v1",
+            "v0.25.products.v1",
+            "v0.26.products.v1",
+            "v0.30.products.v1",
         }:
             raise ValueError("Daily timing persistence requires the new Product schema")
         return self

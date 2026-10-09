@@ -16,6 +16,7 @@ import pandas as pd
 from style_rotation.catalog.strategy_framework import InvestmentSelection, SubjectSelection
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import ActiveAssetPool, AssetPoolProfile, ResolvedAssetPool
+from style_rotation.data.universe_identity import DATED_MEMBERSHIP_MODES, canonical_universe_key
 from style_rotation.experiment.run_context import (
     ResolvedRunContext,
     ResolvedRunWindow,
@@ -45,10 +46,18 @@ def native_pool_channel(
     """Resolve a fixed research reference through its declared production lane."""
     from style_rotation.data.production import PRODUCTION_LANES
 
-    active = pools.list_active(profile=profile)
+    routes = getattr(pools, "list_active_routes", None)
+    routes = routes if callable(routes) else pools.list_active
+    active = routes(profile=profile)
     matches = [p.activation_channel for p in active if p.universe_key == universe_key]
     if profile == "production_current" and not matches:
-        research = pools.list_active(profile="research_backtest")
+        matches = [
+            p.activation_channel
+            for p in active
+            if canonical_universe_key(p.universe_key) == canonical_universe_key(universe_key)
+        ]
+    if profile == "production_current" and not matches:
+        research = routes(profile="research_backtest")
         source_channels = {p.activation_channel for p in research if p.universe_key == universe_key}
         channels = {
             lane.activation_channel
@@ -178,6 +187,9 @@ class CatalogFactorDataService:
         end: date,
         profile: AssetPoolProfile = "research_backtest",
         investment_pool_revision_id: UUID | None = None,
+        pinned_pools: dict[str, ResolvedAssetPool] | None = None,
+        unified_snapshot=None,
+        required_through=None,
     ) -> FactorDataPlan:
         if not factor_ids or len(set(factor_ids)) != len(factor_ids) or start >= end:
             raise FactorDataError("invalid_factor_data_request")
@@ -196,13 +208,37 @@ class CatalogFactorDataService:
                     and investment_pool_revision_id is not None
                 ):
                     revision = investment_pool_revision_id
-                pool = self._pools.resolve(
-                    profile=profile, activation_channel=channel, asset_pool_revision_id=revision
-                )
+                if pinned_pools is not None:
+                    pool = pinned_pools.get(channel)
+                    if pool is None or (
+                        revision is not None and pool.asset_pool_revision_id != revision
+                    ):
+                        raise FactorDataError("factor_pinned_pool_missing_or_changed")
+                else:
+                    pool = self._pools.resolve(
+                        profile=profile, activation_channel=channel, asset_pool_revision_id=revision
+                    )
                 if pool.profile != profile or pool.activation_channel != channel:
                     raise FactorDataError("factor_pool_scope_mismatch")
                 pinned[channel] = pool
             return pinned[channel]
+
+        frozen_assets = None
+        if unified_snapshot is not None:
+            from style_rotation.experiment.framework_snapshot import FrozenSnapshotAssets
+
+            assets = self._contexts._unified_assets
+            if assets is None:
+                raise FactorDataError("unified_asset_reader_not_configured")
+            assets._candidate()
+            if not unified_snapshot.unified_inputs or unified_snapshot.known_at is None:
+                raise FactorDataError("factor_unified_snapshot_missing")
+            expected_pools = {p.activation_channel: p for p in unified_snapshot.pools}
+            if pinned_pools is None:
+                pinned_pools = expected_pools
+            elif pinned_pools != expected_pools:
+                raise FactorDataError("factor_unified_pool_versions_differ")
+            frozen_assets = FrozenSnapshotAssets(assets, unified_snapshot)
 
         groups: dict[tuple[str, tuple[str, ...] | None], list[FactorCatalogEntry]] = {}
         selections: dict[tuple[str, tuple[str, ...] | None], SubjectSelection] = {}
@@ -214,9 +250,24 @@ class CatalogFactorDataService:
             else:
                 if entry.native_universe_key is None:
                     raise FactorDataError("market_factor_native_universe_missing")
-                pool = pool_for(
-                    native_pool_channel(self._pools, entry.native_universe_key, profile)
-                )
+                if pinned_pools is not None:
+                    channels = [
+                        p.activation_channel
+                        for p in pinned_pools.values()
+                        if p.profile == profile
+                        and (
+                            canonical_universe_key(p.universe_key)
+                            == canonical_universe_key(entry.native_universe_key)
+                            if unified_snapshot is not None and unified_snapshot.catalogs
+                            else p.universe_key == entry.native_universe_key
+                        )
+                    ]
+                    if len(channels) != 1:
+                        raise FactorDataError("factor_pinned_native_pool_not_unique")
+                    channel = channels[0]
+                else:
+                    channel = native_pool_channel(self._pools, entry.native_universe_key, profile)
+                pool = pool_for(channel)
                 definition = self._definitions[entry.formula_definition_id]
                 if definition.entity_axis == "security_panel":
                     subjects = {
@@ -238,6 +289,11 @@ class CatalogFactorDataService:
 
         resolved = []
         for group_key, selected_entries in sorted(groups.items(), key=lambda item: str(item[0])):
+            group_end = (
+                max(required_through.get(e.factor_id, end) for e in selected_entries)
+                if required_through
+                else end
+            )
             pool = pinned[group_key[0]]
             definitions = tuple(
                 self._definitions[e.formula_definition_id] for e in selected_entries
@@ -255,17 +311,51 @@ class CatalogFactorDataService:
                 raise FactorDataError(
                     f"factor_input_dataset_unavailable:{group_key[0]}:{error}"
                 ) from error
-            coverage_start = max(pool.coverage_start, *(b.coverage_start for b in bindings))
-            coverage_end = min(pool.coverage_end, *(b.coverage_end for b in bindings))
-            if end > coverage_end or start < coverage_start:
+            if frozen_assets is None:
+                coverage_start = max(pool.coverage_start, *(b.coverage_start for b in bindings))
+                coverage_end = min(pool.coverage_end, *(b.coverage_end for b in bindings))
+            else:
+                references = [b for b in bindings if b.dataset_role != "valuation_market"]
+                coverage_start = max(b.coverage_start for b in references)
+                coverage_end = min(b.coverage_end for b in references)
+            if group_end > coverage_end or start < coverage_start:
                 raise FactorDataError(
                     f"factor_requested_window_outside_coverage:{group_key[0]}:{coverage_start}:{coverage_end}"
                 )
-            calendar = self._pools.load_dataset(
-                pool, role="calendar", data_root=self._data_root, start=coverage_start, end=end
+            selection = selections[group_key]
+            catalog = (
+                unified_snapshot.catalog_for(pool.activation_channel, selection)
+                if unified_snapshot is not None and unified_snapshot.catalogs
+                else None
             )
-            sessions = pd.DatetimeIndex(sorted(pd.to_datetime(calendar.session_date).unique()))
-            output = sessions[(sessions.date >= start) & (sessions.date <= end)]
+            if catalog is not None:
+                from style_rotation.experiment.catalog_scope import catalog_sessions
+
+                # Framework admission already froze the complete warmup axis.
+                # Do not subtract another lookback before that axis or acquire
+                # extra evidence during compilation. Readiness below still
+                # requires the full factor history on these admitted sessions.
+                coverage_start = max(coverage_start, catalog.timeline.start)
+                sessions = pd.DatetimeIndex(
+                    catalog_sessions(
+                        self._pools,
+                        pool,
+                        catalog,
+                        data_root=self._data_root,
+                        start=coverage_start,
+                        end=group_end,
+                    )
+                )
+            else:
+                calendar = self._pools.load_dataset(
+                    pool,
+                    role="calendar",
+                    data_root=self._data_root,
+                    start=coverage_start,
+                    end=group_end,
+                )
+                sessions = pd.DatetimeIndex(sorted(pd.to_datetime(calendar.session_date).unique()))
+            output = sessions[(sessions.date >= start) & (sessions.date <= group_end)]
             if len(output) < 2:
                 raise FactorDataError("factor_window_requires_two_native_sessions")
             first_position = int(sessions.get_loc(output[0]))
@@ -281,6 +371,8 @@ class CatalogFactorDataService:
                 for state in pool.asset_states
                 if state.population_available
             }
+            if catalog is not None:
+                visible = {item.security_key: item.security_sid for item in catalog.identities}
             if selection.mode == "subset" and not set(selection.subject_keys) <= visible.keys():
                 raise FactorDataError("fixed_factor_security_unavailable")
             sids = (
@@ -288,12 +380,22 @@ class CatalogFactorDataService:
                 if selection.mode == "subset"
                 else ()
             )
-            first_ready_position = max(first_position, history)
+            context_result_start = start
+            if frozen_assets is not None:
+                # The compatibility run envelope includes a benchmark even for
+                # factor-only work. Its result window starts at benchmark coverage;
+                # factor history/output retain their own earlier native dates.
+                context_result_start = max(start, pool.binding("benchmark_market").coverage_start)
+            first_ready_position = max(
+                first_position,
+                history,
+                int(sessions.searchsorted(pd.Timestamp(context_result_start))),
+            )
             if first_ready_position >= len(sessions) - 1:
                 raise FactorDataError("insufficient_history_for_native_window")
             window = ResolvedRunWindow(
-                requested_start=start,
-                requested_end=end,
+                requested_start=context_result_start,
+                requested_end=group_end,
                 input_history_start=sessions[history_position].date(),
                 first_factor_ready_session=sessions[first_ready_position].date(),
                 first_model_prediction_session=sessions[first_ready_position].date(),
@@ -303,19 +405,87 @@ class CatalogFactorDataService:
                 last_valid_execution_session=output[-1].date(),
                 result_end_session=output[-1].date(),
             )
-            context = self._contexts.resolve(
-                RunContextRequest(
-                    profile=profile,
-                    activation_channel=pool.activation_channel,
-                    asset_pool_revision_id=pool.asset_pool_revision_id,
-                    window=window,
-                    factor_dataset_ids=(),
-                    asset_selection_mode=selection.mode,
-                    selected_security_sids=sids,
-                    history_dataset_roles=roles,
-                    result_dataset_roles=("benchmark_market", "calendar", "valuation_market"),
-                )
+            request = RunContextRequest(
+                profile=profile,
+                activation_channel=pool.activation_channel,
+                asset_pool_revision_id=pool.asset_pool_revision_id,
+                window=window,
+                factor_dataset_ids=(),
+                asset_selection_mode=selection.mode,
+                selected_security_sids=sids,
+                history_dataset_roles=roles,
+                result_dataset_roles=("benchmark_market", "calendar", "valuation_market"),
             )
+            if frozen_assets is None:
+                context = self._contexts.resolve(request)
+            else:
+                from style_rotation.data.asset_selection import ResolvedAssetSelection
+                from style_rotation.data.investment_scope import InvestmentScope
+                from style_rotation.experiment.unified_eligibility import (
+                    resolve_investment_eligibility,
+                )
+
+                historical = (
+                    selection.mode == "all_pool" and pool.membership_mode in DATED_MEMBERSHIP_MODES
+                )
+                scope = (
+                    InvestmentScope(
+                        "historical_pool",
+                        (
+                            catalog.timeline.membership_reference.universe_id
+                            if catalog is not None
+                            and catalog.timeline.membership_reference is not None
+                            else pool.universe_definition_id
+                        ),
+                    )
+                    if historical
+                    else InvestmentScope(
+                        "manual_members",
+                        security_sids=(
+                            sids
+                            if selection.mode == "subset"
+                            else tuple(sorted(visible.values(), key=str))
+                        ),
+                    )
+                )
+                timeline = scope.preparation_timeline(
+                    frozen_assets,
+                    start=window.input_history_start,
+                    end=window.result_end_session,
+                    membership_reference=(
+                        catalog.timeline.membership_reference
+                        if historical and catalog is not None
+                        else None
+                    ),
+                )
+                days = tuple(
+                    day.date()
+                    for day in sessions
+                    if window.input_history_start <= day.date() <= window.result_end_session
+                )
+                qualification = resolve_investment_eligibility(
+                    frozen_assets,
+                    timeline,
+                    known_at=unified_snapshot.known_at,
+                    sessions=days,
+                    factor_history_sessions=history,
+                    model_readiness_sessions=0,
+                    minimum_member_coverage_ratio=(
+                        0.0 if pool.membership_mode == "fixed_research_selection" else 1.0
+                    ),
+                )
+                context = self._contexts.resolve_qualified_unified(
+                    request,
+                    investment=qualification,
+                    known_at=unified_snapshot.known_at,
+                    catalog_selection=(
+                        ResolvedAssetSelection(
+                            timeline, frozen_assets.asset_identities(timeline.security_sids)
+                        )
+                        if catalog is not None
+                        else None
+                    ),
+                )
             resolved.append(
                 FactorDataGroup(
                     context,
@@ -345,7 +515,9 @@ class CatalogFactorDataService:
     def materialize(self, plan: FactorDataPlan) -> tuple[MaterializedCatalogFactor, ...]:
         results = []
         for group in plan.groups:
-            inputs = self._contexts.load_required_inputs(group.context)
+            inputs = getattr(
+                self._contexts, "defer_required_inputs", self._contexts.load_required_inputs
+            )(group.context)
             result = self._factors.materialize(inputs, group.request)
             for entry in group.entries:
                 identity = sha256_hexdigest(

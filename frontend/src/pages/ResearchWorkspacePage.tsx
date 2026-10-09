@@ -74,7 +74,7 @@ function LegacyResearchWorkspacePage({view}: {view: ResearchWorkspaceView}) {
 
   const contractCheck = useQuery({queryKey: ["framework-contract-check", JSON.stringify(request.selection)], queryFn: () => api.checkFramework({...request, start: null, end: null}), enabled: view === "model" && !legacy && !blockers.length && !dependencyBlocked, retry: false});
   const contractBlocked = view === "model" && !blockers.length && (contractCheck.isPending || contractCheck.isError);
-  const automatic = useQuery({queryKey: ["framework-automatic-window", JSON.stringify({...request, start: null, end: null})], queryFn: () => api.frameworkWindow({...request, start: null, end: null}), enabled: view === "launch" && !legacy && !blockers.length && !dependencyBlocked, retry: false});
+  const automatic = useQuery({refetchInterval: 60_000, queryKey: ["framework-automatic-window", JSON.stringify({...request, start: null, end: null})], queryFn: () => api.frameworkWindow({...request, start: null, end: null}), enabled: view === "launch" && !legacy && !blockers.length && !dependencyBlocked, retry: false});
   const validPrepared = preparation?.signature === signature && preparation.compiled && !["checking", "submitted"].includes(preparation.status) ? {...preparation, compiled: preparation.compiled} : null;
   const dateError = automatic.data && ((state.start && (state.start < automatic.data.start || state.start > automatic.data.end)) || (state.end && (state.end < automatic.data.start || state.end > automatic.data.end))) ? `${zh ? "所选日期超出当前配置的可用范围：" : "Available window: "}${automatic.data.start} → ${automatic.data.end}` : state.start && state.end && state.start >= state.end ? (zh ? "开始日期必须早于结束日期。" : "Start must precede end.") : "";
 

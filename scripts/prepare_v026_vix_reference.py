@@ -32,7 +32,9 @@ def prepare(raw_path: Path, *, start: date, end: date, output: Path = OUT) -> di
         start=start,
         end=end,
         source_as_of_at=datetime.fromisoformat(evidence["fetched_at"]),
+        available_only=True,
     )
+    partition = frame.attrs["availability_partition"]
     # The provider names the source "vix"; the frozen factor input contract
     # reads the daily dataset subject "vix_daily". Publish that exact identity.
     frame = frame.rename(index={"vix": "vix_daily"}, level="series_key")
@@ -70,6 +72,7 @@ def prepare(raw_path: Path, *, start: date, end: date, output: Path = OUT) -> di
     report = {
         "status": "prepared_not_registered_or_activated",
         "source": evidence,
+        "availability_partition": partition,
         "coverage_start": str(manifest.coverage_start),
         "coverage_end": str(manifest.coverage_end),
         "rows": len(frame),

@@ -133,6 +133,10 @@ def main() -> int:
             "contract": next(
                 item for item in contract_document["cleaning"] if item["key"] == "adjusted_ohlc"
             ),
+            "raw_price_basis_policy": "full_split_coordinate_v1",
+            "price_basis_sha256": _file_hash(
+                Path("src/style_rotation/data/ingestion/price_basis.py").resolve()
+            ),
             "implementation_sha256": _file_hash(
                 Path("src/style_rotation/data/total_return.py").resolve()
             ),
@@ -558,7 +562,11 @@ def _build_canonical(
             drop_indices.append(int(index))
     if drop_indices:
         bars = bars.drop(index=drop_indices)
-    bars["close_as_traded"] = _as_traded_close(bars)
+    from style_rotation.data.ingestion.price_basis import restore_as_traded_close
+
+    bars["close_as_traded"] = restore_as_traded_close(
+        bars, actions, coordinate_through=source_as_of_at.date()
+    )
     bars["source_as_of_at"] = source_as_of_at
     bars["source_row_fingerprint"] = _source_row_fingerprints(
         bars,
@@ -585,18 +593,6 @@ def _build_canonical(
     if missing:
         raise ValueError(f"Canonical market frame is missing fields: {missing}")
     return canonical[list(MARKET_FIELDS)], reconciliation, len(drop_indices)
-
-
-def _as_traded_close(frame: pd.DataFrame) -> pd.Series:
-    values = pd.Series(index=frame.index, dtype="float64")
-    for _listing_sid, rows in frame.groupby("listing_sid", sort=True):
-        factor = 1.0
-        for index in reversed(rows.index.tolist()):
-            values.at[index] = float(frame.at[index, "close_provider_split_normalized"]) * factor
-            ratio = float(frame.at[index, "split_ratio"])
-            if ratio > 0:
-                factor *= ratio
-    return values
 
 
 def _source_row_fingerprints(

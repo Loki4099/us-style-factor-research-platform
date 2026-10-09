@@ -5,6 +5,7 @@ import os
 import tempfile
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import Engine, insert, select
@@ -45,15 +46,33 @@ class DailyRawSnapshotService:
         *,
         provider_key: str,
         request: ProviderFetchRequest,
+        observed_after: datetime | None = None,
     ) -> tuple[DailyRawSnapshotPublication, ProviderRawResponse] | None:
-        """Reuse verified bytes for one identical provider request."""
+        """Reuse recent exact observations, never permanently freeze a request window.
+
+        Six hours covers bounded retry bursts. A new observation after that window
+        must reach the provider even when its date range is unchanged.
+        """
+        observed_after = observed_after or (datetime.now(UTC) - timedelta(hours=6))
 
         with self._engine.connect() as connection:
             candidates = tuple(
                 connection.execute(
                     select(_SOURCE)
-                    .where(_SOURCE.c.subject_key == request.subject_key)
+                    .where(
+                        _SOURCE.c.subject_key == request.subject_key,
+                        _SOURCE.c.fetched_at >= observed_after,
+                        _SOURCE.c.response_metadata["provider_key"].astext == provider_key,
+                        _SOURCE.c.request_parameters["request_fingerprint"].astext
+                        == request.request_fingerprint,
+                        _SOURCE.c.request_parameters["provider_symbol"].astext
+                        == request.provider_symbol,
+                        _SOURCE.c.request_parameters["start"].astext == request.start.isoformat(),
+                        _SOURCE.c.request_parameters["end_exclusive"].astext
+                        == request.end_exclusive.isoformat(),
+                    )
                     .order_by(_SOURCE.c.fetched_at.desc())
+                    .limit(1)
                 ).mappings()
             )
         for row in candidates:

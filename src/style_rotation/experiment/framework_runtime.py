@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import NAMESPACE_URL, uuid5
 
@@ -28,6 +28,7 @@ from style_rotation.experiment.backtest_runtime import (
 from style_rotation.experiment.evaluation_runtime import EvaluationRuntime, EvaluationRuntimeResult
 from style_rotation.experiment.framework_inputs import (
     FrameworkInputResolver,
+    FrameworkInputSnapshot,
     ResolvedFrameworkInputs,
     align_framework_features,
 )
@@ -38,7 +39,7 @@ from style_rotation.experiment.run_context import (
     RunContextService,
 )
 from style_rotation.experiment.runtime import ExperimentCancelled, StageKey
-from style_rotation.factor.data_access import CatalogFactorDataService
+from style_rotation.factor.data_access import CatalogFactorDataService, FactorDataPlan
 from style_rotation.factor.library_catalog import load_factor_registry
 from style_rotation.factor.materialization import FactorMaterializationService
 from style_rotation.model.runtime import (
@@ -79,7 +80,18 @@ class FrameworkExperimentResult:
 
     @property
     def promotion_allowed(self) -> bool:
-        return bool(self.backtests) and not self.branch_failures
+        if not self.backtests or self.branch_failures:
+            return False
+        return not any(
+            "unknown_status_held_sids" in path.daily_path
+            and path.daily_path["unknown_status_held_sids"]
+            .fillna("")
+            .astype(str)
+            .str.len()
+            .gt(0)
+            .any()
+            for path in self.backtests
+        )
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,26 @@ class PreparedFrameworkExecution:
 def factor_ready_subjects(
     inputs: ResolvedRunInputs, days: list[date], history: int
 ) -> dict[date, set[str]]:
-    """Use consecutive source eligibility, not observed score values, for warm-up."""
+    """Warm up from usable price history, independently of dated membership.
+
+    Unified inputs retain their complete pinned calendar, including pre-entry
+    observations. Membership/tradability is applied by the target consumer.
+    Frozen legacy contexts retain their original compatibility semantics.
+    """
+    unified = getattr(inputs.context, "unified_investment", None)
+    if unified is not None:
+        if history < 0:
+            raise ValueError("factor_history_is_negative")
+        result = {day: set() for day in days}
+        for item in unified.asset_inputs:
+            usable = set(item.availability.usable_sessions)
+            streak = 0
+            sid = str(item.reference.security_sid)
+            for day in unified.qualification.sessions:
+                streak = streak + 1 if day in usable else 0
+                if day in result and streak > history:
+                    result[day].add(sid)
+        return result
     counts: dict[str, int] = {}
     result = {}
     for day in days:
@@ -115,6 +146,8 @@ def prepare_framework_execution(
     maximum_signal_age: timedelta,
     resolved_inputs: ResolvedFrameworkInputs | None = None,
     owned_data: CatalogFactorDataService | None = None,
+    owned_plan: FactorDataPlan | None = None,
+    input_snapshot: FrameworkInputSnapshot | None = None,
     profile: AssetPoolProfile = "research_backtest",
     on_progress: Callable[[str, int, int], None] | None = None,
 ) -> PreparedFrameworkExecution:
@@ -129,6 +162,8 @@ def prepare_framework_execution(
             resolver=resolver,
             contexts=contexts,
             data=owned_data,
+            pinned_plan=owned_plan,
+            input_snapshot=input_snapshot,
             signals=signals,
             maximum_signal_age=maximum_signal_age,
             on_progress=on_progress,
@@ -146,7 +181,9 @@ def prepare_framework_execution(
     resolved = resolved_inputs or resolver.resolve(selection, window=window)
     progress("materialize_signals")
     materialized = resolver.materialize(resolved, factors=factors, signals=signals)
-    investment = contexts.load_required_inputs(resolved.investment)
+    investment = getattr(contexts, "defer_required_inputs", contexts.load_required_inputs)(
+        resolved.investment
+    )
     calendar = daily_decision_calendar(investment)
     aligned = align_framework_features(
         resolved, materialized, decisions=calendar, maximum_age=maximum_signal_age
@@ -163,7 +200,9 @@ def prepare_framework_execution(
         definition = definitions[branch.framework]
         request = branch.model_request
         native_context = branch.sources[0].context
-        native_inputs = contexts.load_required_inputs(native_context)
+        native_inputs = getattr(contexts, "defer_required_inputs", contexts.load_required_inputs)(
+            native_context
+        )
         model = current_research_method_registry().model(request.family_key)
         parts = [
             aligned[(branch.framework, k)].set_index(["decision_id", "security_sid"])
@@ -204,7 +243,11 @@ def prepare_framework_execution(
                 )
                 source_ready.append(
                     factor_ready_subjects(
-                        contexts.load_required_inputs(source.context), days, history
+                        getattr(contexts, "defer_required_inputs", contexts.load_required_inputs)(
+                            source.context
+                        ),
+                        days,
+                        history,
                     )
                 )
             ready = {day: set.intersection(*(r[day] for r in source_ready)) for day in days}
@@ -248,6 +291,7 @@ def prepare_framework_execution(
                 investment,
                 request,
                 frame,
+                reuse_cache=getattr(contexts, "model_cache", None),
                 input_fingerprint=sha256_hexdigest(
                     {
                         "branch": branch.fingerprint,
@@ -272,6 +316,11 @@ def prepare_framework_execution(
         scores[branch.framework] = frame
     identity = sha256_hexdigest(
         {
+            **(
+                {"eligibility_semantics": "usable_price_history.v1"}
+                if getattr(investment.context, "unified_investment", None) is not None
+                else {}
+            ),
             "resolved": resolved.fingerprint,
             "signals": [
                 (m.framework, m.source_key, m.signals.materialization_id) for m in materialized
@@ -296,6 +345,7 @@ def run_framework_experiment(
     on_progress: Callable[[str, int, int], None] | None = None,
     check_cancelled: Callable[[], None] | None = None,
     prepared_execution: PreparedFrameworkExecution | None = None,
+    maintenance_stop_before: date | None = None,
 ) -> FrameworkExperimentResult:
     prepared = prepared_execution or prepare_framework_execution(
         selection,
@@ -336,6 +386,7 @@ def run_framework_experiment(
                     scores,
                     input_fingerprint=identity,
                     only_pair=pair,
+                    maintenance_stop_before=maintenance_stop_before,
                     check_cancelled=check,
                 )
             )
@@ -354,6 +405,25 @@ def run_framework_experiment(
                 )
                 for cost in costs
             )
+    if maintenance_stop_before is not None:
+        targets = [
+            replace(
+                t,
+                plan=replace(
+                    t.plan,
+                    configuration_fingerprint=sha256_hexdigest(
+                        dict(
+                            configuration=t.plan.configuration_fingerprint,
+                            maintenance_stop_before=maintenance_stop_before,
+                        )
+                    ),
+                    decisions=tuple(
+                        d for d in t.plan.decisions if d.execution_session < maintenance_stop_before
+                    ),
+                ),
+            )
+            for t in targets
+        ]
     progress("build_strategy_targets", len(pairs), len(pairs))
     backtest_items: list[InvestmentBacktestResult] = []
     total = len(pairs) * 2

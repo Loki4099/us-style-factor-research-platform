@@ -20,6 +20,8 @@ from style_rotation.data.asset_pool import ResolvedAssetPool
 AssetEligibilityAlgorithmKey = Literal[
     "dynamic_time_local_pool_v1",
     "strict_fixed_subset_v1",
+    "dynamic_asset_membership_v030",
+    "fixed_asset_selection_v030",
 ]
 
 
@@ -58,14 +60,11 @@ class AssetEligibilityTimeline:
             raise AssetEligibilityError("asset_eligibility_factor_coverage_is_invalid")
 
     def required_start_population(self, index: int) -> int:
-        if self.algorithm_key == "strict_fixed_subset_v1":
+        if self.algorithm_key in {"strict_fixed_subset_v1", "fixed_asset_selection_v030"}:
             return self.selected_security_count
         return max(
             self.minimum_strategy_population,
-            ceil(
-                self.expected_member_counts[index]
-                * self.minimum_member_coverage_ratio
-            ),
+            ceil(self.expected_member_counts[index] * self.minimum_member_coverage_ratio),
         )
 
 
@@ -94,8 +93,7 @@ def build_dynamic_pool_eligibility(
     # Objective PIT/member coverage remains measured against all active facts
     # below, independently from configuration-specific readiness.
     model_training_ready = tuple(
-        factor_ready[index] >= minimum_strategy_population
-        for index in range(len(sessions))
+        factor_ready[index] >= minimum_strategy_population for index in range(len(sessions))
     )
     model_ready = _consecutive_readiness(
         model_training_ready,
@@ -103,8 +101,7 @@ def build_dynamic_pool_eligibility(
     )
     start = tuple(
         model_ready[index]
-        and _member_coverage(active[index], expected[index])
-        >= minimum_member_coverage_ratio
+        and _member_coverage(active[index], expected[index]) >= minimum_member_coverage_ratio
         for index in range(len(sessions))
     )
     decisions = tuple(
@@ -218,13 +215,9 @@ def _readiness_counts(
             if state.effective_to is None
             else bisect_left(sessions, state.effective_to)
         )
-        factor_availability_by_security[state.security_sid][start:stop] = [True] * (
-            stop - start
-        )
+        factor_availability_by_security[state.security_sid][start:stop] = [True] * (stop - start)
         if state.is_tradable:
-            tradability_by_security[state.security_sid][start:stop] = [True] * (
-                stop - start
-            )
+            tradability_by_security[state.security_sid][start:stop] = [True] * (stop - start)
     membership_intervals = pool.membership_intervals
     if membership_intervals:
         for interval in membership_intervals:
@@ -294,8 +287,7 @@ def _decision_is_qualified(
     return (
         active_count >= minimum_population
         and factor_ready_count >= minimum_population
-        and _factor_coverage(factor_ready_count, active_count)
-        >= minimum_factor_coverage_ratio
+        and _factor_coverage(factor_ready_count, active_count) >= minimum_factor_coverage_ratio
     )
 
 
@@ -311,8 +303,7 @@ def _dynamic_population_is_qualified(
     del minimum_factor_coverage_ratio
     return (
         factor_ready_count >= minimum_population
-        and _member_coverage(active_count, expected_member_count)
-        >= minimum_member_coverage_ratio
+        and _member_coverage(active_count, expected_member_count) >= minimum_member_coverage_ratio
     )
 
 

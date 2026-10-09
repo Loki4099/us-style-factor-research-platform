@@ -94,7 +94,7 @@ class SignalMaterializationService:
         if context.factor_dataset_ids != factor_materialization.dataset_revision_ids:
             raise SignalMaterializationError("signal_factor_revision_differs_from_run_context")
         if any(
-            item.asset_context_fingerprint != context.asset_pool_release_fingerprint
+            item.asset_context_fingerprint != context.signal_asset_context_fingerprint
             for item in signal_views
         ):
             raise SignalMaterializationError("signal_asset_context_differs_from_run_context")
@@ -163,7 +163,8 @@ class SignalMaterializationService:
             )
 
         security_source = _load_source(
-            factor_materialization, "factor_value_daily",
+            factor_materialization,
+            "factor_value_daily",
             required=any(b["axis"] == "security_panel" for b in bindings),
         )
         context_source = _load_source(
@@ -252,7 +253,16 @@ class SignalMaterializationService:
                     factor_materialization=factor_materialization,
                     reused=True,
                 )
-            os.replace(temporary, target)
+            try:
+                os.replace(temporary, target)
+            except OSError:
+                existing = _verified_manifest(target, expected_id=materialization_id)
+                if existing is None:
+                    raise
+                shutil.rmtree(temporary)
+                return _result(
+                    target, existing, factor_materialization=factor_materialization, reused=True
+                )
         except BaseException:
             if temporary.exists():
                 shutil.rmtree(temporary)
@@ -292,12 +302,8 @@ def load_signal_axes(
     if manifest is None or str(manifest.get("dataset_id")) != str(result.dataset_id):
         raise SignalMaterializationError("signal_result_cache_failed_verification")
     return {
-        "security_panel": _load_signal_axis(
-            result, manifest=manifest, axis="security_panel"
-        ),
-        "global_context": _load_signal_axis(
-            result, manifest=manifest, axis="global_context"
-        ),
+        "security_panel": _load_signal_axis(result, manifest=manifest, axis="security_panel"),
+        "global_context": _load_signal_axis(result, manifest=manifest, axis="global_context"),
     }
 
 

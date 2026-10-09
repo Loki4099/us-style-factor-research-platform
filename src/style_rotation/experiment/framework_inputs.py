@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Protocol, cast
 from uuid import UUID
 
@@ -21,12 +21,14 @@ from style_rotation.catalog.strategy_framework import (
 )
 from style_rotation.core.canonical import sha256_hexdigest
 from style_rotation.data.asset_pool import AssetPoolProfile, ResolvedAssetPool
+from style_rotation.data.asset_selection import ResolvedAssetSelection
 from style_rotation.experiment.run_context import (
     ResolvedRunContext,
     ResolvedRunWindow,
     RunContextRequest,
     RunContextService,
 )
+from style_rotation.experiment.unified_eligibility import ResolvedInvestmentEligibility
 from style_rotation.factor.documentation import research_taxonomy
 from style_rotation.factor.feature_packs import AssetType
 from style_rotation.factor.library_catalog import load_factor_registry
@@ -62,6 +64,76 @@ class PoolResolver(Protocol):
         activation_channel: str,
         asset_pool_revision_id: UUID | None = None,
     ) -> ResolvedAssetPool: ...
+
+
+@dataclass(frozen=True)
+class FrameworkCatalogInput:
+    activation_channel: str
+    selection: SubjectSelection
+    assets: ResolvedAssetSelection
+
+
+@dataclass(frozen=True)
+class FrameworkInputSnapshot:
+    """Request-owned immutable evidence, shared by window and context resolution."""
+
+    pools: tuple[ResolvedAssetPool, ...]
+    unified_inputs: tuple[tuple[str, ResolvedInvestmentEligibility], ...] = ()
+    known_at: datetime | None = None
+    catalogs: tuple[tuple[str, FrameworkCatalogInput], ...] = ()
+
+    def __post_init__(self):
+        channels = [p.activation_channel for p in self.pools]
+        if len(channels) != len(set(channels)):
+            raise FrameworkInputError("snapshot_duplicate_channel")
+        keys = [key for key, _ in self.unified_inputs]
+        if len(keys) != len(set(keys)):
+            raise FrameworkInputError("snapshot_duplicate_input")
+        if self.unified_inputs and (self.known_at is None or self.known_at.utcoffset() is None):
+            raise FrameworkInputError("snapshot_unified_knowledge_cutoff_required")
+
+    def catalog(self, key):
+        item = dict(self.catalogs).get(key)
+        return item.assets if item is not None else None
+
+    def catalog_for(self, channel, selection):
+        found = [
+            i.assets
+            for _, i in self.catalogs
+            if i.activation_channel == channel and i.selection == selection
+        ]
+        if not found or any(i != found[0] for i in found[1:]):
+            raise FrameworkInputError("snapshot_catalog_source_missing_or_conflicting")
+        return found[0]
+
+    def for_inputs(self, keys):
+        self.require_inputs(tuple(k for k, _ in self.unified_inputs))
+        wanted = set(keys)
+        if not wanted <= {k for k, _ in self.unified_inputs}:
+            raise FrameworkInputError("snapshot_unified_input_scope_differs")
+        return FrameworkInputSnapshot(
+            self.pools,
+            tuple((k, v) for k, v in self.unified_inputs if k in wanted),
+            self.known_at,
+            tuple((k, v) for k, v in self.catalogs if k in wanted),
+        )
+
+    def pool(self, channel, profile):
+        found = next((p for p in self.pools if p.activation_channel == channel), None)
+        if found is None or found.profile != profile:
+            raise FrameworkInputError("snapshot_pool_scope_missing_or_mismatched")
+        return found
+
+    def require_inputs(self, keys):
+        if self.catalogs and (
+            {k for k, _ in self.catalogs} != set(keys) or len(self.catalogs) != len(set(keys))
+        ):
+            raise FrameworkInputError("snapshot_catalog_input_scope_differs")
+        if self.unified_inputs and {key for key, _ in self.unified_inputs} != set(keys):
+            raise FrameworkInputError("snapshot_unified_input_scope_differs")
+
+    def investment(self, key):
+        return dict(self.unified_inputs).get(key)
 
 
 @dataclass(frozen=True)
@@ -105,14 +177,30 @@ class FrameworkInputResolver:
         self._contexts = contexts
 
     def resolve_investment(
-        self, selection: InvestmentSelection, *, window: ResolvedRunWindow,
+        self,
+        selection: InvestmentSelection,
+        *,
+        window: ResolvedRunWindow,
         profile: AssetPoolProfile = "research_backtest",
+        snapshot: FrameworkInputSnapshot | None = None,
     ) -> ResolvedRunContext:
-        pool = self._pools.resolve(profile=profile, activation_channel=selection.activation_channel)
+        if snapshot is not None:
+            snapshot.require_inputs(("investment",))
+        pool = (
+            snapshot.pool(selection.activation_channel, profile)
+            if snapshot is not None
+            else self._pools.resolve(
+                profile=profile, activation_channel=selection.activation_channel
+            )
+        )
         if pool.profile != profile or pool.activation_channel != selection.activation_channel:
             raise FrameworkInputError("investment_resolution_scope_mismatch")
-        _, sids = _subjects(pool, selection.selection)
-        return self._context(pool, selection.selection, sids, window, ())
+        _, sids = _subjects(
+            pool, selection.selection, snapshot.catalog("investment") if snapshot else None
+        )
+        return self._context(
+            pool, selection.selection, sids, window, (), snapshot=snapshot, input_key="investment"
+        )
 
     def resolve(
         self,
@@ -120,14 +208,30 @@ class FrameworkInputResolver:
         *,
         window: ResolvedRunWindow,
         profile: AssetPoolProfile = "research_backtest",
+        snapshot: FrameworkInputSnapshot | None = None,
     ) -> ResolvedFrameworkInputs:
         # Request-local pinning: another request sees a newly published head; one request cannot
         # mix generations if the investment and several sources name the same activation channel.
         pinned: dict[str, ResolvedAssetPool] = {}
+        if snapshot is not None:
+            snapshot.require_inputs(
+                (
+                    "investment",
+                    *(
+                        f"{b.framework}:{s.source_key}"
+                        for b in selection.branches
+                        for s in b.signals.sources
+                    ),
+                )
+            )
 
         def pool_for(channel: str) -> ResolvedAssetPool:
             if channel not in pinned:
-                pool = self._pools.resolve(profile=profile, activation_channel=channel)
+                pool = (
+                    snapshot.pool(channel, profile)
+                    if snapshot is not None
+                    else self._pools.resolve(profile=profile, activation_channel=channel)
+                )
                 if pool.profile != profile or pool.activation_channel != channel:
                     raise FrameworkInputError("source_resolution_scope_mismatch")
                 pinned[channel] = pool
@@ -135,10 +239,18 @@ class FrameworkInputResolver:
 
         investment_pool = pool_for(selection.investment.activation_channel)
         investment_keys, investment_sids = _subjects(
-            investment_pool, selection.investment.selection
+            investment_pool,
+            selection.investment.selection,
+            snapshot.catalog("investment") if snapshot else None,
         )
         investment = self._context(
-            investment_pool, selection.investment.selection, investment_sids, window, ()
+            investment_pool,
+            selection.investment.selection,
+            investment_sids,
+            window,
+            (),
+            snapshot=snapshot,
+            input_key="investment",
         )
         branches: list[ResolvedBranchInput] = []
         registry = load_factor_registry()
@@ -156,9 +268,21 @@ class FrameworkInputResolver:
                 binding = pool.binding(source.dataset_role)
                 if binding.dataset_key != "market_daily_bar":
                     raise FrameworkInputError("ohlcv_source_dataset_type_mismatch")
-                keys, sids = _subjects(pool, source.selection)
+                catalog = (
+                    snapshot.catalog(f"{branch.framework}:{source.source_key}")
+                    if snapshot
+                    else None
+                )
+                keys, sids = _subjects(pool, source.selection, catalog)
                 source_subjects.append(frozenset(keys))
-                scope = pool.runtime_scope(visible_security_sids=frozenset(sids))
+                if catalog is not None:
+                    from style_rotation.experiment.catalog_scope import catalog_runtime_metadata
+
+                    scope, _ = catalog_runtime_metadata(
+                        catalog.identities, universe_key=pool.universe_key
+                    )
+                else:
+                    scope = pool.runtime_scope(visible_security_sids=frozenset(sids))
                 if len(scope.instrument_families) != 1 or scope.instrument_families[0] not in (
                     "stock",
                     "etf",
@@ -179,13 +303,21 @@ class FrameworkInputResolver:
                     if not dependencies <= {"calendar", source.dataset_role}:
                         raise FrameworkInputError("factor_has_undeclared_source_dependencies")
                     roles.update(dependencies)
-                context = self._context(pool, source.selection, sids, window, tuple(sorted(roles)))
+                context = self._context(
+                    pool,
+                    source.selection,
+                    sids,
+                    window,
+                    tuple(sorted(roles)),
+                    snapshot=snapshot,
+                    input_key=f"{branch.framework}:{source.source_key}",
+                )
                 views = tuple(
                     compile_signal_view(
                         SignalViewCompileRequest(
                             definition_id=f.definition_id,
                             asset_type=cast(AssetType, scope.instrument_families[0]),
-                            asset_context_fingerprint=pool.release_fingerprint,
+                            asset_context_fingerprint=context.signal_asset_context_fingerprint,
                             transforms=f.transforms,
                         )
                     )
@@ -253,21 +385,39 @@ class FrameworkInputResolver:
         sids: tuple[UUID, ...],
         window: ResolvedRunWindow,
         factor_roles: tuple[str, ...],
+        *,
+        snapshot: FrameworkInputSnapshot | None = None,
+        input_key: str = "investment",
     ) -> ResolvedRunContext:
-        return self._contexts.resolve(
-            RunContextRequest(
-                profile=pool.profile,
-                activation_channel=pool.activation_channel,
-                asset_pool_revision_id=pool.asset_pool_revision_id,
-                asset_selection_mode=selection.mode,
-                selected_security_sids=sids if selection.mode == "subset" else (),
-                window=window,
-                factor_dataset_ids=(),
-                history_dataset_roles=tuple(
-                    sorted({"calendar", "valuation_market", *factor_roles})
-                ),
-                result_dataset_roles=("benchmark_market", "calendar", "valuation_market"),
-            )
+        request = RunContextRequest(
+            profile=pool.profile,
+            activation_channel=pool.activation_channel,
+            asset_pool_revision_id=pool.asset_pool_revision_id,
+            asset_selection_mode=selection.mode,
+            selected_security_sids=sids if selection.mode == "subset" else (),
+            window=window,
+            factor_dataset_ids=(),
+            history_dataset_roles=tuple(sorted({"calendar", "valuation_market", *factor_roles})),
+            result_dataset_roles=("benchmark_market", "calendar", "valuation_market"),
+        )
+        if snapshot is not None and snapshot.catalogs:
+            item = dict(snapshot.catalogs).get(input_key)
+            if (
+                item is None
+                or item.activation_channel != pool.activation_channel
+                or item.selection != selection
+            ):
+                raise FrameworkInputError("snapshot_catalog_source_differs")
+        investment = snapshot.investment(input_key) if snapshot is not None else None
+        if investment is None:
+            return self._contexts.resolve(request)
+        if set(investment.qualification.selection.security_sids) != set(sids):
+            raise FrameworkInputError("unified_catalog_selection_scope_differs")
+        return self._contexts.resolve_qualified_unified(
+            request,
+            investment=investment,
+            known_at=snapshot.known_at,
+            catalog_selection=snapshot.catalog(input_key),
         )
 
     def materialize(
@@ -288,7 +438,9 @@ class FrameworkInputResolver:
                     {"context": source.context.run_context_id, "request": source.factor_request}
                 )
                 if key not in factor_memo:
-                    inputs = self._contexts.load_required_inputs(source.context)
+                    inputs = getattr(
+                        self._contexts, "defer_required_inputs", self._contexts.load_required_inputs
+                    )(source.context)
                     factor_memo[key] = factors.materialize(inputs, source.factor_request)
                 factor_result = factor_memo[key]
                 signal_key = sha256_hexdigest(
@@ -310,8 +462,19 @@ class FrameworkInputResolver:
 
 
 def _subjects(
-    pool: ResolvedAssetPool, selection: SubjectSelection
+    pool: ResolvedAssetPool,
+    selection: SubjectSelection,
+    catalog: ResolvedAssetSelection | None = None,
 ) -> tuple[tuple[str, ...], tuple[UUID, ...]]:
+    if catalog is not None:
+        if catalog.missing_master:
+            raise FrameworkInputError("unified_asset_metadata_incomplete")
+        keys = tuple(sorted(i.security_key for i in catalog.identities))
+        if len(set(keys)) != len(keys) or (
+            selection.mode == "subset" and set(keys) != set(selection.subject_keys)
+        ):
+            raise FrameworkInputError("snapshot_catalog_subject_scope_differs")
+        return keys, tuple(i.security_sid for i in catalog.identities)
     identities: dict[str, UUID] = {}
     for state in pool.asset_states:
         if state.population_available:

@@ -71,7 +71,7 @@ export async function submitPrepared(explain: (e: unknown) => string) {
   } catch (e) {
     inFlight = false;
     save({...record, status: "failed", compiled: e instanceof ApiClientError && e.status === 404 ? undefined : record.compiled,
-      error: e instanceof ApiClientError && e.status === 404 ? "服务重启或预检已释放，请重新配置实验；当前草稿已保留。" : explain(e)});
+      error: e instanceof ApiClientError && (e.message + JSON.stringify(e)).includes("framework_automatic_window_inputs_changed_recompile") ? "数据已更新，请重新配置实验以使用最新合法区间。" : e instanceof ApiClientError && e.status === 404 ? "服务重启或预检已释放，请重新配置实验；当前草稿已保留。" : explain(e)});
     return null;
   }
 }

@@ -1,3 +1,4 @@
+import { DataFreshness } from "./DataFreshness";
 import { useFactorCapabilities } from "../research/OwnedFactorCatalog";
 import { FRAMEWORK_SESSION_KEY } from "../research/frameworkState";
 import { readCurrentExperimentTaskId } from "../experiment/session";
@@ -136,7 +137,7 @@ export function AppShell() {
             ))}
           </div>
         </header>
-        <main id="main-content" tabIndex={-1}><Outlet /></main>
+        <main id="main-content" tabIndex={-1}><DataFreshness /><Outlet /></main>
       </div>
     </div>
   );

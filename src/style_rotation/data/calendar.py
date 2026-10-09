@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.metadata
+from functools import lru_cache
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -27,7 +28,9 @@ class GeneratedCalendar:
 
 
 class XNYSCalendarGenerator:
-    def generate(self, start: date, end_inclusive: date) -> GeneratedCalendar:
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def generate(start: date, end_inclusive: date) -> GeneratedCalendar:
         if start > end_inclusive:
             raise ValueError("Calendar start must not be after end")
         # exchange-calendars otherwise builds a moving default window around
@@ -84,7 +87,9 @@ class XSHGCalendarGenerator:
     an XNYS schedule.
     """
 
-    def generate(self, start: date, end_inclusive: date) -> GeneratedCalendar:
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def generate(start: date, end_inclusive: date) -> GeneratedCalendar:
         if start > end_inclusive:
             raise ValueError("Calendar start must not be after end")
         construction_end = max(end_inclusive, start + timedelta(days=1))

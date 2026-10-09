@@ -1052,6 +1052,8 @@ export interface components {
         AssetMarketView: {
             /** Bars */
             bars: components["schemas"]["MarketBar"][];
+            /** Input Fingerprint */
+            input_fingerprint?: string | null;
             /**
              * Price Basis
              * @default total_return_adjusted_close
@@ -2710,7 +2712,7 @@ export interface components {
              * Lifecycle State
              * @enum {string}
              */
-            lifecycle_state: "not_activated" | "active" | "suspended";
+            lifecycle_state: "not_activated" | "active" | "suspended" | "invalidated";
             /** Market Key */
             market_key?: string | null;
             /**

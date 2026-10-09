@@ -1,0 +1,13 @@
+{
+  "schema": "migratory_bird.runtime_activation.v1",
+  "status": "candidate",
+  "activated_at": "2026-10-09T11:35:54.898184+00:00",
+  "release_sha256": "aef4e65accb3b0f5afbc597c79328919c81c3a10a9c1dd261e0a2cc6e64c2ad8",
+  "checkout": "C:\\Dev\\MigratoryBird",
+  "output_root": "C:\\ProgramData\\MigratoryBird\\v030",
+  "api_port": 8000,
+  "predecessor_release": "MigratoryBird-v0.26",
+  "policy": "Formal v0.30.0 local runtime; internal candidate selector retained for compatibility. One canonical database and raw lake; no legacy runtime fallback.",
+  "continuous_updates": true,
+  "database_url": "postgresql+psycopg://USER:PASSWORD@127.0.0.1:55525/style_rotation_v030_candidate"
+}

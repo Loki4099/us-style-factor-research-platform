@@ -147,10 +147,28 @@ def promote_framework(
         evaluations = {e.backtest_result_id: e for e in result.evaluations}
         evidence_payloads = {
             f"complete-{p.request.cost_profile_key}.json": sessions.evidence(
-                task_id, p.request.experiment_run_id, actor=actor
+                task_id, p.request.experiment_run_id, actor=actor, include_provenance=False
             ).model_dump(mode="json")
             for p in cohort
         }
+        import hashlib
+
+        common_payload = json.dumps(
+            sessions.common_evidence(task_id, actor=actor),
+            ensure_ascii=False,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        common_hash = hashlib.sha256(common_payload).hexdigest()
+        for doc in evidence_payloads.values():
+            doc.pop("provenance", None)
+            doc["provenance_ref"] = dict(
+                schema="framework_provenance.v2",
+                path="common-provenance.json",
+                sha256=common_hash,
+                bytes=len(common_payload),
+            )
         research = plan.draft.selection.model_dump(mode="json")
         for branch in research["branches"]:
             branch["frequencies"] = [
@@ -179,6 +197,7 @@ def promote_framework(
             ).encode("utf-8")
             for name, doc in evidence_payloads.items()
         }
+        attachments["common-provenance.json"] = common_payload
         # Preserve supervised model documents as immutable research evidence.
         model_document = _jsonable(
             {

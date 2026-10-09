@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import threading
 import uuid
+import weakref
 from collections import OrderedDict
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
-from datetime import date, datetime
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, date, datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Literal, Protocol
@@ -28,11 +29,21 @@ from style_rotation.data.asset_pool import (
     AssetPoolService,
     AssetPoolValuationViews,
     ResolvedAssetPool,
+    project_valuation_views,
 )
+from style_rotation.data.asset_selection import AssetIdentity
+from style_rotation.data.security_history import SecurityHistoryReference
+from style_rotation.data.asset_availability import AssetAvailabilityRead, AssetAvailabilityReference, read_availability
+from style_rotation.data.unified import UnifiedAssetData
 from style_rotation.experiment.market_environment import (
     MarketExecutionEnvironmentError,
     require_market_execution_environment,
     resolve_market_execution_environment,
+)
+from style_rotation.experiment.unified_eligibility import (
+    ResolvedInvestmentEligibility,
+    replay_investment_eligibility,
+    require_current_investment_inputs,
 )
 from style_rotation.factor.library_catalog import load_factor_registry
 
@@ -270,7 +281,11 @@ class RunContextRequest:
     result_dataset_roles: tuple[str, ...] = _REQUIRED_DATASET_ROLES
 
 
-@dataclass(frozen=True, slots=True)
+_VALUATION_HASHES: OrderedDict = OrderedDict()
+_VALUATION_HASH_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True, slots=True, weakref_slot=True)
 class ResolvedRunContext:
     """One immutable v0.24 input identity shared by all decision schedules."""
 
@@ -306,6 +321,12 @@ class ResolvedRunContext:
     result_dataset_roles: tuple[str, ...]
     window: ResolvedRunWindow
     lifecycle_events: tuple[RunLifecycleEvent, ...] = ()
+    unified_valuation: tuple[SecurityHistoryReference, ...] = ()
+    unified_investment: ResolvedInvestmentEligibility | None = None
+    unified_catalog: tuple[AssetIdentity, ...] = ()
+    compact_evidence_identity: bool = False
+    dependency_policy: str | None = None
+    distribution_inputs: tuple[AssetAvailabilityRead, ...] = ()
 
     def __post_init__(self) -> None:
         if len(self.run_context_id) != _HASH_LENGTH:
@@ -346,7 +367,7 @@ class ResolvedRunContext:
             raise RunContextError("run_context_security_asset_states_are_not_canonical")
         if {item.security_sid for item in self.security_asset_states} != set(
             self.available_security_sids
-        ):
+        ) and not self.unified_catalog:
             raise RunContextError("run_context_security_asset_states_differ_from_security_ids")
         if tuple(sorted({item.market_key for item in self.security_asset_states})) != (
             self.market_keys
@@ -390,8 +411,137 @@ class ResolvedRunContext:
             raise RunContextError("run_context_result_dataset_roles_are_incomplete")
         if set(roles) != set(self.history_dataset_roles) | set(self.result_dataset_roles):
             raise RunContextError("run_context_required_asset_pool_binding_is_missing")
+        if self.unified_valuation:
+            if tuple(r.security_sid for r in self.unified_valuation) != _execution_security_sids(
+                self
+            ):
+                raise RunContextError("unified_valuation_security_scope_differs")
+            if any(r.as_of != self.window.result_end_session for r in self.unified_valuation):
+                raise RunContextError("unified_valuation_window_differs")
+        if self.unified_investment is not None:
+            q = self.unified_investment.qualification
+            if set(q.selection.security_sids) != set(self.available_security_sids):
+                raise RunContextError("unified_investment_security_scope_differs")
+            if (
+                q.sessions[0] != self.window.input_history_start
+                or q.sessions[-1] != self.window.result_end_session
+            ):
+                raise RunContextError("unified_investment_window_differs")
+            prices = {r.security_sid: r for r in self.unified_valuation}
+            for item in self.unified_investment.asset_inputs:
+                if prices.get(item.reference.security_sid) != item.reference.price:
+                    raise RunContextError("unified_investment_price_evidence_differs")
+        if self.unified_catalog:
+            from style_rotation.experiment.catalog_scope import catalog_runtime_metadata
+
+            if (
+                self.unified_investment is None
+                or tuple(i.security_sid for i in self.unified_catalog)
+                != self.available_security_sids
+            ):
+                raise RunContextError("unified_catalog_scope_differs")
+            _, expected_states = catalog_runtime_metadata(
+                self.unified_catalog, universe_key=self.universe_key
+            )
+            if expected_states != self.security_asset_states:
+                raise RunContextError("unified_catalog_metadata_differs")
+            missing_coordinates = {i.security_sid for i in self.unified_catalog if not i.listings}
+            for item in self.unified_investment.asset_inputs:
+                if item.reference.security_sid in missing_coordinates and (
+                    item.reference.price is not None
+                    or item.availability.usable_sessions
+                    or item.availability.tradable_sessions
+                ):
+                    raise RunContextError("unified_asset_metadata_incomplete")
         if self.run_context_id != sha256_hexdigest(self.identity_document()):
             raise RunContextError("run_context_identity_differs_from_semantic_document")
+
+    @property
+    def input_knowledge_cutoff_at(self) -> datetime:
+        cutoffs = [self.knowledge_cutoff_at, *(r.knowledge_cutoff for r in self.unified_valuation)]
+        if self.unified_investment is not None:
+            cutoffs.extend(
+                i.reference.status.knowledge_cutoff
+                for i in self.unified_investment.asset_inputs
+                if i.reference.status
+            )
+            membership = self.unified_investment.qualification.selection.membership_reference
+            if membership is not None:
+                cutoffs.append(membership.knowledge_cutoff_at)
+        cutoffs.extend(i.reference.status.knowledge_cutoff for i in self.distribution_inputs
+                       if i.reference.status is not None)
+        cutoffs.extend(e.known_at for e in self.lifecycle_events)
+        return max(cutoffs)
+
+    @property
+    def valuation_source_revisions(self) -> tuple[tuple[uuid.UUID, str], ...]:
+        if not self.unified_valuation:
+            binding = self.binding("valuation_market")
+            return ((binding.dataset_revision_id, binding.revision_fingerprint),)
+        sources = {}
+        for ref in self.unified_valuation:
+            for part in ref.parts:
+                for source in (*part.history, part):
+                    previous = sources.setdefault(
+                        source.dataset_revision_id, source.revision_fingerprint
+                    )
+                    if previous != source.revision_fingerprint:
+                        raise RunContextError("unified_valuation_source_fingerprint_conflict")
+        return tuple(sorted(sources.items(), key=lambda item: str(item[0])))
+
+    @property
+    def valuation_evidence_fingerprint(self) -> str:
+        # Only these recursively frozen input records are memoized. No data-file
+        # or head verification is skipped, and no context is retained by this cache.
+        key = id(self)
+        with _VALUATION_HASH_LOCK:
+            cached = _VALUATION_HASHES.get(key)
+            if cached is not None and cached[0]() is self:
+                return cached[1]
+        result = self._valuation_evidence_fingerprint()
+
+        def expired(reference):
+            with _VALUATION_HASH_LOCK:
+                entry = _VALUATION_HASHES.get(key)
+                if entry is not None and entry[0] is reference:
+                    _VALUATION_HASHES.pop(key, None)
+
+        reference = weakref.ref(self, expired)
+        with _VALUATION_HASH_LOCK:
+            _VALUATION_HASHES[key] = (reference, result)
+            if len(_VALUATION_HASHES) > 256:
+                _VALUATION_HASHES.popitem(last=False)
+        return result
+
+    def _valuation_evidence_fingerprint(self) -> str:
+        if self.compact_evidence_identity:
+            from style_rotation.experiment.evidence_identity import evidence_manifest
+
+            return sha256_hexdigest(
+                evidence_manifest(
+                    self.unified_valuation, self.unified_investment, self.unified_catalog
+                )
+            )
+        if self.unified_catalog:
+            return sha256_hexdigest(
+                (self.unified_valuation, self.unified_investment, self.unified_catalog)
+            )
+        if self.unified_investment is not None:
+            return sha256_hexdigest((self.unified_valuation, self.unified_investment))
+        return (
+            sha256_hexdigest(self.unified_valuation)
+            if self.unified_valuation
+            else self.binding("valuation_market").revision_fingerprint
+        )
+
+    @property
+    def signal_asset_context_fingerprint(self) -> str:
+        """Signal views must name the same asset evidence as their factor input."""
+        return (
+            self.valuation_evidence_fingerprint
+            if self.unified_investment is not None
+            else self.asset_pool_release_fingerprint
+        )
 
     def binding(self, role: str) -> RunDatasetBinding:
         matches = tuple(item for item in self.dataset_bindings if item.dataset_role == role)
@@ -412,19 +562,7 @@ class ResolvedRunContext:
         canonical = tuple(sorted(set(dataset_revision_ids), key=str))
         if not canonical or len(canonical) != len(dataset_revision_ids):
             raise RunContextError("run_context_factor_dataset_revision_is_invalid")
-        values = {
-            **self.identity_document(),
-            "factor_dataset_ids": canonical,
-        }
-        values.pop("schema")
-        window = values.pop("resolved_window")
-        bindings = values.pop("dataset_bindings")
-        identity = {
-            "schema": "migratory_bird.resolved_run_context.v3",
-            **values,
-            "dataset_bindings": bindings,
-            "resolved_window": window,
-        }
+        identity = {**self.identity_document(), "factor_dataset_ids": canonical}
         return replace(
             self,
             factor_dataset_ids=canonical,
@@ -432,6 +570,25 @@ class ResolvedRunContext:
         )
 
     def identity_document(self) -> dict[str, object]:
+        if not self.compact_evidence_identity:
+            return self._legacy_identity_document()
+        from style_rotation.experiment.evidence_identity import compact_identity
+
+        return compact_identity(
+            self._base_identity_document(),
+            self.unified_valuation,
+            self.unified_investment,
+            self.unified_catalog,
+        )
+
+    def evidence_document(self) -> dict[str, object]:
+        """Explicit export; W4 will persist shared records once outside cost paths."""
+        legacy = self._legacy_identity_document()
+        if self.compact_evidence_identity:
+            return {**legacy, "computation_identity": self.identity_document()}
+        return legacy
+
+    def _base_identity_document(self) -> dict[str, object]:
         """Return exactly the fields used by ``run_context_id``.
 
         Decision frequency, schedule identity and evaluation cohort are absent by
@@ -440,6 +597,8 @@ class ResolvedRunContext:
 
         return {
             "schema": "migratory_bird.resolved_run_context.v3",
+            **({"dependency_policy": self.dependency_policy} if self.dependency_policy else {}),
+            **({"distribution_inputs": self.distribution_inputs} if self.distribution_inputs else {}),
             "release_key": self.release_key,
             "contract_version": self.contract_version,
             "contract_release_sha256": self.contract_release_sha256,
@@ -472,6 +631,35 @@ class ResolvedRunContext:
             "dataset_bindings": tuple(item.identity_document() for item in self.dataset_bindings),
             "resolved_window": self.window.identity_document(),
             "lifecycle_events": tuple(item.identity_document() for item in self.lifecycle_events),
+        }
+
+    def _legacy_identity_document(self):
+        return {
+            **self._base_identity_document(),
+            **(
+                {
+                    "schema": "migratory_bird.resolved_run_context.v4",
+                    "unified_valuation": tuple(asdict(r) for r in self.unified_valuation),
+                }
+                if self.unified_valuation
+                else {}
+            ),
+            **(
+                {
+                    "schema": "migratory_bird.resolved_run_context.v5",
+                    "unified_investment": asdict(self.unified_investment),
+                }
+                if self.unified_investment is not None
+                else {}
+            ),
+            **(
+                {
+                    "schema": "migratory_bird.resolved_run_context.v6",
+                    "unified_catalog": tuple(asdict(i) for i in self.unified_catalog),
+                }
+                if self.unified_catalog
+                else {}
+            ),
         }
 
 
@@ -574,6 +762,53 @@ class RunInputLoadResult:
 InputLoadProgress = Callable[[int, int], None]
 
 
+class DeferredRunInputs(ResolvedRunInputs):
+    """Fixed context immediately; payload roles only when accessed."""
+
+    __slots__ = ("_service",)
+
+    def __init__(self, service, context):
+        self._service = service
+        self._context = context
+        self._frames = {}
+        self._execution_market = None
+
+    @property
+    def roles(self):
+        return tuple(sorted(b.dataset_role for b in self.context.dataset_bindings))
+
+    def _ensure(self, role):
+        if role not in self.roles:
+            raise RunContextError(f"run_input_bundle_role_not_loaded:{role}")
+        if role not in self._frames:
+            frame, execution = self._service._load_input_role(self.context, role)
+            self._frames[role] = frame
+            if role == "valuation_market":
+                self._execution_market = execution
+
+    def _frame_view(self, role):
+        self._ensure(role)
+        return self._frames[role]
+
+    def frame(self, role):
+        return self._frame_view(role).copy(deep=True)
+
+    def _execution_market_view(self):
+        self._ensure("valuation_market")
+        return self._execution_market
+
+    def execution_market(self):
+        return self._execution_market_view().copy(deep=True)
+
+    def bind_factor_context(self, context):
+        if (
+            not context.factor_dataset_ids
+            or self.context.bind_factor_dataset_ids(context.factor_dataset_ids) != context
+        ):
+            raise RunContextError("run_input_factor_context_differs_from_resolved_inputs")
+        return DeferredRunInputs(self._service, context)
+
+
 class RunContextService:
     """Resolve and load the sole v0.24 input context for downstream execution."""
 
@@ -584,15 +819,23 @@ class RunContextService:
         project_root: Path,
         data_root: Path,
         maximum_cached_input_bundles: int = 1,
+        maximum_cached_input_bytes: int = 128 * 1024**2,
+        unified_assets: UnifiedAssetData | None = None,
     ) -> None:
         if maximum_cached_input_bundles < 1:
             raise ValueError("maximum_cached_input_bundles_must_be_positive")
         self._asset_pool = asset_pool
+        self._unified_assets = unified_assets
         self._project_root = project_root.resolve()
         self._data_root = data_root.resolve()
         self._maximum_cached_input_bundles = maximum_cached_input_bundles
         self._input_cache: OrderedDict[str, ResolvedRunInputs] = OrderedDict()
         self._input_cache_lock = threading.RLock()
+        from style_rotation.runtime.reuse_cache import ByteReuseCache
+
+        self._maximum_cached_input_bytes = maximum_cached_input_bytes
+        self._role_cache = ByteReuseCache(maximum_cached_input_bytes)
+        self.model_cache = ByteReuseCache(256 * 1024**2, maximum_entries=16)
 
     @classmethod
     def from_asset_pool_service(
@@ -602,6 +845,7 @@ class RunContextService:
         project_root: Path,
         data_root: Path,
         maximum_cached_input_bundles: int = 1,
+        unified_assets: UnifiedAssetData | None = None,
     ) -> RunContextService:
         """Name the only production data gateway explicitly at construction."""
 
@@ -610,9 +854,15 @@ class RunContextService:
             project_root=project_root,
             data_root=data_root,
             maximum_cached_input_bundles=maximum_cached_input_bundles,
+            unified_assets=unified_assets,
         )
 
     def resolve(self, request: RunContextRequest) -> ResolvedRunContext:
+        return self._resolve(request)
+
+    def _resolve(
+        self, request: RunContextRequest, *, catalog_selection=None, investment=None, known_at=None
+    ) -> ResolvedRunContext:
         runtime_release = runtime_contract_release()
         release = runtime_release.manifest
         component_hashes = {item.kind: item.sha256 for item in release.components}
@@ -621,7 +871,12 @@ class RunContextService:
             activation_channel=request.activation_channel,
             asset_pool_revision_id=request.asset_pool_revision_id,
         )
-        _validate_pool(pool, request=request)
+        catalog_ids = (
+            frozenset(catalog_selection.timeline.security_sids)
+            if catalog_selection is not None
+            else None
+        )
+        _validate_pool(pool, request=request, available=catalog_ids, unified=investment is not None)
         bindings = tuple(
             sorted(
                 (
@@ -641,17 +896,32 @@ class RunContextService:
             )
         )
         factor_dataset_ids = tuple(sorted(set(request.factor_dataset_ids), key=str))
-        available_security_sids = _selected_security_sids(pool, request=request)
+        available_security_sids = (
+            tuple(sorted(catalog_ids, key=str))
+            if catalog_ids is not None
+            else _selected_security_sids(pool, request=request)
+        )
         visible = frozenset(available_security_sids)
         try:
-            runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+            if catalog_selection is None:
+                runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+            else:
+                from style_rotation.experiment.catalog_scope import catalog_runtime_metadata
+
+                runtime_scope, catalog_states = catalog_runtime_metadata(
+                    catalog_selection.identities, universe_key=pool.universe_key
+                )
         except ValueError as error:
             raise RunContextError(str(error)) from error
         try:
             market_environment = resolve_market_execution_environment(runtime_scope)
         except MarketExecutionEnvironmentError as error:
             raise RunContextError(str(error)) from error
-        security_asset_states = _security_asset_states(pool, visible=visible)
+        security_asset_states = (
+            catalog_states
+            if catalog_selection is not None
+            else _security_asset_states(pool, visible=visible)
+        )
         calendar_keys = tuple(
             sorted(
                 {
@@ -661,6 +931,8 @@ class RunContextService:
                 }
             )
         )
+        if catalog_selection is not None:
+            calendar_keys = runtime_scope.calendar_keys
         values: dict[str, object] = {
             "release_key": release.release_key,
             "contract_version": release.contract_version,
@@ -694,11 +966,287 @@ class RunContextService:
             "lifecycle_events": _lifecycle_events(pool, visible=visible),
         }
         identity = _identity_document(values)
+        if investment is not None:
+            from types import SimpleNamespace
+
+            references = {
+                i.reference.security_sid: i.reference.price for i in investment.asset_inputs
+            }
+            if set(references) != set(available_security_sids) or len(references) != len(
+                investment.asset_inputs
+            ):
+                raise RunContextError("investment_input_security_scope_differs")
+            replay_investment_eligibility(self._unified_assets, investment)
+            from style_rotation.experiment.compatibility_dependencies import dependency_cutoff
+
+            values["knowledge_cutoff_at"] = dependency_cutoff(
+                pool, {b.dataset_role for b in bindings}
+            )
+            values["dependency_policy"] = "actual_roles.v1"
+            identity = {
+                **_identity_document(values),
+                "dependency_policy": values["dependency_policy"],
+            }
+            provisional = SimpleNamespace(**values, unified_investment=investment)
+            frozen = self._pin_unified_valuation(provisional, known_at=known_at, pinned=references)
+            distribution_inputs = self._pin_distribution_inputs(provisional, frozen)
+            if distribution_inputs:
+                values["distribution_inputs"] = distribution_inputs
+                identity["distribution_inputs"] = distribution_inputs
+            catalog = catalog_selection.identities
+            values.update(
+                unified_investment=investment, unified_valuation=frozen, unified_catalog=catalog
+            )
+            from style_rotation.experiment.evidence_identity import compact_identity
+
+            values["compact_evidence_identity"] = True
+            identity = compact_identity(identity, frozen, investment, catalog)
+
         return ResolvedRunContext(
             run_context_id=sha256_hexdigest(identity),
             head_generation_at_resolution=pool.head_generation,
             **values,  # type: ignore[arg-type]
         )
+
+    def resolve_unified(
+        self, request: RunContextRequest, *, known_at: datetime
+    ) -> ResolvedRunContext:
+        """Explicit candidate migration entry; legacy replay stays byte-identical.
+
+        Membership, calendars and external series retain their pinned gates for
+        now. Only valuation facts move to asset-owned revisions. No fallback to
+        a profile dataset is permitted if an asset has no accepted history.
+        """
+        if self._unified_assets is None:
+            raise RunContextError("unified_asset_reader_not_configured")
+        self._unified_assets._candidate()
+        context = self.resolve(request)
+        frozen = self._pin_unified_valuation(context, known_at=known_at)
+        identity = {
+            **context.identity_document(),
+            "schema": "migratory_bird.resolved_run_context.v4",
+            "unified_valuation": tuple(asdict(r) for r in frozen),
+        }
+        return replace(context, unified_valuation=frozen, run_context_id=sha256_hexdigest(identity))
+
+    def resolve_qualified_unified(self, request, *, investment, known_at, catalog_selection=None):
+        """Explicit v5 bridge. Default compiler and non-price dependencies remain gated.
+
+        Unsupported/missing legacy catalog identities fail closed; never shrink
+        the compiled investment to fit a legacy pool.
+        """
+        if self._unified_assets is None:
+            raise RunContextError("unified_asset_reader_not_configured")
+        self._unified_assets._candidate()
+        if catalog_selection is not None:
+            if catalog_selection.timeline != investment.qualification.selection:
+                raise RunContextError("unified_catalog_timeline_differs")
+            if request.asset_selection_mode == "subset" and set(
+                request.selected_security_sids
+            ) != set(catalog_selection.timeline.security_sids):
+                raise RunContextError("unified_catalog_request_scope_differs")
+        if catalog_selection is not None:
+            missing_coordinates = {
+                i.security_sid for i in catalog_selection.identities if not i.listings
+            }
+            for item in investment.asset_inputs:
+                if item.reference.security_sid in missing_coordinates and (
+                    item.reference.price is not None
+                    or item.availability.usable_sessions
+                    or item.availability.tradable_sessions
+                ):
+                    raise RunContextError("unified_asset_metadata_incomplete")
+            result = self._resolve(
+                request,
+                catalog_selection=catalog_selection,
+                investment=investment,
+                known_at=known_at,
+            )
+            if result.input_knowledge_cutoff_at > known_at:
+                raise RunContextError("unified_investment_newer_than_knowledge_cutoff")
+            return result
+        context = self._resolve(request)
+        selected = set(investment.qualification.selection.security_sids)
+        if selected != set(context.available_security_sids):
+            raise RunContextError("unified_investment_security_scope_differs")
+        references = {
+            item.reference.security_sid: item.reference.price for item in investment.asset_inputs
+        }
+        if set(references) != selected or len(references) != len(investment.asset_inputs):
+            raise RunContextError("investment_input_security_scope_differs")
+        missing = tuple(sorted((sid for sid, ref in references.items() if ref is None), key=str))
+        if missing:
+            raise RunContextError("unified_investment_price_missing:" + ",".join(map(str, missing)))
+        # The compiler has already fixed these inputs. Resolve only lifecycle
+        # successors not included in that selection; normal members never re-read heads.
+        frozen = self._pin_unified_valuation(context, known_at=known_at, pinned=references)
+        replay_investment_eligibility(self._unified_assets, investment)
+        identity = {
+            **context.identity_document(),
+            "schema": "migratory_bird.resolved_run_context.v5",
+            "unified_valuation": tuple(asdict(r) for r in frozen),
+            "unified_investment": asdict(investment),
+        }
+        catalog = catalog_selection.identities if catalog_selection is not None else ()
+        if catalog:
+            identity.update(
+                schema="migratory_bird.resolved_run_context.v6",
+                unified_catalog=tuple(asdict(i) for i in catalog),
+            )
+        # The current catalog-aware branch above owns distribution execution.
+        if any(r.distributions for r in frozen):
+            raise RunContextError("distribution_requires_current_catalog_context")
+        result = replace(
+            context,
+            unified_valuation=frozen,
+            unified_investment=investment,
+            unified_catalog=catalog,
+            run_context_id=sha256_hexdigest(identity),
+        )
+        if result.input_knowledge_cutoff_at > known_at:
+            raise RunContextError("unified_investment_newer_than_knowledge_cutoff")
+        return result
+
+    def _pin_unified_valuation(self, context, *, known_at, pinned=None):
+        if self._unified_assets is None:
+            raise RunContextError("unified_asset_reader_not_configured")
+        references = []
+        sids = _execution_security_sids(context)
+        batch = getattr(self._unified_assets, "security_references", None)
+        if pinned is None and callable(batch):
+            pinned = batch(sids, as_of=context.window.result_end_session, known_at=known_at)
+            if set(pinned) != set(sids) or any(ref is None for ref in pinned.values()):
+                raise RunContextError("unified_investment_price_missing")
+        pending = list(sids)
+        if pinned is not None:
+            for ref in pinned.values():
+                if ref is not None:
+                    pending.extend(e.child_security_sid for e in ref.distributions)
+        seen = set()
+        while pending:
+            sid = pending.pop(0)
+            if sid in seen:
+                continue
+            seen.add(sid)
+            ref = (
+                pinned[sid]
+                if pinned is not None and sid in pinned
+                else self._unified_assets.security_reference(
+                    sid, as_of=context.window.result_end_session, known_at=known_at
+                )
+            )
+            if ref.security_sid != sid or ref.as_of != context.window.result_end_session:
+                raise RunContextError("unified_valuation_window_or_identity_differs")
+            if ref.knowledge_cutoff > known_at:
+                raise RunContextError("unified_investment_newer_than_knowledge_cutoff")
+            # Query time is not a data version. Keep repeated resolutions stable
+            # when the admitted source revisions/evidence have not changed.
+            admitted_at = max(
+                [
+                    *(p.knowledge_cutoff_at for p in ref.parts),
+                    *(h.knowledge_cutoff_at for p in ref.parts for h in p.history),
+                    *(i.known_at for i in ref.identities),
+                    *(t.known_at for t in ref.listing_transitions),
+                    *(t.known_at for t in ref.distributions),
+                    *(t.child_price_known_at for t in ref.distributions),
+                ]
+            )
+            references.append(replace(ref, knowledge_cutoff=admitted_at))
+            pending.extend(e.child_security_sid for e in ref.distributions)
+        return tuple(sorted(references, key=lambda r: str(r.security_sid)))
+
+    def _pin_distribution_inputs(self, context, references):
+        chosen = set(context.available_security_sids)
+        extras = [r for r in references if r.security_sid not in chosen]
+        if not extras:
+            return ()
+        investment = getattr(context, "unified_investment", None)
+        if investment is None:
+            raise RunContextError("distribution_requires_unified_execution_qualification")
+        sessions = investment.qualification.sessions
+        return tuple(read_availability(self._unified_assets, AssetAvailabilityReference(
+            r.security_sid, r, self._unified_assets.status_reference(r.security_sid)),
+            sessions=sessions) for r in extras)
+
+    def require_current_unified_inputs(self, context: ResolvedRunContext) -> None:
+        """Before a new submission only; already submitted runs keep their inputs."""
+        if not context.unified_valuation:
+            return
+        from style_rotation.data.publication_readiness import generations, require_stable
+
+        engine = getattr(self._unified_assets, "engine", None)
+        boundary = generations(engine) if engine is not None else {}
+        channels = {context.activation_channel}
+        securities = {str(s) for s in context.available_security_sids} | {str(r.security_sid) for r in context.unified_valuation}
+        if engine is not None:
+            require_stable(engine, boundary, channels, securities)
+        if (
+            context.unified_catalog
+            and self._unified_assets.asset_identities(context.available_security_sids)
+            != context.unified_catalog
+        ):
+            raise RunContextError("run_context_unified_catalog_changed_recompile")
+        if context.unified_investment is not None:
+            try:
+                require_current_investment_inputs(self._unified_assets, context.unified_investment)
+            except ValueError as error:
+                raise RunContextError(str(error)) from error
+        if engine is not None:
+            from style_rotation.data.reviewed_lifecycle import current_events
+            with engine.connect() as connection:
+                reviewed = current_events(connection)
+            frozen = {(e.security_sid, e.effective_session): e.evidence_fingerprint
+                      for e in context.lifecycle_events}
+            for event in reviewed:
+                if str(event.security_sid) in securities and frozen.get(
+                    (event.security_sid, event.effective_session)) != event.evidence_fingerprint:
+                    raise RunContextError("run_context_lifecycle_changed_recompile")
+        known_at = datetime.now(UTC)
+        # A frozen compiler may slice an admitted source graph to an earlier
+        # signal date. Recheck that same graph's evidenced selection horizon;
+        # repinning only at the read date would discard a later reviewed venue
+        # transition and falsely report changed inputs without any publication.
+        groups = {}
+        for reference in context.unified_valuation:
+            horizon = max(
+                [
+                    reference.as_of,
+                    *(i.effective_from for i in reference.identities),
+                    *(t.effective_from for t in reference.listing_transitions),
+                ]
+            )
+            groups.setdefault(horizon, []).append(reference.security_sid)
+        pinned = None
+        if any(day != context.window.result_end_session for day in groups):
+            pinned = {}
+            batch = getattr(self._unified_assets, "security_references", None)
+            for day, sids in groups.items():
+                values = (
+                    batch(sids, as_of=day, known_at=known_at)
+                    if callable(batch)
+                    else {
+                        sid: self._unified_assets.security_reference(
+                            sid, as_of=day, known_at=known_at
+                        )
+                        for sid in sids
+                    }
+                )
+                if any(values.get(sid) is None for sid in sids):
+                    raise RunContextError("unified_investment_price_missing")
+                pinned.update(
+                    {
+                        sid: replace(values[sid], as_of=context.window.result_end_session)
+                        for sid in sids
+                    }
+                )
+        current = self._pin_unified_valuation(context, known_at=known_at, pinned=pinned)
+        if current != context.unified_valuation:
+            raise RunContextError("run_context_unified_inputs_changed_recompile")
+        if getattr(context, "distribution_inputs", ()) != self._pin_distribution_inputs(context, current):
+            raise RunContextError("run_context_distribution_inputs_changed_recompile")
+
+        if engine is not None:
+            require_stable(engine, boundary, channels, securities)
 
     def load_required_inputs(self, context: ResolvedRunContext) -> ResolvedRunInputs:
         """Re-pin the release and load every role bound by the exact Asset Pool."""
@@ -726,7 +1274,19 @@ class RunContextService:
             cached = self._input_cache.get(context.run_context_id)
             if cached is not None:
                 if cached.context != context:
-                    raise RunContextError("run_input_cache_identity_collision")
+                    if not (
+                        context.compact_evidence_identity
+                        and cached.context.compact_evidence_identity
+                        and cached.context.identity_document() == context.identity_document()
+                    ):
+                        raise RunContextError("run_input_cache_identity_collision")
+                    # Same verified facts, new compatibility publication metadata.
+                    # Carry this request's audit context without mutating a prior run.
+                    rebound = object.__new__(ResolvedRunInputs)
+                    rebound._context = context
+                    rebound._frames = cached._frames
+                    rebound._execution_market = cached._execution_market
+                    cached = rebound
                 self._input_cache.move_to_end(context.run_context_id)
                 callback(total_roles, total_roles)
                 return RunInputLoadResult(
@@ -746,7 +1306,16 @@ class RunContextService:
             )
             self._input_cache[context.run_context_id] = inputs
             self._input_cache.move_to_end(context.run_context_id)
-            while len(self._input_cache) > self._maximum_cached_input_bundles:
+            from style_rotation.runtime.reuse_cache import retained_bytes
+
+            while self._input_cache and (
+                len(self._input_cache) > self._maximum_cached_input_bundles
+                or sum(
+                    retained_bytes((v._frames, v._execution_market))
+                    for v in self._input_cache.values()
+                )
+                > self._maximum_cached_input_bytes
+            ):
                 self._input_cache.popitem(last=False)
             return RunInputLoadResult(
                 inputs=inputs,
@@ -765,11 +1334,45 @@ class RunContextService:
         with self._input_cache_lock:
             return self._input_cache.pop(run_context_id, None) is not None
 
-    def _load_required_inputs_uncached(
+    def defer_required_inputs(self, context):
+        return DeferredRunInputs(self, context)
+
+    def _load_input_role(self, context, role):
+        from style_rotation.data.ready_market import CLEANING
+
+        identity = dict(context.identity_document())
+        # Binding an already computed factor does not change any source frame.
+        identity.pop("factor_dataset_ids", None)
+        key = sha256_hexdigest(
+            {"schema": "input_role.v1", "ready_policy": CLEANING, "context": identity, "role": role}
+        )
+
+        def load():
+            inputs = self._load_selected_inputs(
+                context, on_progress=lambda *_: None, requested_roles=(role,)
+            )
+            return inputs._frames[role], inputs._execution_market
+
+        return self._role_cache.get_or_compute(key, load)[0]
+
+    def _load_required_inputs_uncached(self, context, *, on_progress):
+        inputs = self.defer_required_inputs(context)
+        for ordinal, role in enumerate(inputs.roles, 1):
+            inputs._ensure(role)
+            on_progress(ordinal, len(inputs.roles))
+        return ResolvedRunInputs(
+            context=context,
+            frames=inputs._frames,
+            execution_market=inputs._execution_market,
+            _take_ownership=True,
+        )
+
+    def _load_selected_inputs(
         self,
         context: ResolvedRunContext,
         *,
         on_progress: InputLoadProgress,
+        requested_roles: tuple[str, ...] | None = None,
     ) -> ResolvedRunInputs:
         """Re-pin and load one exact bundle without exposing a second reader path."""
 
@@ -786,18 +1389,69 @@ class RunContextService:
             (item.dataset_role for item in context.dataset_bindings),
             start=1,
         ):
+            if requested_roles is not None and role not in requested_roles:
+                continue
             required_start = _dataset_read_start(
                 context,
                 role=role,
                 binding_coverage_start=pool.binding(role).coverage_start,
             )
             if role == "valuation_market":
-                valuation = self._asset_pool.load_valuation_views(
-                    pool,
-                    data_root=self._data_root,
-                    start=required_start,
-                    end=context.window.result_end_session,
-                )
+                if context.unified_valuation:
+                    if self._unified_assets is None:
+                        raise RunContextError("unified_asset_reader_not_configured")
+                    batch_reader = getattr(self._unified_assets, "iter_security_frames", None)
+                    pieces = (
+                        [
+                            frame
+                            for _, frame in batch_reader(
+                                context.unified_valuation,
+                                start=required_start,
+                                end=context.window.result_end_session,
+                            )
+                        ]
+                        if callable(batch_reader)
+                        else [
+                            self._unified_assets.read_security(r) for r in context.unified_valuation
+                        ]
+                    )
+                    market = pd.concat(pieces, ignore_index=True)
+                    days = pd.to_datetime(market.session_date).dt.date
+                    market = market.loc[
+                        (days >= required_start) & (days <= context.window.result_end_session)
+                    ]
+                    if context.unified_investment is None:
+                        valuation = project_valuation_views(pool, market)
+                    else:
+                        investment = replay_investment_eligibility(
+                            self._unified_assets, context.unified_investment
+                        )
+                        # Feature history includes pre-entry usable observations.
+                        # Trading/member eligibility stays in the pinned timeline;
+                        # it must not truncate holdings valuation.
+                        usable = {
+                            (str(i.reference.security_sid), day)
+                            for i in investment.asset_inputs
+                            for day in i.availability.usable_sessions
+                        }
+                        mask = [
+                            (str(sid), day) in usable
+                            for sid, day in zip(
+                                market.security_sid,
+                                pd.to_datetime(market.session_date).dt.date,
+                                strict=True,
+                            )
+                        ]
+                        valuation = AssetPoolValuationViews(
+                            population=market.loc[mask].copy(), execution=market.copy()
+                        )
+                else:
+                    valuation = self._asset_pool.load_valuation_views(
+                        pool,
+                        data_root=self._data_root,
+                        start=required_start,
+                        end=context.window.result_end_session,
+                    )
                 frames[role] = _slice_frame(
                     _filter_security_frame(
                         valuation.population,
@@ -838,6 +1492,11 @@ class RunContextService:
                 required_start=required_start,
             )
             on_progress(ordinal, total_roles)
+        if requested_roles is not None:
+            partial = object.__new__(ResolvedRunInputs)
+            partial._context, partial._frames = context, frames
+            partial._execution_market = execution_market
+            return partial
         if execution_market is None:
             raise RunContextError("run_context_execution_market_was_not_loaded")
         return ResolvedRunInputs(
@@ -863,7 +1522,10 @@ def _identity_document(values: Mapping[str, object]) -> dict[str, object]:
     }
 
 
-def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> None:
+def _validate_pool(
+    pool: ResolvedAssetPool, *, request: RunContextRequest, available=None, unified=False
+) -> None:
+    available = pool.available_security_sids if available is None else available
     if pool.profile != request.profile or pool.activation_channel != request.activation_channel:
         raise RunContextError("run_context_asset_pool_scope_differs_from_request")
     if (
@@ -873,7 +1535,7 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
         raise RunContextError("run_context_pinned_asset_pool_revision_differs")
     if pool.knowledge_cutoff_at.tzinfo is None or pool.knowledge_cutoff_at.utcoffset() is None:
         raise RunContextError("run_context_asset_pool_knowledge_cutoff_is_naive")
-    if not pool.available_security_sids:
+    if not available:
         raise RunContextError("run_context_asset_pool_has_no_available_securities")
     canonical_selection = tuple(sorted(set(request.selected_security_sids), key=str))
     if canonical_selection != request.selected_security_sids:
@@ -883,7 +1545,7 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
     if request.asset_selection_mode == "subset":
         if not canonical_selection:
             raise RunContextError("run_context_subset_selection_is_empty")
-        if not set(canonical_selection).issubset(pool.available_security_sids):
+        if not set(canonical_selection).issubset(available):
             raise RunContextError("run_context_subset_escapes_asset_pool")
     if len(request.factor_dataset_ids) != len(set(request.factor_dataset_ids)):
         raise RunContextError("run_context_factor_dataset_revision_is_duplicated")
@@ -895,7 +1557,7 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
         raise RunContextError("run_context_history_dataset_roles_are_incomplete")
     if not set(_REQUIRED_DATASET_ROLES).issubset(request.result_dataset_roles):
         raise RunContextError("run_context_result_dataset_roles_are_incomplete")
-    if not (
+    if not unified and not (
         pool.coverage_start
         <= request.window.input_history_start
         <= request.window.result_end_session
@@ -906,6 +1568,9 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
         sorted(set(request.history_dataset_roles) | set(request.result_dataset_roles))
     )
     for role in required_roles:
+        if unified and role == "valuation_market":
+            # Pinned asset references and replayed qualification own valuation coverage.
+            continue
         try:
             binding = pool.binding(role)
         except LookupError as error:
@@ -929,11 +1594,19 @@ def _validate_pool(pool: ResolvedAssetPool, *, request: RunContextRequest) -> No
 
 def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> None:
     visible = frozenset(context.available_security_sids)
-    if not visible.issubset(pool.available_security_sids):
-        raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
-    if context.asset_selection_mode == "all_pool" and visible != pool.available_security_sids:
-        raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
-    runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+    if context.unified_catalog:
+        from style_rotation.experiment.catalog_scope import catalog_runtime_metadata
+
+        runtime_scope, states = catalog_runtime_metadata(
+            context.unified_catalog, universe_key=pool.universe_key
+        )
+    else:
+        if not visible.issubset(pool.available_security_sids):
+            raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
+        if context.asset_selection_mode == "all_pool" and visible != pool.available_security_sids:
+            raise RunContextError("run_context_asset_pool_changed_after_resolution:selection")
+        runtime_scope = pool.runtime_scope(visible_security_sids=visible)
+        states = _security_asset_states(pool, visible=visible)
     try:
         require_market_execution_environment(
             context.market_execution_environment_key,
@@ -954,7 +1627,7 @@ def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> 
         "market_keys": runtime_scope.market_keys,
         "instrument_families": runtime_scope.instrument_families,
         "currencies": runtime_scope.currencies,
-        "security_asset_states": _security_asset_states(pool, visible=visible),
+        "security_asset_states": states,
         "calendar_keys": tuple(
             sorted(
                 {
@@ -986,6 +1659,14 @@ def _require_same_pool(context: ResolvedRunContext, pool: ResolvedAssetPool) -> 
         ),
         "lifecycle_events": _lifecycle_events(pool, visible=visible),
     }
+    if context.compact_evidence_identity:
+        from style_rotation.experiment.compatibility_dependencies import dependency_cutoff
+
+        observed["knowledge_cutoff_at"] = dependency_cutoff(
+            pool, {b.dataset_role for b in context.dataset_bindings}
+        )
+    if context.unified_catalog:
+        observed["calendar_keys"] = runtime_scope.calendar_keys
     for field_name, value in observed.items():
         if getattr(context, field_name) != value:
             raise RunContextError(f"run_context_asset_pool_changed_after_resolution:{field_name}")
@@ -1173,6 +1854,13 @@ def _lifecycle_events(
 
 def _execution_security_sids(context: ResolvedRunContext) -> tuple[uuid.UUID, ...]:
     values = set(context.available_security_sids)
+    investment = getattr(context, "unified_investment", None)
+    if investment is not None:
+        values -= {
+            i.reference.security_sid for i in investment.asset_inputs if i.reference.price is None
+        }
+    for reference in getattr(context, "unified_valuation", ()):
+        values.update(event.child_security_sid for event in reference.distributions)
     for event in context.lifecycle_events:
         document = event.settlement_document
         if not isinstance(document, dict):

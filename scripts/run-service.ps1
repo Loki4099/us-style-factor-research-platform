@@ -20,8 +20,8 @@ $exitRecord = Join-Path $runtimeDirectory ("{0}.exit.json" -f $Service)
 $pythonCandidates = @(
     @(
         $env:STYLE_ROTATION_PYTHON,
-        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe"),
-        (Join-Path $workspace ".venv\Scripts\python.exe")
+        (Join-Path $workspace ".venv\Scripts\python.exe"),
+        (Join-Path $env:USERPROFILE ".cache\style-rotation\venv\Scripts\python.exe")
     ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) }
 )
 if ($pythonCandidates.Count -eq 0) { throw "No current Python runtime was found" }

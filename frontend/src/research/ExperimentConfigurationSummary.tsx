@@ -13,6 +13,7 @@ export function ExperimentConfigurationSummary({request, zh}: {request: Framewor
   const subjects = (s: typeof investment.selection) => s.mode === "all_pool" ? (zh ? "全部池内资产" : "All pool assets") : s.subject_keys.map(k => k.split(":").at(-1)?.toUpperCase()).join(", ");
   return <section className="experiment-configuration-summary" aria-label={zh ? "上游配置总览" : "Configuration summary"}>
     <h2>{zh ? "上游配置总览" : "Configuration summary"}</h2>
+    <p>{zh ? "请求日期区间：" : "Requested dates: "}{request.start ?? (zh ? "最早合法日期" : "Earliest legal date")} → {request.end ?? (zh ? "最新共同可用日期" : "Latest common date")}{zh ? "；休市日向区间内的交易日对齐，以编译后的实际交易区间为准。" : "; non-trading dates align inward to sessions shown in the compiled interval."}</p>
     <p><strong>{zh ? "投资资产池：" : "Investments: "}</strong>{poolName(investment.activation_channel) || (zh ? "尚未选择" : "Not selected")} · {subjects(investment.selection)}</p>
     <div className="framework-grid">{branches.map(b => <article className="framework-notice" key={b.framework}>
       <h3>{b.framework === "timing" ? (zh ? "择时策略" : "Timing") : (zh ? "横截面策略" : "Cross-sectional")}</h3>

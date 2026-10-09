@@ -184,7 +184,10 @@ class AssetDownstreamOutputContract(StrictModel):
 class AssetContracts(StrictModel):
     framework_inputs: FrameworkInputPolicy | FactorOwnedInputPolicy | None = None
     schema_version: Literal[
-        "v0.24.asset_contracts.v5", "v0.25.asset_contracts.v1", "v0.26.asset_contracts.v1"
+        "v0.24.asset_contracts.v5",
+        "v0.25.asset_contracts.v1",
+        "v0.26.asset_contracts.v1",
+        "v0.30.asset_contracts.v1",
     ]
     contract_kind: Literal["assets"]
     contract_version: str = Field(pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")

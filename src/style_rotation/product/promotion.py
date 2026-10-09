@@ -640,6 +640,30 @@ class ProductPromotionService:
                     semantic_fingerprint=prepared.version.semantic_fingerprint,
                 )
             )
+            if (
+                self._engine.url.database == "style_rotation_v030_candidate"
+                and "research_framework_selection" in prepared.version.resolved_configuration
+            ):
+                from style_rotation.data.investment_scope import ProductInvestmentScopes
+
+                ProductInvestmentScopes(self._engine).adopt_legacy(
+                    prepared.product_version_id, connection=connection
+                )
+            from style_rotation.config.current_release import current_release_manifest
+
+            if (
+                current_release_manifest().system_version == "0.30.0"
+                and "framework_selection" in prepared.version.resolved_configuration
+            ):
+                from style_rotation.product.execution_binding import publish_execution_binding
+
+                publish_execution_binding(
+                    self._engine,
+                    prepared.product_version_id,
+                    prepared.version.resolved_configuration,
+                    current_release_manifest().contract_release.manifest_sha256,
+                    connection=connection,
+                )
             evidence_document = prepared.evidence.model_dump(mode="json")
             partitions = evidence_document.pop("partitions")
             connection.execute(

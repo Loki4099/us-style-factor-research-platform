@@ -126,11 +126,16 @@ def build_factor_runtime_inputs(
             raise FactorInputError(f"factor_input_role_not_bound:{role}:{key}")
         revision = workspace.bundle.context.binding(role)
         reference_key = (
-            role, binding.field_name, binding.subject_security_key or "",
-            binding.dataset_subject_key or "", binding.subject_resolution,
-            str(revision.dataset_revision_id), revision.revision_fingerprint,
+            role,
+            binding.field_name,
+            binding.subject_security_key or "",
+            binding.dataset_subject_key or "",
+            binding.subject_resolution,
+            str(revision.dataset_revision_id),
+            revision.revision_fingerprint,
             workspace.bundle.context.market_execution_environment_key,
-            calendar[0].date().isoformat(), calendar[-1].date().isoformat(),
+            calendar[0].date().isoformat(),
+            calendar[-1].date().isoformat(),
         )
         cached_reference = workspace.reference_cache.get(reference_key)
         if cached_reference is None:
@@ -168,9 +173,7 @@ def build_factor_runtime_inputs(
             progressed = True
             break
         if not progressed:
-            raise FactorInputError(
-                f"factor_derived_input_dependency_cycle:{sorted(unresolved)}"
-            )
+            raise FactorInputError(f"factor_derived_input_dependency_cycle:{sorted(unresolved)}")
 
     return FactorRuntimeInputs(
         values=values,
@@ -242,12 +245,14 @@ def maximum_definition_availability(
     pieces: list[pd.Series] = []
     for _, group in result.groupby(level=0, sort=False):
         numeric = pd.Series(pd.DatetimeIndex(group).as_unit("us").asi8, index=group.index)
-        maxima = numeric.cummax() if recursive else numeric.rolling(
-            definition.history.input_history_sessions + 1, min_periods=1
-        ).max()
-        pieces.append(pd.Series(
-            pd.to_datetime(maxima.to_numpy(), unit="us", utc=True), index=group.index
-        ))
+        maxima = (
+            numeric.cummax()
+            if recursive
+            else numeric.rolling(definition.history.input_history_sessions + 1, min_periods=1).max()
+        )
+        pieces.append(
+            pd.Series(pd.to_datetime(maxima.to_numpy(), unit="us", utc=True), index=group.index)
+        )
     return pd.concat(pieces).reindex(output_index)
 
 
@@ -346,26 +351,41 @@ def _security_market(
     security_parts: list[np.ndarray] = []
     session_parts: list[np.ndarray] = []
     by_security: dict[str, list[tuple[pd.Timestamp, pd.Timestamp, bool]]] = {}
-    for item in context.security_asset_states:
-        if not item.population_available:
-            continue
-        if (
-            applicable_asset_types is not None
-            and item.instrument_family not in applicable_asset_types
-        ):
-            continue
-        start = pd.Timestamp(item.effective_from or context.window.input_history_start)
-        end = pd.Timestamp(item.effective_to or context.window.result_end_session)
-        start = max(start, pd.Timestamp(context.window.input_history_start))
-        end = min(end, pd.Timestamp(context.window.result_end_session))
-        if start <= end:
-            end_is_exclusive = (
-                item.effective_to is not None
-                and item.effective_to <= context.window.result_end_session
-            )
-            by_security.setdefault(str(item.security_sid).lower(), []).append(
-                (start, end, end_is_exclusive)
-            )
+    if getattr(context, "unified_investment", None) is not None:
+        # Reindex the complete calendar, retaining missing rows as NaNs. Removing
+        # them would falsely join two disconnected warm-up histories.
+        allowed = {
+            i.security_sid
+            for i in context.security_asset_states
+            if applicable_asset_types is None or i.instrument_family in applicable_asset_types
+        }
+        q = context.unified_investment.qualification
+        for sid in q.selection.security_sids:
+            if sid in allowed:
+                by_security[str(sid)] = [
+                    (pd.Timestamp(q.sessions[0]), pd.Timestamp(q.sessions[-1]), False)
+                ]
+    else:
+        for item in context.security_asset_states:
+            if not item.population_available:
+                continue
+            if (
+                applicable_asset_types is not None
+                and item.instrument_family not in applicable_asset_types
+            ):
+                continue
+            start = pd.Timestamp(item.effective_from or context.window.input_history_start)
+            end = pd.Timestamp(item.effective_to or context.window.result_end_session)
+            start = max(start, pd.Timestamp(context.window.input_history_start))
+            end = min(end, pd.Timestamp(context.window.result_end_session))
+            if start <= end:
+                end_is_exclusive = (
+                    item.effective_to is not None
+                    and item.effective_to <= context.window.result_end_session
+                )
+                by_security.setdefault(str(item.security_sid).lower(), []).append(
+                    (start, end, end_is_exclusive)
+                )
     for security_sid, intervals in sorted(by_security.items()):
         included = np.zeros(len(calendar_sessions), dtype="bool")
         for start, end, end_is_exclusive in intervals:
@@ -480,23 +500,19 @@ def _numeric_series(series: pd.Series, *, key: str) -> pd.Series:
     return values
 
 
-def _align_availability_to_output(
-    source: pd.Series, output_index: pd.MultiIndex
-) -> pd.Series:
+def _align_availability_to_output(source: pd.Series, output_index: pd.MultiIndex) -> pd.Series:
     if source.index.equals(output_index):
         return source
-    if source.index.names == output_index.names and set(
-        output_index.get_level_values(0)
-    ).issubset(set(source.index.get_level_values(0))):
+    if source.index.names == output_index.names and set(output_index.get_level_values(0)).issubset(
+        set(source.index.get_level_values(0))
+    ):
         return source.reindex(output_index)
     by_date = source.groupby(level=1, sort=True).max()
     dates = output_index.get_level_values(1)
     return pd.Series(by_date.reindex(dates).to_numpy(), index=output_index)
 
 
-def _align_validity_to_output(
-    source_valid: pd.Series, output_index: pd.MultiIndex
-) -> pd.Series:
+def _align_validity_to_output(source_valid: pd.Series, output_index: pd.MultiIndex) -> pd.Series:
     if source_valid.index.equals(output_index):
         return source_valid.astype("bool")
     if source_valid.index.names == output_index.names and set(

@@ -47,8 +47,15 @@ def align_signal_to_decisions(
     cutoffs["cutoff_at"] = pd.to_datetime(cutoffs["cutoff_at"], utc=True)
     cutoffs = cutoffs.sort_values("cutoff_at")
     result: list[pd.DataFrame] = []
+    # Build subject positions once; rescanning the full historical market for
+    # every member makes this projection quadratic in the number of assets.
+    # Arrow-backed strings may gather the whole chunked array on every take.
+    # Sort once, then use contiguous slices (also preserving row provenance).
+    source = source.sort_values(["security_sid", "session_date"], kind="mergesort")
+    positions = source.groupby("security_sid", sort=False).indices
     for sid in subject_sids:
-        native = source.loc[source["security_sid"] == sid].sort_values("session_date")
+        index = positions.get(sid)
+        native = source.iloc[0:0] if index is None else source.iloc[index[0] : index[-1] + 1]
         if not native["known_at"].is_monotonic_increasing:
             raise SignalAlignmentError(
                 "alignment_nonmonotonic_availability_requires_revision_adapter"

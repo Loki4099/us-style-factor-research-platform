@@ -71,7 +71,7 @@ def current_release_manifest() -> CurrentReleaseManifest:
     if document["schema"] != "migratory_bird.current_release.v2":
         raise ValueError("Current Release uses an unsupported schema")
     version = document["system_version"]
-    if version not in {"0.24.0", "0.25.0", "0.26.0"}:
+    if version not in {"0.24.0", "0.25.0", "0.26.0", "0.30.0"}:
         raise ValueError("Unsupported Current Release version")
     display = "v" + version.removesuffix(".0")
     if (
@@ -87,6 +87,7 @@ def current_release_manifest() -> CurrentReleaseManifest:
         "0.24.0": "v024_database_baseline_active",
         "0.25.0": "v025_verified_database_active",
         "0.26.0": "v026_verified_database_active",
+        "0.30.0": "v030_verified_database_active",
     }[version]
     if document["database_transition"] != transition:
         raise ValueError("Current Release database activation differs")
@@ -100,7 +101,7 @@ def current_release_manifest() -> CurrentReleaseManifest:
     )
     canonical_manifest = (
         f"{display}/contracts/contract_release.v{version}.json"
-        if version == "0.26.0"
+        if version in {"0.26.0", "0.30.0"}
         else f"{display}/contract_release.v{version}.json"
     )
     if binding["manifest_path"] != canonical_manifest:
@@ -189,6 +190,7 @@ def require_current_database_runtime(operation: str) -> None:
         "v024_database_baseline_active",
         "v025_verified_database_active",
         "v026_verified_database_active",
+        "v030_verified_database_active",
     }:
         raise RuntimeError(
             "v0.24_database_baseline_unavailable: "

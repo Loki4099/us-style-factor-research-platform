@@ -11,7 +11,7 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, and_, select
+from sqlalchemy import Engine, and_, select, text
 from sqlalchemy.engine import Connection
 
 from style_rotation.config.runtime_release import runtime_contract_release
@@ -53,6 +53,7 @@ class AssetPoolDatasetBinding:
     quality_assessment_id: uuid.UUID
     coverage_start: date
     coverage_end: date
+    knowledge_cutoff_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,9 +175,7 @@ class ResolvedAssetPool:
         visible_security_sids: frozenset[uuid.UUID] | None = None,
     ) -> AssetRuntimeScope:
         visible = (
-            self.available_security_sids
-            if visible_security_sids is None
-            else visible_security_sids
+            self.available_security_sids if visible_security_sids is None else visible_security_sids
         )
         states = tuple(
             item
@@ -289,6 +288,24 @@ class AssetPoolService:
             data_contract_sha256=runtime_contract_release().component_sha256("data_contracts"),
         )
 
+    def list_active_routes(self, *, profile: AssetPoolProfile):
+        """Routing metadata only; consumers still resolve their exact gated pool."""
+        from types import SimpleNamespace
+        query = (
+            select(_HEAD.c.activation_channel, _UNIVERSE.c.universe_key)
+            .select_from(_HEAD.join(_RELEASE, _HEAD.c.asset_pool_revision_id == _RELEASE.c.asset_pool_revision_id)
+                .join(_UNIVERSE, _RELEASE.c.universe_definition_id == _UNIVERSE.c.universe_definition_id)
+                .join(_GATE, _RELEASE.c.quality_gate_id == _GATE.c.quality_gate_id))
+            .where(_HEAD.c.usage_profile == profile,
+                   _RELEASE.c.usage_profile == profile,
+                   _GATE.c.usage_profile == profile,
+                   _GATE.c.asset_pool_revision_id == _RELEASE.c.asset_pool_revision_id,
+                   _GATE.c.admission_status == "passed", _GATE.c.blocker_count == 0)
+            .order_by(_HEAD.c.activation_channel)
+        )
+        with self._engine.connect() as connection:
+            return tuple(SimpleNamespace(**dict(row)) for row in connection.execute(query).mappings())
+
     def list_active(
         self,
         *,
@@ -380,8 +397,7 @@ class AssetPoolService:
             starts = [item.effective_from for item in states if item.effective_from is not None]
             finite_ends = [item.effective_to for item in states if item.effective_to is not None]
             currently_available = any(
-                item.effective_from is None
-                or item.effective_from <= pool.coverage_end
+                item.effective_from is None or item.effective_from <= pool.coverage_end
                 for item in states
                 if item.effective_to is None or pool.coverage_end < item.effective_to
             )
@@ -415,6 +431,7 @@ class AssetPoolService:
             release_fingerprint=pool.release_fingerprint,
             items=tuple(items),
         )
+
     def resolve(
         self,
         *,
@@ -429,8 +446,7 @@ class AssetPoolService:
                         select(_HEAD, _RELEASE)
                         .join(
                             _RELEASE,
-                            _RELEASE.c.asset_pool_revision_id
-                            == _HEAD.c.asset_pool_revision_id,
+                            _RELEASE.c.asset_pool_revision_id == _HEAD.c.asset_pool_revision_id,
                         )
                         .where(
                             and_(
@@ -448,8 +464,7 @@ class AssetPoolService:
                     connection.execute(
                         select(_RELEASE).where(
                             and_(
-                                _RELEASE.c.asset_pool_revision_id
-                                == asset_pool_revision_id,
+                                _RELEASE.c.asset_pool_revision_id == asset_pool_revision_id,
                                 _RELEASE.c.usage_profile == profile,
                                 _RELEASE.c.activation_channel == activation_channel,
                             )
@@ -460,9 +475,7 @@ class AssetPoolService:
                 )
                 generation = None
             if release is None:
-                raise LookupError(
-                    f"no {profile} Asset Pool release for {activation_channel}"
-                )
+                raise LookupError(f"no {profile} Asset Pool release for {activation_channel}")
             release_id = release["asset_pool_revision_id"]
             gate = (
                 connection.execute(
@@ -480,9 +493,7 @@ class AssetPoolService:
                 raise ValueError("Asset Pool release does not have an exact passing profile gate")
             disclosure = gate["disclosure_document"]
             display_name_value = (
-                disclosure.get("pool_display_name")
-                if isinstance(disclosure, dict)
-                else None
+                disclosure.get("pool_display_name") if isinstance(disclosure, dict) else None
             )
             display_name = (
                 display_name_value.strip()
@@ -505,8 +516,7 @@ class AssetPoolService:
                     )
                     .where(
                         and_(
-                            _UNIVERSE.c.universe_definition_id
-                            == release["universe_definition_id"],
+                            _UNIVERSE.c.universe_definition_id == release["universe_definition_id"],
                             _MEMBERSHIP_REVISION.c.membership_revision_id
                             == release["membership_revision_id"],
                         )
@@ -527,6 +537,7 @@ class AssetPoolService:
                         _REVISION.c.revision_fingerprint,
                         _REVISION.c.coverage_start,
                         _REVISION.c.coverage_end,
+                        _REVISION.c.knowledge_cutoff_at,
                         _ASSESSMENT.c.usage_profile.label("assessment_profile"),
                         _ASSESSMENT.c.admission_status,
                         _ASSESSMENT.c.blocker_count,
@@ -534,17 +545,13 @@ class AssetPoolService:
                     .select_from(
                         _BINDING.join(
                             _REVISION,
-                            _REVISION.c.dataset_revision_id
-                            == _BINDING.c.dataset_revision_id,
+                            _REVISION.c.dataset_revision_id == _BINDING.c.dataset_revision_id,
                         ).join(
                             _ASSESSMENT,
-                            _ASSESSMENT.c.quality_assessment_id
-                            == _BINDING.c.quality_assessment_id,
+                            _ASSESSMENT.c.quality_assessment_id == _BINDING.c.quality_assessment_id,
                         )
                     )
-                    .where(
-                        _BINDING.c.data_binding_set_id == release["data_binding_set_id"]
-                    )
+                    .where(_BINDING.c.data_binding_set_id == release["data_binding_set_id"])
                     .order_by(_BINDING.c.dataset_role)
                 ).mappings()
             )
@@ -598,6 +605,9 @@ class AssetPoolService:
                 if profile == "research_backtest"
                 else ()
             )
+            if connection.engine.url.database == "style_rotation_v030_candidate":
+                from style_rotation.data.reviewed_lifecycle import current_events, combine_events
+                lifecycle_events = combine_events(lifecycle_events, current_events(connection))
         return ResolvedAssetPool(
             asset_pool_revision_id=release_id,
             profile=profile,
@@ -623,6 +633,7 @@ class AssetPoolService:
                     quality_assessment_id=row["quality_assessment_id"],
                     coverage_start=row["coverage_start"],
                     coverage_end=row["coverage_end"],
+                    knowledge_cutoff_at=row["knowledge_cutoff_at"],
                 )
                 for row in bindings
             ),
@@ -632,11 +643,20 @@ class AssetPoolService:
             display_name=display_name,
         )
 
-    def verify_dependencies(self, pool: ResolvedAssetPool, *, data_root: Path) -> None:
+    def verify_dependencies(
+        self,
+        pool: ResolvedAssetPool,
+        *,
+        data_root: Path,
+        excluded_roles: frozenset[str] = frozenset(),
+    ) -> None:
         for binding in pool.bindings:
+            if binding.dataset_role in excluded_roles:
+                continue
             self._dataset_reader.verify_location(
                 dataset_revision_id=binding.dataset_revision_id,
-                revision_fingerprint=binding.revision_fingerprint, data_root=data_root,
+                revision_fingerprint=binding.revision_fingerprint,
+                data_root=data_root,
             )
 
     def load_dataset(
@@ -659,10 +679,7 @@ class AssetPoolService:
         binding = pool.binding(role)
         requested_start = start or binding.coverage_start
         requested_end = end or binding.coverage_end
-        if (
-            requested_start < binding.coverage_start
-            or requested_end > binding.coverage_end
-        ):
+        if requested_start < binding.coverage_start or requested_end > binding.coverage_end:
             raise ValueError("Asset Pool Dataset read escapes the bound revision coverage")
         bounded_request = start is not None or end is not None or columns is not None
         subject_keys: tuple[str, ...] = ()
@@ -698,9 +715,7 @@ class AssetPoolService:
             subject_keys = (dataset_subject_key,)
         projected_columns = columns
         if columns is not None and (
-            enforce_asset_state
-            or reference_security_key is not None
-            or role == "valuation_market"
+            enforce_asset_state or reference_security_key is not None or role == "valuation_market"
         ):
             projected_columns = tuple(dict.fromkeys((*columns, "security_sid")))
         frame = self._dataset_reader.read(
@@ -716,9 +731,7 @@ class AssetPoolService:
         ).frame
         if reference_security_key is not None:
             if reference_security_sid is None or "security_sid" not in frame.columns:
-                raise ValueError(
-                    f"Asset Pool reference Security has no identity column: {role}"
-                )
+                raise ValueError(f"Asset Pool reference Security has no identity column: {role}")
             frame = frame.loc[
                 frame["security_sid"].astype(str).eq(str(reference_security_sid))
             ].copy()
@@ -750,11 +763,7 @@ class AssetPoolService:
             end=end,
             columns=columns,
         )
-        execution = _apply_pool_population(pool, frame)
-        return AssetPoolValuationViews(
-            population=_apply_asset_state(pool, execution),
-            execution=execution,
-        )
+        return project_valuation_views(pool, frame)
 
     @staticmethod
     def _asset_states(
@@ -764,11 +773,7 @@ class AssetPoolService:
         release_id: uuid.UUID,
         quality_gate_id: uuid.UUID,
     ) -> tuple[AssetPoolAssetState, ...]:
-        table = (
-            _RESEARCH_ASSET_STATE
-            if profile == "research_backtest"
-            else _PRODUCTION_ELIGIBILITY
-        )
+        table = _RESEARCH_ASSET_STATE if profile == "research_backtest" else _PRODUCTION_ELIGIBILITY
         rows = tuple(
             connection.execute(
                 select(table, _SECURITY, _LISTING)
@@ -791,15 +796,9 @@ class AssetPoolService:
                 venue_mic=str(row["venue_mic"]),
                 currency=str(row["currency"]),
                 calendar_key=str(row["calendar_key"]),
-                effective_from=(
-                    row["effective_from"] if profile == "research_backtest" else None
-                ),
-                effective_to=(
-                    row["effective_to"] if profile == "research_backtest" else None
-                ),
-                observed_at=(
-                    None if profile == "research_backtest" else row["observed_at"]
-                ),
+                effective_from=(row["effective_from"] if profile == "research_backtest" else None),
+                effective_to=(row["effective_to"] if profile == "research_backtest" else None),
+                observed_at=(None if profile == "research_backtest" else row["observed_at"]),
                 data_admitted=(
                     bool(row["has_usable_market_data"])
                     if profile == "research_backtest"
@@ -819,10 +818,7 @@ class AssetPoolService:
                 has_usable_market_data=(
                     bool(row["has_usable_market_data"])
                     if profile == "research_backtest"
-                    else bool(
-                        row["is_quotable"]
-                        and row["freshness_state"] != "blocked"
-                    )
+                    else bool(row["is_quotable"] and row["freshness_state"] != "blocked")
                 ),
                 is_tradable=bool(row["is_tradable"]),
                 valuation_state=(
@@ -865,13 +861,41 @@ class AssetPoolService:
                 )
                 .where(
                     and_(
-                        _MEMBERSHIP_REVISION.c.membership_revision_id
-                        == membership_revision_id,
+                        _MEMBERSHIP_REVISION.c.membership_revision_id == membership_revision_id,
                         _DEPENDENCY.c.role == "qualified_import",
                     )
                 )
             )
         )
+        if (
+            not import_snapshot_ids
+            and connection.engine.url.database == "style_rotation_v030_candidate"
+        ):
+            # Reviewed member changes inherit the exact lifecycle source of
+            # their pinned member ancestor. Never use a latest/global import.
+            import_snapshot_ids = tuple(
+                connection.scalars(
+                    text("""
+                WITH RECURSIVE ancestors(artifact_id,universe_definition_id) AS (
+                    SELECT artifact_id,universe_definition_id FROM data.membership_revision
+                    WHERE membership_revision_id=:id
+                    UNION
+                    SELECT parent.artifact_id,parent.universe_definition_id
+                    FROM ancestors child
+                    JOIN lineage.artifact_dependency d ON d.artifact_id=child.artifact_id
+                    JOIN data.membership_revision parent
+                      ON parent.artifact_id=d.depends_on_artifact_id
+                    WHERE d.role IN ('reviewed_membership_evidence','dated_membership_evidence')
+                      AND parent.universe_definition_id=child.universe_definition_id
+                )
+                SELECT DISTINCT q.import_snapshot_id FROM ancestors a
+                JOIN lineage.artifact_dependency d ON d.artifact_id=a.artifact_id
+                JOIN data.qualified_import_snapshot q ON q.artifact_id=d.depends_on_artifact_id
+                WHERE d.role='qualified_import'
+            """),
+                    dict(id=membership_revision_id),
+                )
+            )
         if len(import_snapshot_ids) != 1:
             raise ValueError("Asset Pool membership does not pin exactly one lifecycle source")
         rows = tuple(
@@ -900,8 +924,7 @@ class AssetPoolService:
                         _IDENTIFIER.c.security_sid,
                         _IDENTIFIER.c.evidence_fingerprint,
                     ).where(
-                        _IDENTIFIER.c.provider_key
-                        == "migratorybird_v022_lifecycle_evidence",
+                        _IDENTIFIER.c.provider_key == "migratorybird_v022_lifecycle_evidence",
                         _IDENTIFIER.c.identifier_type == "legacy_security_sid",
                         _IDENTIFIER.c.identifier_value.in_(legacy_targets),
                     )
@@ -989,9 +1012,7 @@ def _canonical_lifecycle_settlement(
     result["settlement_legs"] = legs
     if not resolutions:
         return result, evidence_fingerprint
-    ordered = tuple(
-        sorted(resolutions, key=lambda item: item["source_target_security_id"])
-    )
+    ordered = tuple(sorted(resolutions, key=lambda item: item["source_target_security_id"]))
     result["v024_successor_identity_resolution"] = list(ordered)
     return (
         result,
@@ -1022,14 +1043,16 @@ def _apply_asset_state(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.DataF
     # interval with the complete valuation table (O(rows * intervals)); the
     # Asset Pool already supplies exact Security intervals, so that repeated
     # full-table scan carried no additional quality or identity guarantee.
-    sessions = pd.to_datetime(session_source, errors="raise").to_numpy(
-        dtype="datetime64[D]"
-    )
+    sessions = pd.to_datetime(session_source, errors="raise").to_numpy(dtype="datetime64[D]")
     security = frame["security_sid"].astype(str).to_numpy(copy=False)
-    positions = pd.Series(
-        np.arange(len(frame), dtype=np.int64),
-        copy=False,
-    ).groupby(security, sort=False).indices
+    positions = (
+        pd.Series(
+            np.arange(len(frame), dtype=np.int64),
+            copy=False,
+        )
+        .groupby(security, sort=False)
+        .indices
+    )
     mask = np.zeros(len(frame), dtype=bool)
     for item in pool.asset_states:
         if not item.population_available or item.effective_from is None:
@@ -1066,3 +1089,13 @@ def _apply_pool_population(pool: ResolvedAssetPool, frame: pd.DataFrame) -> pd.D
             if isinstance(leg, dict) and leg.get("target_security_id") is not None
         )
     return frame.loc[frame["security_sid"].astype(str).isin(available)].sort_index()
+
+
+def project_valuation_views(
+    pool: ResolvedAssetPool, frame: pd.DataFrame
+) -> AssetPoolValuationViews:
+    """Apply the same pinned population/holding rules to either admitted reader."""
+    execution = _apply_pool_population(pool, frame)
+    return AssetPoolValuationViews(
+        population=_apply_asset_state(pool, execution), execution=execution
+    )

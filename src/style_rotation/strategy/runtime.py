@@ -569,6 +569,22 @@ def _eligible_for_schedule(
     """Project interval eligibility once over an immutable Decision Schedule."""
 
     decision_dates = tuple(item.decision_session for item in schedule.decisions)
+    if getattr(context, "unified_investment", None) is not None:
+        from style_rotation.experiment.unified_eligibility import eligible_investment_sessions
+
+        admitted = eligible_investment_sessions(context.unified_investment, sessions=decision_dates)
+        families = {
+            i.security_sid
+            for i in context.security_asset_states
+            if i.instrument_family in applicable_instrument_families
+        }
+        result = {
+            day: frozenset(sid for sid, days in admitted.items() if sid in families and day in days)
+            for day in decision_dates
+        }
+        if any(not values for values in result.values()):
+            raise StrategyRuntimeError("strategy_has_no_eligible_security_on_decision")
+        return result
     decision_axis = np.asarray(decision_dates, dtype="datetime64[D]")
     projected = [set[uuid.UUID]() for _ in decision_dates]
     for item in context.security_asset_states:
@@ -849,7 +865,6 @@ def _build_decision(
         positions=positions,
         reserve_target_weight=0.0,
     )
-
 
 
 def select_ranked_targets(

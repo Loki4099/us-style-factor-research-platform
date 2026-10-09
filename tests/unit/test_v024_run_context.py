@@ -212,9 +212,7 @@ def test_run_context_selects_cn_environment_only_from_asset_runtime_identity(
 
     inputs = service.load_required_inputs(context)
 
-    assert inputs.context.market_execution_environment_key == (
-        "cn_domestic_equity_etf_v1"
-    )
+    assert inputs.context.market_execution_environment_key == ("cn_domestic_equity_etf_v1")
     benchmark_call = next(item for item in boundary.load_calls if item[1] == "benchmark_market")
     assert benchmark_call[6] == "cn:xshg:510300"
     assert benchmark_call[7] is None
@@ -240,9 +238,7 @@ def test_required_inputs_are_repinned_and_loaded_only_through_asset_pool(
     assert {item[1] for item in boundary.load_calls} == set(inputs.roles)
     assert all(item[2] == tmp_path.resolve() for item in boundary.load_calls)
     assert next(item for item in boundary.load_calls if item[1] == "valuation_market")[3] is False
-    assert all(
-        item[3] for item in boundary.load_calls if item[1] != "valuation_market"
-    )
+    assert all(item[3] for item in boundary.load_calls if item[1] != "valuation_market")
     valuation = inputs.frame("valuation_market")
     assert valuation["session_date"].dt.date.tolist() == [
         date(2006, 12, 29),
@@ -285,7 +281,8 @@ def test_exact_run_inputs_are_reused_until_explicit_session_eviction(tmp_path: P
 
     reloaded = service.load_required_inputs_with_diagnostic(context)
     assert reloaded.diagnostic.reused is False
-    assert len(boundary.load_calls) == calls_after_cold * 2
+    assert len(boundary.load_calls) == calls_after_cold
+    assert service._role_cache.hits == 3
 
 
 def test_repin_rejects_any_asset_pool_identity_or_gate_drift(tmp_path: Path) -> None:
@@ -466,8 +463,7 @@ def test_dataset_roles_use_distinct_history_and_result_coverage_boundaries(
     late_pool = replace(
         pool,
         bindings=tuple(
-            too_late if item.dataset_role == "benchmark_market" else item
-            for item in pool.bindings
+            too_late if item.dataset_role == "benchmark_market" else item for item in pool.bindings
         ),
     )
     with pytest.raises(RunContextError, match="benchmark_market"):
@@ -572,3 +568,186 @@ def _pool() -> ResolvedAssetPool:
             ),
         ),
     )
+
+
+class FakeUnifiedAssets:
+    def __init__(self, boundary):
+        self.boundary = boundary
+        self.generation = 1
+        self.read_revisions = []
+
+    def _candidate(self):
+        pass
+
+    def security_reference(self, sid, *, as_of, known_at):
+        from style_rotation.data.security_history import SecurityHistoryReference
+        from style_rotation.data.unified import AssetDataReference
+
+        part = AssetDataReference(
+            sid,
+            self.boundary.pool.asset_states[0].listing_sid,
+            "market_daily_bar",
+            uuid.UUID(int=self.generation),
+            str(self.generation) * 64,
+            datetime(2026, 9, 3, tzinfo=UTC),
+        )
+        return SecurityHistoryReference(sid, as_of, known_at, (part,), ())
+
+    def read_security(self, reference):
+        self.read_revisions.append(reference.parts[0].dataset_revision_id)
+        return pd.DataFrame(
+            {
+                "session_date": pd.to_datetime(["2006-12-29", "2007-01-03", "2007-01-05"]),
+                "security_sid": [str(reference.security_sid)] * 3,
+                "close_adj": [201.0, 202.0, 203.0],
+            }
+        )
+
+
+def test_unified_context_pins_prices_and_preserves_legacy_replay(tmp_path):
+    from style_rotation.factor.materialization import _factor_series_semantic_fingerprint
+
+    boundary = FakeAssetPoolBoundary(_pool())
+    assets = FakeUnifiedAssets(boundary)
+    service = RunContextService(
+        boundary, project_root=ROOT, data_root=tmp_path, unified_assets=assets
+    )
+    legacy = service.resolve(_request())
+    first = service.resolve_unified(_request(), known_at=datetime(2026, 9, 4, tzinfo=UTC))
+    repeated = service.resolve_unified(_request(), known_at=datetime(2026, 9, 5, tzinfo=UTC))
+    assert first.run_context_id == repeated.run_context_id
+    assert "unified_valuation" not in legacy.identity_document()
+    assert first.run_context_id != legacy.run_context_id
+    assert (
+        first.bind_factor_dataset_ids((uuid.UUID(int=90),)).unified_valuation
+        == first.unified_valuation
+    )
+    service.require_current_unified_inputs(first)
+    assets.generation = 2
+    with pytest.raises(RunContextError, match="unified_inputs_changed_recompile"):
+        service.require_current_unified_inputs(first)
+    newer = service.resolve_unified(_request(), known_at=datetime(2026, 9, 6, tzinfo=UTC))
+    assert newer.run_context_id != first.run_context_id
+    from types import SimpleNamespace
+
+    from style_rotation.model.runtime import _training_context_identity
+
+    def target_identity(context):
+        return _training_context_identity(
+            context=context,
+            signals=SimpleNamespace(dataset_id=uuid.UUID(int=80), source_factor_dataset_ids=()),
+            request=SimpleNamespace(model_member_id="test", target_key="future_return"),
+            sessions=(date(2007, 1, 3), date(2007, 1, 5)),
+            feature_schema_id="test",
+            population_policy_id="test",
+        )
+
+    old_target, new_target = target_identity(first), target_identity(newer)
+    assert str(uuid.UUID(int=1)) in old_target["input_revision_ids"]
+    assert str(uuid.UUID(int=2)) in new_target["input_revision_ids"]
+    assert (
+        old_target["target_outcome_evidence_fingerprints"]
+        != new_target["target_outcome_evidence_fingerprints"]
+    )
+    assert _factor_series_semantic_fingerprint(
+        first, "a" * 64
+    ) != _factor_series_semantic_fingerprint(newer, "a" * 64)
+    loaded = service.load_required_inputs(first)
+    assert assets.read_revisions == [uuid.UUID(int=1)]
+    assert loaded.frame("valuation_market").close_adj.tolist() == [201.0, 202.0, 203.0]
+    assert not any(call[1] == "valuation_market" for call in boundary.load_calls)
+    assert first.valuation_source_revisions == ((uuid.UUID(int=1), "1" * 64),)
+    service.load_required_inputs(legacy)
+    assert any(call[1] == "valuation_market" for call in boundary.load_calls)
+    # An executor without the admitted reader cannot silently fall back.
+    with pytest.raises(RunContextError, match="unified_asset_reader_not_configured"):
+        RunContextService(boundary, project_root=ROOT, data_root=tmp_path).load_required_inputs(
+            first
+        )
+
+
+def test_unified_missing_asset_is_not_replaced_with_legacy_price(tmp_path, monkeypatch):
+    boundary = FakeAssetPoolBoundary(_pool())
+    assets = FakeUnifiedAssets(boundary)
+
+    def missing(*args, **kwargs):
+        raise LookupError("security_history_missing")
+
+    monkeypatch.setattr(assets, "security_reference", missing)
+    service = RunContextService(
+        boundary, project_root=ROOT, data_root=tmp_path, unified_assets=assets
+    )
+    with pytest.raises(LookupError, match="security_history_missing"):
+        service.resolve_unified(_request(), known_at=datetime(2026, 9, 4, tzinfo=UTC))
+    assert boundary.load_calls == []
+
+
+def test_qualified_context_uses_frozen_status_without_truncating_execution(tmp_path, monkeypatch):
+    from style_rotation.data.asset_availability import AssetStatusInterval, AssetStatusReference
+    from style_rotation.data.investment_scope import InvestmentScope
+    from style_rotation.experiment.unified_eligibility import resolve_investment_eligibility
+
+    boundary = FakeAssetPoolBoundary(_pool())
+    assets = FakeUnifiedAssets(boundary)
+    sid = boundary.pool.asset_states[0].security_sid
+    original_read = assets.read_security
+    monkeypatch.setattr(
+        assets,
+        "read_security",
+        lambda ref: original_read(ref).assign(close_as_traded=lambda f: f.close_adj),
+    )
+    status = AssetStatusReference(
+        sid,
+        "fixture",
+        uuid.UUID(int=7),
+        "a" * 64,
+        datetime(2026, 9, 3, tzinfo=UTC),
+        (
+            AssetStatusInterval(
+                date(2006, 12, 29), date(2007, 1, 5), True, True, True, False, None, ()
+            ),
+            AssetStatusInterval(
+                date(2007, 1, 5),
+                date(2007, 1, 6),
+                False,
+                False,
+                False,
+                True,
+                None,
+                ("research_data_quarantine",),
+            ),
+        ),
+    )
+    monkeypatch.setattr(assets, "status_reference", lambda _: status, raising=False)
+    sessions = (date(2006, 12, 29), date(2007, 1, 3), date(2007, 1, 4), date(2007, 1, 5))
+    selection = InvestmentScope("manual_members", security_sids=(sid,)).timeline(
+        None, start=sessions[0], end=sessions[-1]
+    )
+    known = datetime(2026, 9, 4, tzinfo=UTC)
+    investment = resolve_investment_eligibility(
+        assets,
+        selection,
+        known_at=known,
+        sessions=sessions,
+        factor_history_sessions=0,
+        model_readiness_sessions=0,
+    )
+    service = RunContextService(
+        boundary, project_root=ROOT, data_root=tmp_path, unified_assets=assets
+    )
+    context = service.resolve_qualified_unified(_request(), investment=investment, known_at=known)
+    assert context.identity_document()["schema"].endswith("v5")
+    assert context.bind_factor_dataset_ids((uuid.UUID(int=99),)).unified_investment == investment
+    service.require_current_unified_inputs(context)
+    monkeypatch.setattr(assets, "status_reference", lambda _: None)
+    with pytest.raises(RunContextError, match="status_changed_recompile"):
+        service.require_current_unified_inputs(context)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("replay must not resolve heads")
+
+    monkeypatch.setattr(assets, "security_reference", forbidden)
+    monkeypatch.setattr(assets, "status_reference", forbidden)
+    loaded = service.load_required_inputs(context)
+    assert loaded.frame("valuation_market").session_date.max().date() == date(2007, 1, 3)
+    assert loaded.execution_market().session_date.max().date() == date(2007, 1, 5)

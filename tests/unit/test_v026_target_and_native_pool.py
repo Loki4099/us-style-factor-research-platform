@@ -70,3 +70,11 @@ def test_reference_production_mapping_uses_declared_lane_not_investment_market()
         native_pool_channel(pools, research.universe_key, "production_current")
         == production.activation_channel
     )
+
+
+def test_native_route_does_not_materialize_unrelated_pool_states():
+    route = SimpleNamespace(universe_key="sp500", activation_channel="selected")
+    def expensive(**kwargs):
+        raise AssertionError("routing must not materialize all pool state histories")
+    pools = SimpleNamespace(list_active_routes=lambda **kwargs: (route,), list_active=expensive)
+    assert native_pool_channel(pools, "sp500", "research_backtest") == "selected"

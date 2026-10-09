@@ -87,12 +87,22 @@ def parse_yahoo_reference_payload(
     return frame.set_index(["series_key", "session_date"])
 
 
+class VixAvailabilityPending(ValueError):
+    """A captured batch is valid but the requested observations are not yet usable."""
+
+    def __init__(self, retry_at, publication=None):
+        super().__init__("vix_waiting_for_available_observations")
+        self.retry_at = retry_at
+        self.publication = publication or {}
+
+
 def parse_cboe_vix_payload(
     payload: bytes,
     *,
     start: date,
     end: date,
     source_as_of_at: datetime,
+    available_only: bool = False,
 ) -> pd.DataFrame:
     """Preserve official observations; use explicit conservative research availability.
 
@@ -137,6 +147,15 @@ def parse_cboe_vix_payload(
         ],
         utc=True,
     )
-    if (result.known_at > pd.Timestamp(source_as_of_at)).any():
+    pending = result.known_at > pd.Timestamp(source_as_of_at)
+    if pending.any() and not available_only:
         raise ValueError("cboe_vix_contains_unavailable_sessions")
-    return result.set_index(["series_key", "session_date"])
+    next_available = result.loc[pending, "known_at"].min() if pending.any() else None
+    if pending.all():
+        raise VixAvailabilityPending(next_available.to_pydatetime())
+    result = result.loc[~pending].set_index(["series_key", "session_date"])
+    result.attrs["availability_partition"] = {
+        "deferred_rows": int(pending.sum()),
+        "next_available_at": next_available.isoformat() if next_available is not None else None,
+    }
+    return result

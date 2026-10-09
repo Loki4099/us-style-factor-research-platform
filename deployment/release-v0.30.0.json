@@ -1,0 +1,26 @@
+{
+  "schema": "migratorybird.formal_release.v1",
+  "version": "0.30.0",
+  "channel": "stable",
+  "first_v030_formal_release": true,
+  "release_date": "2026-10-09",
+  "previous_formal_tag": "v0.26.0",
+  "contract_manifest": "v0.30/contracts/contract_release.v0.30.0.json",
+  "contract_manifest_sha256": "aef4e65accb3b0f5afbc597c79328919c81c3a10a9c1dd261e0a2cc6e64c2ad8",
+  "runtime_source_fingerprint": "f02c9706ba265c95fa87e732843f37f04b6c3f730313058f001d5f8d6ec0e007",
+  "accepted_with_disclosed_limits": [
+    "historical evidence gaps",
+    "product workflow serialization and full-replay performance",
+    "local availability and source delays"
+  ],
+  "private_runtime_config": "deployment/v030-runtime.json",
+  "public_runtime_template": "deployment/v030-runtime.example.json",
+  "release_notes": "docs/v0.30/RELEASE_v0.30.0.md",
+  "retirement": {
+    "old_databases": 5,
+    "old_containers": 2,
+    "archived_bundles": 13,
+    "archives_in_existing_raw_lake": true,
+    "automatic_legacy_fallback": false
+  }
+}

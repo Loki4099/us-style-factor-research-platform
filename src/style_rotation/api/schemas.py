@@ -432,7 +432,7 @@ class CurrentProductSummary(ApiModel):
     product_key: str
     display_name: str
     description: str | None
-    lifecycle_state: Literal["not_activated", "active", "suspended"]
+    lifecycle_state: Literal["not_activated", "active", "suspended", "invalidated"]
     deployment_generation: int = Field(ge=0)
     active_product_version_id: UUID | None
     latest_version_number: int = Field(ge=1)

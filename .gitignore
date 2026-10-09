@@ -26,3 +26,5 @@ artifacts/
 # Rebuildable analysis caches must not become release artifacts.
 /reports/v0.25/*-cache/
 /reports/v0.25/**/*.parquet
+
+/deployment/v030-runtime.json

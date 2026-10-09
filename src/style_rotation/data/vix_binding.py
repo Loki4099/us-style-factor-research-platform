@@ -41,6 +41,7 @@ def register_vix_package(
     package: Path,
     data_root: Path,
     profiles: tuple[AssetPoolProfile, ...] = ("research_backtest", "production_current"),
+    snapshot_factory: Any = None,
 ) -> dict[str, object]:
     receipt = json.loads((package / "summary.json").read_bytes())
     source = receipt["source"]
@@ -60,8 +61,6 @@ def register_vix_package(
     if quality.blocker_count:
         raise ValueError("vix_quality_blocked")
     target = data_root / "vix-reference"
-    for name in ("manifests", "objects"):
-        shutil.copytree(package / name, target / name, dirs_exist_ok=True)
     fetched = datetime.fromisoformat(source["fetched_at"])
     identity = sha256_hexdigest({"source": source, "revision": manifest.revision_fingerprint})
     artifact = V024_METADATA.tables["lineage.artifact"]
@@ -85,7 +84,7 @@ def register_vix_package(
                     published_at=fetched,
                 )
             )
-    raw = DailyRawSnapshotService(engine, object_root=target / "raw").publish(
+    raw = (snapshot_factory or DailyRawSnapshotService)(engine, object_root=target / "raw").publish(
         run_id=scope_id,
         scope_artifact_id=scope_id,
         provider_key="cboe_vix_daily",
@@ -110,6 +109,13 @@ def register_vix_package(
             parser_version="cboe_vix_daily_v1",
         ),
     )
+    # Raw observation above is durable even when the computation facts are unchanged.
+    if engine.url.database == "style_rotation_v030_candidate":
+        reused = _reuse_vix_facts(engine, data_root, profiles, manifest, frame)
+        if reused is not None:
+            return {**reused, "source_sha256": raw.payload_hash, "observation_only": True}
+    for name in ("manifests", "objects"):
+        shutil.copytree(package / name, target / name, dirs_exist_ok=True)
     repository = V024BaselineRepository(engine)
     revision = repository.publish_dataset_revision(
         manifest,
@@ -291,4 +297,86 @@ def register_vix_package(
         "dataset_revision_id": str(revision),
         "source_sha256": raw.payload_hash,
         "pools": updated,
+    }
+
+
+def reference_facts_equal(left, right):
+    """Observation timestamps do not change economic values or known_at."""
+
+    def normalize(frame):
+        frame = frame.reset_index() if "series_key" not in frame.columns else frame.copy()
+        return (
+            frame.drop(columns=["source_as_of_at"], errors="ignore")
+            .sort_values(["series_key", "session_date"])
+            .reset_index(drop=True)
+            .sort_index(axis=1)
+        )
+
+    return normalize(left).equals(normalize(right))
+
+
+def _reuse_vix_facts(engine, data_root, profiles, manifest, frame):
+    pools = AssetPoolService(engine)
+    reader = pools._dataset_reader
+    accepted = []
+    locator = V024_METADATA.tables["data.dataset_object_locator"]
+    for head in pools.list_active():
+        if head.profile not in profiles or (
+            head.universe_key != "sp500_historical_free_research"
+            and head.activation_channel != "production_us_stock_sp500_current"
+        ):
+            continue
+        pool = pools.resolve(profile=head.profile, activation_channel=head.activation_channel)
+        try:
+            binding = pool.binding("implied_volatility")
+        except LookupError:
+            return None
+        with engine.connect() as connection:
+            uri = connection.scalar(
+                select(locator.c.manifest_uri).where(
+                    locator.c.dataset_revision_id == binding.dataset_revision_id
+                )
+            )
+        if uri is None:
+            return None
+        path = (data_root / uri).resolve()
+        if not path.is_relative_to(data_root.resolve()):
+            raise ValueError("vix_manifest_outside_data_root")
+        previous = load_dataset_revision_manifest(path)
+        if any(
+            getattr(previous, key) != getattr(manifest, key)
+            for key in (
+                "dataset_key",
+                "domain",
+                "subject_identity",
+                "time_axis",
+                "availability_axis",
+                "schema_fingerprint",
+                "cleaning_version_fingerprint",
+                "coverage_start",
+                "coverage_end",
+            )
+        ):
+            return None
+        old = reader.read(
+            dataset_revision_id=binding.dataset_revision_id,
+            revision_fingerprint=binding.revision_fingerprint,
+            data_root=data_root,
+        ).frame
+        if not reference_facts_equal(old, frame):
+            return None
+        accepted.append((head, pool, binding))
+    if not accepted or len({b.dataset_revision_id for _, _, b in accepted}) != 1:
+        return None
+    return {
+        "dataset_revision_id": str(accepted[0][2].dataset_revision_id),
+        "pools": [
+            {
+                "channel": h.activation_channel,
+                "revision": str(p.asset_pool_revision_id),
+                "reused": True,
+                "head_generation": h.generation,
+            }
+            for h, p, _ in accepted
+        ],
     }

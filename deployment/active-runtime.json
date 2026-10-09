@@ -1,12 +1,11 @@
 {
   "schema": "migratory_bird.runtime_activation.v1",
   "status": "active",
-  "activated_at": "2026-09-21T11:04:11.309012+00:00",
-  "release_sha256": "881a005d4c963d148f06b565aaddd98bee7d0ce425291b3fabe521d124e3dfde",
+  "activated_at": "2026-10-09T11:29:19.191488+00:00",
+  "release_sha256": "aef4e65accb3b0f5afbc597c79328919c81c3a10a9c1dd261e0a2cc6e64c2ad8",
   "checkout": "C:\\Dev\\MigratoryBird",
-  "database_url": "postgresql+psycopg://style_rotation:style_rotation@127.0.0.1:55525/style_rotation_v026_s6",
-  "output_root": "C:\\Users\\17866\\AppData\\Local\\MigratoryBird\\data\\v026",
   "api_port": 8000,
-  "predecessor_release": "MigratoryBird-v0.25",
-  "policy": "Current Release activates the immutable verified build; build-time candidate status and all evidence identities remain unchanged."
+  "predecessor_release": "MigratoryBird-v0.26",
+  "policy": "Formal v0.30.0 release. Runtime connection is exclusively in the untracked local v030-runtime.json; immutable contract bytes and product evidence identities are preserved.",
+  "development_runtime": "v0.30"
 }

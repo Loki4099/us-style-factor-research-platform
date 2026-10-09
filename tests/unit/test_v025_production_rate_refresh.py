@@ -36,6 +36,8 @@ def test_stale_rate_refresh_does_not_rebind_research_heads(monkeypatch):
         object_root=Path("fixture"), contract_path=Path("contract.json"),
     )
     assert "--dataset-only" in run.call_args.args[0]
+    command = run.call_args.args[0]
+    assert command[command.index("--data-root") + 1] == str(Path("fixture").parent)
     assert binding == {"coverage_end": date(2026, 6, 30)}
     assert refreshed["dataset_revision_id"] == revision
     assert refreshed["coverage_end"] == date(2026, 9, 14)

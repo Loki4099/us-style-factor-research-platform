@@ -239,6 +239,7 @@ def _production_runtime(
     *,
     project_root: Path,
     factors: FactorMaterializationService | None = None,
+    unified_inputs: bool = False,
 ) -> _ProductionRuntime:
     from style_rotation.experiment.timing_compilation import ExperimentTimingResolver
 
@@ -249,12 +250,19 @@ def _production_runtime(
     factor_root.mkdir(parents=True, exist_ok=True)
     signal_root.mkdir(parents=True, exist_ok=True)
 
+    unified_assets = None
+    if unified_inputs:
+        from style_rotation.data.unified import UnifiedAssetData
+
+        unified_assets = UnifiedAssetData(engine, data_root)
+        unified_assets._candidate()
     asset_pools = AssetPoolService(engine)
     run_contexts = RunContextService.from_asset_pool_service(
         asset_pools,
         project_root=project_root,
         data_root=data_root,
         maximum_cached_input_bundles=settings.experiment_input_cache_maximum_bundles,
+        unified_assets=unified_assets,
     )
     factors = factors or FactorMaterializationService.from_engine(engine, factor_root=factor_root)
     signals = SignalMaterializationService(cache_root=signal_root)
@@ -290,6 +298,7 @@ def _production_runtime(
             data_root=data_root,
             execution_lane=tasks.execution_lane,
             maximum_attempts=settings.experiment_maximum_attempts,
+            unified_inputs=unified_inputs,
         ),
     )
 
@@ -316,8 +325,10 @@ def create_app(
         raise ValueError("timing_scheduler_requires_an_explicit_service")
     if reader is None:
         from style_rotation.config.current_release import current_release_manifest
-        if current_release_manifest().system_version in {"0.25.0", "0.26.0"}:
+
+        if current_release_manifest().system_version in {"0.25.0", "0.26.0", "0.30.0"}:
             from style_rotation.runtime.application import compose_active
+
             return compose_active()
 
     project_root = Path(__file__).resolve().parents[3]
@@ -490,6 +501,7 @@ def create_app(
         },
     )
     from style_rotation.api.factor_catalog import factor_catalog_router
+
     app.include_router(factor_catalog_router())
     app.include_router(
         framework_router(
@@ -633,7 +645,8 @@ def create_app(
         request: Request, error: ProductionCurrentRefreshError
     ) -> JSONResponse:
         return error_response(
-            request, status_code=503,
+            request,
+            status_code=503,
             code=domain_error_code(error, fallback="production_refresh_unavailable"),
             message_key="conflict",
         )
@@ -662,7 +675,8 @@ def create_app(
     async def product_archive_error(request: Request, error: ProductArchiveError) -> JSONResponse:
         LOGGER.warning("Product archive rejected request_id=%s: %s", request_id(request), error)
         return error_response(
-            request, status_code=409,
+            request,
+            status_code=409,
             code="product_" + str(error).partition(":")[0],
             message_key="conflict",
         )
@@ -807,10 +821,18 @@ def create_app(
                 status_code=503,
                 detail={"code": "asset_pool_catalog_unavailable"},
             )
-        catalog = asset_pools.list_selectable_assets(
-            profile=profile,
-            activation_channel=activation_channel,
-        )
+        if getattr(getattr(app.state, "framework_sessions", None), "unified_inputs", False) is True:
+            from style_rotation.data.manual_selection import selectable_catalog
+
+            catalog = selectable_catalog(
+                app.state.framework_sessions.contexts._unified_assets,
+                asset_pools.resolve(profile=profile, activation_channel=activation_channel),
+            )
+        else:
+            catalog = asset_pools.list_selectable_assets(
+                profile=profile,
+                activation_channel=activation_channel,
+            )
         return CurrentAssetPoolSelectableCatalogResponse(
             context=context(),
             quality=QualitySummary(state="ok"),
@@ -843,10 +865,18 @@ def create_app(
                 status_code=503,
                 detail={"code": "asset_information_unavailable"},
             )
-        catalog = asset_pools.list_selectable_assets(
-            profile=profile,
-            activation_channel=activation_channel,
-        )
+        if getattr(getattr(app.state, "framework_sessions", None), "unified_inputs", False) is True:
+            from style_rotation.data.manual_selection import selectable_catalog
+
+            catalog = selectable_catalog(
+                app.state.framework_sessions.contexts._unified_assets,
+                asset_pools.resolve(profile=profile, activation_channel=activation_channel),
+            )
+        else:
+            catalog = asset_pools.list_selectable_assets(
+                profile=profile,
+                activation_channel=activation_channel,
+            )
         selected = next(
             (item for item in catalog.items if item.security_sid == security_sid),
             None,
@@ -1489,7 +1519,7 @@ def create_app(
             product_timing,
             require_read=require_timing_read,
             require_write=require_timing_write,
-            write_enabled=runtime_release.manifest.contract_version not in {"0.25.0", "0.26.0"},
+            write_enabled=runtime_release.manifest.contract_version not in {"0.25.0", "0.26.0", "0.30.0"},
         )
     )
 
@@ -1540,8 +1570,9 @@ def create_app(
                 )
             return FileResponse(static_dir / "index.html")
 
-    if runtime_release.manifest.contract_version in {"0.25.0", "0.26.0"}:
+    if runtime_release.manifest.contract_version in {"0.25.0", "0.26.0", "0.30.0"}:
         from style_rotation.api.release_routes import retire_legacy_writes
+
         retire_legacy_writes(
             app, retire_experiments=runtime_release.manifest.contract_version == "0.25.0"
         )

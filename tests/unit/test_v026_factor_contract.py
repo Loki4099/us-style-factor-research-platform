@@ -37,7 +37,7 @@ def test_candidate_is_self_contained_and_current_release_unchanged(registry):
     candidate = load_contract_release(CANDIDATE / "contract_release.v0.26.0.json")
     assert candidate.contract_version == "0.26.0"
     assert candidate.governance.freeze_status == "candidate_not_active"
-    assert validate_current_release_repository(ROOT).contract_version == "0.26.0"
+    assert validate_current_release_repository(ROOT).contract_version == "0.30.0"
     old = json.loads((ROOT / "v0.25/registries/factors.v0.25.0.json").read_text(encoding="utf-8"))
     new = json.loads((CANDIDATE / "registries/factors.v0.26.0.json").read_text(encoding="utf-8"))
     for key in (

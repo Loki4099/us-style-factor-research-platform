@@ -1,0 +1,658 @@
+{
+  "contract_kind": "products",
+  "contract_version": "0.30.0",
+  "deployment": {
+    "activation": "compare_and_swap_from_no_active_version_or_the_exact_previous_active_version",
+    "activation_permission": "user_controlled_and_never_blocked_by_quality_warnings",
+    "asset_selection_mapping": "research_all_pool_maps_to_bound_production_channel_current_membership_and_research_subset_maps_to_the_exact_security_sid_subset",
+    "current_input": "latest_active_production_head_resolved_and_pinned_per_decision_without_a_second_product_admission_gate",
+    "environment_compatibility": "production_scope_must_match_the_source_market_instrument_family_currency_and_calendar_environment",
+    "input_unavailability": "attempt_the_due_run_and_publish_no_new_recommendation_when_required_inputs_are_objectively_unavailable",
+    "lifecycle_states": [
+      "active",
+      "suspended"
+    ],
+    "production_binding": "exact_activation_channel_and_all_pool_or_security_sid_subset_are_frozen_per_product_version",
+    "research_input_substitution": "forbidden",
+    "retirement_command": "retired_means_verified_physical_purge_not_a_persisted_lifecycle_state",
+    "schedule_source": "union_of_explicit_framework_frequencies",
+    "usage_profile": "production_current"
+  },
+  "deployment_candidates": [
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P1_ACCEPTANCE_CANDIDATE",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "qlib.v0_9_7.OPEN0",
+          "qlib.v0_9_7.VSTD60",
+          "qlib.v0_9_7.RESI5",
+          "qlib.v0_9_7.CORR30",
+          "qlib.v0_9_7.CNTN5"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "monthly",
+        "model_family_key": "flat_equal_weight_mean",
+        "pool_key": "INDUSTRY6",
+        "security_allowlist": [
+          "cn:xshe:159909",
+          "cn:xshg:510150",
+          "cn:xshg:510160",
+          "cn:xshg:510230",
+          "cn:xshg:510410",
+          "cn:xshg:510660"
+        ],
+        "target_key": null,
+        "top_k": 2,
+        "training_preset_key": null
+      },
+      "product_key": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F0",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "industry_monthly::ew5::top2::TFS02_RAW_MARKET_NATR20::floor0",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.normalized_atr.w20",
+        "method_key": "market_expanding_q80_q60_f0"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "qlib.v0_9_7.OPEN0",
+          "qlib.v0_9_7.VSTD60",
+          "qlib.v0_9_7.RESI5"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "monthly",
+        "model_family_key": "flat_equal_weight_mean",
+        "pool_key": "INDUSTRY6",
+        "security_allowlist": [
+          "cn:xshe:159909",
+          "cn:xshg:510150",
+          "cn:xshg:510160",
+          "cn:xshg:510230",
+          "cn:xshg:510410",
+          "cn:xshg:510660"
+        ],
+        "target_key": null,
+        "top_k": 1,
+        "training_preset_key": null
+      },
+      "product_key": "CN_ETF_INDUSTRY_M_EW3_K1_BASE",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "industry_monthly.ew3.top1",
+      "timing": null
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "core.ppo_histogram.f12_s26_g9",
+          "qlib.v0_9_7.CNTD20",
+          "core.return_excess_kurtosis.w120",
+          "qlib.v0_9_7.KMID2",
+          "qlib.v0_9_7.VSUMD20",
+          "qlib.v0_9_7.CORD30",
+          "core.amihud_illiquidity.w20",
+          "qlib.v0_9_7.STD60"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "weekly",
+        "model_family_key": "ridge_cross_sectional_regression",
+        "pool_key": "STYLE9_PLUS_STAR1",
+        "security_allowlist": [
+          "cn:xshe:159915",
+          "cn:xshg:510050",
+          "cn:xshg:510300",
+          "cn:xshg:510500",
+          "cn:xshg:510880",
+          "cn:xshg:512040",
+          "cn:xshg:512100",
+          "cn:xshg:512260",
+          "cn:xshg:515910",
+          "cn:xshg:588000"
+        ],
+        "target_key": "forward_rank_h5",
+        "top_k": 1,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2"
+      },
+      "product_key": "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F0",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "style_weekly::ridge::top1::TFS02_RAW_MARKET_NATR20::floor0",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.normalized_atr.w20",
+        "method_key": "market_expanding_q80_q60_f0"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "core.ppo_histogram.f12_s26_g9",
+          "qlib.v0_9_7.CNTD20",
+          "core.return_excess_kurtosis.w120",
+          "qlib.v0_9_7.KMID2",
+          "qlib.v0_9_7.VSUMD20",
+          "qlib.v0_9_7.CORD30",
+          "core.amihud_illiquidity.w20",
+          "qlib.v0_9_7.STD60"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "weekly",
+        "model_family_key": "ridge_cross_sectional_regression",
+        "pool_key": "STYLE9_PLUS_STAR1",
+        "security_allowlist": [
+          "cn:xshe:159915",
+          "cn:xshg:510050",
+          "cn:xshg:510300",
+          "cn:xshg:510500",
+          "cn:xshg:510880",
+          "cn:xshg:512040",
+          "cn:xshg:512100",
+          "cn:xshg:512260",
+          "cn:xshg:515910",
+          "cn:xshg:588000"
+        ],
+        "target_key": "forward_rank_h5",
+        "top_k": 1,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2"
+      },
+      "product_key": "CN_ETF_STYLE_W_RIDGE_K1_NATR20_F50",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "style_weekly::ridge::top1::TFS02_RAW_MARKET_NATR20::floor0.5",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.normalized_atr.w20",
+        "method_key": "market_expanding_q80_q60_f50"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "core.ppo_histogram.f12_s26_g9",
+          "qlib.v0_9_7.CNTD20",
+          "core.return_excess_kurtosis.w120",
+          "qlib.v0_9_7.KMID2",
+          "qlib.v0_9_7.VSUMD20",
+          "qlib.v0_9_7.CORD30",
+          "core.amihud_illiquidity.w20",
+          "qlib.v0_9_7.STD60"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "weekly",
+        "model_family_key": "ridge_cross_sectional_regression",
+        "pool_key": "STYLE9_PLUS_STAR1",
+        "security_allowlist": [
+          "cn:xshe:159915",
+          "cn:xshg:510050",
+          "cn:xshg:510300",
+          "cn:xshg:510500",
+          "cn:xshg:510880",
+          "cn:xshg:512040",
+          "cn:xshg:512100",
+          "cn:xshg:512260",
+          "cn:xshg:515910",
+          "cn:xshg:588000"
+        ],
+        "target_key": "forward_rank_h5",
+        "top_k": 1,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2"
+      },
+      "product_key": "CN_ETF_STYLE_W_RIDGE_K1_AMIHUD20_F0",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "style_weekly::ridge::top1::TFS04_RAW_MARKET_AMIHUD20::floor0",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.amihud_illiquidity.w20",
+        "method_key": "market_expanding_q80_q60_f0"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "core.ppo_histogram.f12_s26_g9",
+          "qlib.v0_9_7.CNTD20",
+          "core.return_excess_kurtosis.w120",
+          "qlib.v0_9_7.KMID2",
+          "qlib.v0_9_7.VSUMD20",
+          "qlib.v0_9_7.CORD30",
+          "core.amihud_illiquidity.w20",
+          "qlib.v0_9_7.STD60"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "weekly",
+        "model_family_key": "ridge_cross_sectional_regression",
+        "pool_key": "STYLE9_PLUS_STAR1",
+        "security_allowlist": [
+          "cn:xshe:159915",
+          "cn:xshg:510050",
+          "cn:xshg:510300",
+          "cn:xshg:510500",
+          "cn:xshg:510880",
+          "cn:xshg:512040",
+          "cn:xshg:512100",
+          "cn:xshg:512260",
+          "cn:xshg:515910",
+          "cn:xshg:588000"
+        ],
+        "target_key": "forward_rank_h5",
+        "top_k": 1,
+        "training_preset_key": "expanding_daily_ridge_alpha1_standardized_v2"
+      },
+      "product_key": "CN_ETF_STYLE_W_RIDGE_K1_RV126_F0",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "style_weekly::ridge::top1::TFS01_RAW_MARKET_RV126::floor0",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.realized_volatility.w126",
+        "method_key": "market_expanding_q80_q60_f0"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "P2_SHADOW",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "qlib.v0_9_7.OPEN0",
+          "qlib.v0_9_7.VSTD60",
+          "qlib.v0_9_7.RESI5",
+          "qlib.v0_9_7.CORR30",
+          "qlib.v0_9_7.CNTN5"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "monthly",
+        "model_family_key": "flat_equal_weight_mean",
+        "pool_key": "INDUSTRY6",
+        "security_allowlist": [
+          "cn:xshe:159909",
+          "cn:xshg:510150",
+          "cn:xshg:510160",
+          "cn:xshg:510230",
+          "cn:xshg:510410",
+          "cn:xshg:510660"
+        ],
+        "target_key": null,
+        "top_k": 2,
+        "training_preset_key": null
+      },
+      "product_key": "CN_ETF_INDUSTRY_M_EW5_K2_NATR20_F50",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "industry_monthly::ew5::top2::TFS02_RAW_MARKET_NATR20::floor0.5",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.normalized_atr.w20",
+        "method_key": "market_expanding_q80_q60_f50"
+      }
+    },
+    {
+      "activation_policy": "replay_then_explicit_product_promotion",
+      "adaptive_direction": false,
+      "cost_bps_per_side": [
+        10,
+        20
+      ],
+      "deployment_grade": "RESEARCH_ONLY",
+      "parent": {
+        "asset_selection_mode": "all_pool",
+        "factor_definition_ids": [
+          "qlib.v0_9_7.OPEN0",
+          "qlib.v0_9_7.VSTD60",
+          "qlib.v0_9_7.RESI5",
+          "qlib.v0_9_7.CORR30",
+          "qlib.v0_9_7.CNTN5"
+        ],
+        "factor_transform": "cs_rank_centered",
+        "frequency": "monthly",
+        "model_family_key": "flat_equal_weight_mean",
+        "pool_key": "INDUSTRY6",
+        "security_allowlist": [
+          "cn:xshe:159909",
+          "cn:xshg:510150",
+          "cn:xshg:510160",
+          "cn:xshg:510230",
+          "cn:xshg:510410",
+          "cn:xshg:510660"
+        ],
+        "target_key": null,
+        "top_k": 3,
+        "training_preset_key": null
+      },
+      "product_key": "CN_ETF_INDUSTRY_M_EW5_K3_NATR20_F0",
+      "research_cutoff": "2026-08-27",
+      "source_strategy_key": "industry_monthly::ew5::top3::TFS02_RAW_MARKET_NATR20::floor0",
+      "timing": {
+        "anchor_security": "cn:xshg:510300",
+        "factor_definition_id": "core.normalized_atr.w20",
+        "method_key": "market_expanding_q80_q60_f0"
+      }
+    }
+  ],
+  "failure_policy": {
+    "failed_refresh_or_decision": "keep_the_last_successful_recommendation_visible_and_mark_it_carried_forward_degraded",
+    "head_replacement": "only_a_complete_contract_valid_recommendation_may_replace_the_current_head",
+    "no_prior_success": "recommendation_unavailable_never_fabricate_or_use_research_output",
+    "partial_publication": "forbidden",
+    "stale_model_fallback": "forbidden"
+  },
+  "framework_runtime": {
+    "configuration_schema": "migratory_bird.product_framework_configuration.v0.26",
+    "evidence": "both_costs_full_paths_targets_trades_holdings_metrics_models_and_lineage",
+    "execution": "shared_framework_target_engine_and_original_product_publication_transaction",
+    "input_binding": "investment_and_factor_owned_inputs_pinned_independently",
+    "retirement": "verified_archive_of_all_versions_then_unchanged_product_guard_and_dependency_order",
+    "substitution": "explicit_new_experiment_with_original_and_replacement_recorded_never_relabel_original"
+  },
+  "identity": {
+    "active_version_rule": "at_most_one_active_version_per_product",
+    "definition_identity": "stable_product_key",
+    "display_metadata_identity": "name_and_description_are_mutable_and_excluded_from_semantic_fingerprint",
+    "semantic_identity_fields": [
+      "stable_product_key",
+      "contract_release_sha256",
+      "product_research_evidence_fingerprint",
+      "research_asset_pool_revision_id",
+      "factor_definition_ids",
+      "signal_transformation_fingerprints",
+      "model_family_and_preset_keys",
+      "strategy_and_defense_preset_keys",
+      "decision_schedule_key",
+      "backtest_policy_key",
+      "market_execution_environment_key",
+      "benchmark_policy_key",
+      "research_asset_selection_identity",
+      "production_usage_profile_key",
+      "production_activation_channel",
+      "production_asset_selection_identity"
+    ],
+    "version_identity": "immutable_semantic_product_version_fingerprint",
+    "version_mutation": "forbidden_new_semantics_require_a_new_version"
+  },
+  "model_refresh": {
+    "deterministic_refresh": "no_fitted_state_required",
+    "persisted_state_dataset": {
+      "dataset_key": "product_model_state",
+      "required_fields": [
+        "product_model_state_id",
+        "product_version_id",
+        "model_member_id",
+        "decision_session",
+        "decision_cutoff_at",
+        "known_at",
+        "feature_schema_id",
+        "training_start",
+        "training_end",
+        "asset_pool_revision_id",
+        "state_payload_hash",
+        "state_payload_uri"
+      ],
+      "usage_profile": "production_current"
+    },
+    "state_publication": "immutable_and_published_atomically_with_the_recommendation_that_uses_it",
+    "supervised_refresh": "pinned_training_preset_on_each_due_framework_decision",
+    "supervised_state_required_contents": [
+      "model_family_key",
+      "hyperparameters",
+      "feature_schema_id",
+      "ordered_feature_names",
+      "preprocessing_state",
+      "coefficients_or_estimator_state",
+      "training_window_and_cutoff",
+      "exact_input_revision_ids",
+      "random_seed_if_applicable"
+    ],
+    "training_batch_retention": "ephemeral_until_the_atomic_recommendation_attempt_finishes",
+    "training_failure": "publish_no_state_and_no_recommendation_and_do_not_silently_reuse_a_prior_model"
+  },
+  "promotion": {
+    "branch_cohort": "exactly_one_framework_frequency_pair_with_both_required_cost_profiles",
+    "evidence_transfer": "copy_and_verify_never_retain_a_required_experiment_fk",
+    "experiment_after_success": "may_expire_without_affecting_the_product",
+    "idempotency": "same_product_version_fingerprint_reuses_the_same_version",
+    "membership_admission": "source_experiment_membership_evidence_and_warnings_are_preserved_without_product_requalification",
+    "quality_warning_permission": "warnings_are_copied_and_displayed_but_never_block_product_creation",
+    "recognized_reconstruction_warning_codes": [
+      "historical_membership_retrospective",
+      "retrospective_price_snapshot"
+    ],
+    "source": "completed_ephemeral_experiment_result_with_no_failed_branches",
+    "transaction": "atomically_create_product_version_and_product_owned_research_evidence",
+    "user_confirmation": "required",
+    "warning_propagation": "copy_all_source_quality_warnings_losslessly_into_product_evidence"
+  },
+  "recommendation": {
+    "allocation_semantics": "strategy_target_weights_including_defense_and_reserve_not_trade_quantities",
+    "candidate_population": "full_rankable_and_unrankable_production_population_with_explicit_missing_reasons",
+    "contents": [
+      "product_and_version_identity",
+      "exact_production_asset_pool_and_quality_gate",
+      "signal_transform_and_model_state_identity",
+      "decision_schedule_and_strategy_identity",
+      "full_candidate_scores_ranks_selection_and_target_weights",
+      "defense_and_reserve_targets",
+      "quality_warnings_and_recommendation_fingerprint"
+    ],
+    "current_price_semantics": "as_traded_close_may_be_joined_for_display_only_and_never_changes_the_recommendation",
+    "dataset": {
+      "dataset_key": "product_recommendation_snapshot",
+      "required_fields": [
+        "product_recommendation_id",
+        "product_version_id",
+        "decision_session",
+        "decision_cutoff_at",
+        "data_known_at",
+        "published_at",
+        "effective_session",
+        "asset_pool_revision_id",
+        "quality_gate_id",
+        "product_model_state_id",
+        "member_role",
+        "security_sid",
+        "reserve_balance_key",
+        "rank",
+        "score",
+        "selected",
+        "retained_by_buffer",
+        "target_weight",
+        "missing_reason",
+        "recommendation_fingerprint"
+      ],
+      "usage_profile": "production_current"
+    },
+    "publication": "append_only_immutable_snapshot_then_atomic_current_head_cas",
+    "quality_warning_permission": "warnings_are_visible_and_never_block_creation_activation_or_a_run_attempt",
+    "time_fields": [
+      "decision_session",
+      "decision_cutoff_at",
+      "data_known_at",
+      "published_at",
+      "effective_session"
+    ]
+  },
+  "research_evidence": {
+    "benchmark_identity_fields": [
+      "market_execution_environment_key",
+      "benchmark_policy_key",
+      "benchmark_subject_security_key",
+      "benchmark_dataset_revision_id"
+    ],
+    "benchmark_source": "source_market_execution_environment",
+    "dataset": {
+      "dataset_key": "product_research_evidence_daily",
+      "required_fields": [
+        "product_research_evidence_id",
+        "product_version_id",
+        "cost_profile_key",
+        "session_date",
+        "gross_nav",
+        "net_nav",
+        "benchmark_nav",
+        "gross_traded_fraction",
+        "one_way_turnover",
+        "transaction_cost_fraction"
+      ],
+      "usage_profile": "research_backtest"
+    },
+    "ownership": "product_owned_immutable_snapshot",
+    "product_page_source": "product_owned_evidence_only_never_recompute_or_read_expired_experiment_content",
+    "required_contents": [
+      "resolved_research_configuration",
+      "contract_release_sha256",
+      "exact_research_asset_pool_selection_and_dataset_revisions",
+      "factor_signal_model_strategy_schedule_and_market_environment_identities",
+      "daily_gross_net_and_benchmark_paths",
+      "transaction_cost_and_turnover_paths",
+      "result_metrics_and_evaluation_windows",
+      "quality_gate_results_and_permanent_warnings"
+    ],
+    "required_cost_profiles": [
+      "standard_10bps_per_side",
+      "stress_20bps_per_side"
+    ],
+    "source_experiment_identity": "audit_value_only_not_a_foreign_key_or_runtime_dependency"
+  },
+  "retention": {
+    "retained_while_product_exists": [
+      "product_definition_and_versions",
+      "product_owned_research_evidence",
+      "published_model_states",
+      "published_recommendations",
+      "deployment_state_and_current_head"
+    ],
+    "retirement_atomicity": "fail_closed_until_database_rows_objects_heads_and_product_owned_payloads_are_all_absent",
+    "retirement_recovery": "none_recreation_requires_a_new_promotion",
+    "retirement_scope": "definition_all_versions_evidence_model_states_recommendations_heads_and_product_owned_runtime_records",
+    "shared_upstream_data": "never_deleted_by_product_retirement_and_governed_by_shared_lineage_retention",
+    "transient_only": [
+      "experiment_draft_and_browser_state",
+      "model_training_matrix",
+      "intermediate_signal_and_score_working_sets",
+      "progress_events_retry_attempts_and_worker_logs"
+    ]
+  },
+  "runtime_identity_policy": {
+    "model_state_identity_fields": [
+      "product_version_id",
+      "model_member_id",
+      "feature_schema_id",
+      "training_start",
+      "training_end",
+      "decision_cutoff_at",
+      "asset_pool_revision_id",
+      "source_signal_dataset_id",
+      "state_payload_hash"
+    ],
+    "recommendation_identity_fields": [
+      "product_version_id",
+      "schedule_id",
+      "decision_session",
+      "asset_pool_revision_id",
+      "quality_gate_id",
+      "signal_transformation_fingerprint",
+      "product_model_state_id",
+      "strategy_identity",
+      "ordered_member_content"
+    ],
+    "semantic_hash_rule": "identity_hash_and_semantic_payload_use_identical_fields"
+  },
+  "schema_version": "v0.30.products.v1",
+  "scope": {
+    "broker_connectivity": "unsupported",
+    "current_analysis_scope": "derived_only_from_the_same_passed_production_inputs_and_published_recommendation",
+    "forbidden_capabilities": [
+      "broker_order_submission",
+      "fill_or_execution_accounting",
+      "actual_account_position_persistence",
+      "trade_quantity_recommendation"
+    ],
+    "persisted_output": "recommended_target_allocation_not_actual_account_position",
+    "service_mode": "advisory_target_allocation_only"
+  },
+  "timing_runtime": {
+    "catchup_policy": "ordered_sessions_stop_at_first_failure",
+    "concurrency": "immutable_version_and_compare_and_swap_head",
+    "history_origin": "explicit_immutable_start_session_independent_of_rolling_window",
+    "observation_schedule": "every_completed_legal_market_session",
+    "parent_evidence": "product_owned_snapshot_and_frozen_rotation_parent_configuration",
+    "parent_policy": "latest_legal_parent_target_until_next_parent_rebalance",
+    "production_inputs": "passed_refreshed_head_separate_anchor_selection_exact_factor_revision",
+    "publication": "daily_checkpoint_target_and_head_in_one_transaction",
+    "revision_policy": "append_only_consumed_history_corrections_require_explicit_rebuild",
+    "state_dataset": {
+      "dataset_key": "product_timing_daily_state",
+      "required_fields": [
+        "product_version_id",
+        "configuration_fingerprint",
+        "calendar_revision_id",
+        "decision_session",
+        "effective_session",
+        "checkpoint",
+        "observation_history_fingerprint",
+        "parent",
+        "asset_weights",
+        "cash_weight",
+        "risk_scalar",
+        "emit_target",
+        "target_identity",
+        "previous_record_fingerprint",
+        "production_input_lineage"
+      ],
+      "usage_profile": "production_current"
+    },
+    "storage_tables": [
+      "product.timing_configuration",
+      "product.timing_daily_state"
+    ],
+    "unchanged_state": "persist_observation_without_new_rebalance_intent"
+  }
+}

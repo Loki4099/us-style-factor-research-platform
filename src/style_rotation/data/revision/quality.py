@@ -184,6 +184,14 @@ def _assess_market_daily(
     identity_pairs = frame[["listing_sid", "security_sid"]].drop_duplicates()
     if identity_pairs.duplicated("listing_sid").any():
         findings.append(_finding("blocker", "listing_maps_to_multiple_securities"))
+    if "security_distribution_value" in frame:
+        noncash = pd.to_numeric(frame.security_distribution_value, errors="coerce")
+        malformed = frame.security_distribution_value.notna() & noncash.isna()
+        if malformed.any() or (noncash.dropna() < 0).any() or not np.isfinite(noncash.dropna()).all():
+            findings.append(_finding("blocker", "invalid_security_distribution_value"))
+        marked = frame.get("distribution_revision_id", pd.Series(None, index=frame.index)).notna()
+        if (noncash.fillna(0).gt(0) & ~marked).any():
+            findings.append(_finding("blocker", "security_distribution_evidence_missing"))
     provider_fields = [
         "open_provider_split_normalized",
         "high_provider_split_normalized",
@@ -209,26 +217,20 @@ def _assess_market_daily(
     if numeric.isna().any(axis=None) or not np.isfinite(numeric.to_numpy()).all():
         findings.append(_finding("blocker", "missing_or_nonfinite_market_value"))
         return
-    if (numeric[provider_fields + adjusted_fields + ["close_as_traded"]] <= 0).any(
-        axis=None
-    ):
+    if (numeric[provider_fields + adjusted_fields + ["close_as_traded"]] <= 0).any(axis=None):
         findings.append(_finding("blocker", "nonpositive_market_price"))
     if (numeric["volume_provider_split_normalized"] < 0).any():
         findings.append(_finding("blocker", "negative_volume"))
-    if (numeric[["cash_dividend", "capital_gain_distribution", "split_ratio"]] < 0).any(
-        axis=None
-    ):
+    if (numeric[["cash_dividend", "capital_gain_distribution", "split_ratio"]] < 0).any(axis=None):
         findings.append(_finding("blocker", "invalid_corporate_action_value"))
     for prefix, fields in (("provider", provider_fields), ("adjusted", adjusted_fields)):
         open_name, high_name, low_name, close_name = fields
         scale = numeric[fields].abs().max(axis=1).clip(lower=1.0)
         tolerance = scale * 1e-12
         invalid = (
-            numeric[high_name] + tolerance
-            < numeric[[open_name, close_name, low_name]].max(axis=1)
+            numeric[high_name] + tolerance < numeric[[open_name, close_name, low_name]].max(axis=1)
         ) | (
-            numeric[low_name] - tolerance
-            > numeric[[open_name, close_name, high_name]].min(axis=1)
+            numeric[low_name] - tolerance > numeric[[open_name, close_name, high_name]].min(axis=1)
         )
         if invalid.any():
             findings.append(_finding("blocker", f"{prefix}_ohlc_relation_invalid"))
@@ -245,6 +247,9 @@ def _assess_market_daily(
         listing = rows.sort_values("session_date", kind="mergesort")
         try:
             expected = calculate_total_return_ohlc(
+                base_session_is_anchor=True,
+                security_distribution_value=(listing["security_distribution_value"].fillna(0.0)
+                    if "security_distribution_value" in listing else None),
                 open_price=listing["open_provider_split_normalized"],
                 high_price=listing["high_provider_split_normalized"],
                 low_price=listing["low_provider_split_normalized"],

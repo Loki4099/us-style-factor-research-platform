@@ -25,9 +25,11 @@ from style_rotation.product.runtime import (
     _failure_code,
     _model_state_for_decision,
 )
+from style_rotation.runtime.task_policy import submit_measured
 from style_rotation.strategy.framework_runtime import (
     _due,
     build_framework_targets,
+    cross_sectional_eligible,
     daily_decision_calendar,
     eligible_subjects_on_session,
 )
@@ -39,6 +41,13 @@ if TYPE_CHECKING:
 def run_framework_due(
     service: ProductRecommendationService, binding: _ProductBinding
 ) -> ProductRecommendationRunResult:
+    from style_rotation.product.validity import record_invalidations, require_valid_product
+    from style_rotation.runtime.task_policy import CURRENT_GUARD, require_current
+
+    require_current()
+
+    record_invalidations(getattr(service, "_engine", None))
+    require_valid_product(getattr(service, "_engine", None), binding.product_version_id)
     sessions = service._framework_sessions
     if sessions is None:
         raise ProductRecommendationError("framework_product_runtime_unavailable")
@@ -53,7 +62,15 @@ def run_framework_due(
     if len(selection.frequency_pairs()) != 1:
         raise ProductRecommendationError("product_requires_one_frequency_combination")
     projection = (
-        window_projection(sessions, selection, profile="production_current")
+        window_projection(
+            sessions,
+            selection,
+            profile=(
+                "research_backtest"
+                if "execution_binding_fingerprint" in binding.configuration
+                else "production_current"
+            ),
+        )
         if isinstance(selection, FactorExperimentSelection)
         else selection
     )
@@ -61,27 +78,67 @@ def run_framework_due(
         projection.investment.activation_channel,
         *(s.activation_channel for b in projection.branches for s in b.signals.sources),
     }
-    if service._production_refresh is not None:
+    if service._production_refresh is not None and not getattr(
+        service, "_unified_framework_inputs", False
+    ):
         for channel in sorted(channels):
             service._production_refresh.ensure_current(channel)
     draft = FrameworkDraft(
         selection=selection,
         maximum_signal_age_days=int(cast(int, binding.configuration["maximum_signal_age_days"])),
     )
-    window, _, _ = sessions._resolve_window(draft, profile="production_current")
-    resolved = (
-        None
-        if isinstance(selection, FactorExperimentSelection)
-        else sessions.resolver.resolve(selection, window=window, profile="production_current")
-    )
-    context = (
-        sessions.resolver.resolve_investment(
-            selection.investment, window=window, profile="production_current"
+    engine = getattr(service, "_engine", None)
+    candidate = engine is not None and engine.url.database == "style_rotation_v030_candidate"
+    execution_profile = "production_current"
+    use_unified = getattr(service, "_unified_framework_inputs", False)
+    input_snapshot = None
+    if candidate:
+        from style_rotation.product.signal_inputs import signal_candidate_inputs as candidate_inputs
+
+        input_snapshot = candidate_inputs(
+            engine, unified=use_unified, configuration=binding.configuration
         )
-        if resolved is None
-        else resolved.investment
-    )
-    owned_data = data_service(sessions) if owned else None
+        if use_unified:
+            from style_rotation.product.signal_inputs import reusable_signal_run, signal_day
+
+            reusable = reusable_signal_run(engine, binding.product_version_id, input_snapshot)
+            if reusable is not None:
+                return service._completed_result(binding, reusable, reused=True)
+            # Signal preparation stops at its decision, valuation runs independently.
+            draft = draft.model_copy(update={"end": signal_day(binding.configuration)})
+    unified = None
+    if use_unified:
+        if not candidate:
+            raise ProductRecommendationError("unified_product_inputs_require_candidate")
+        from style_rotation.data.consumer_channels import canonical_selection
+        from style_rotation.experiment.unified_inputs import resolve_unified_framework_inputs
+
+        # Both consumers use the same complete admitted bundle. These channel
+        # names are compatibility aliases, not distinct research/production facts.
+        selection = type(selection).model_validate(
+            canonical_selection(selection.model_dump(mode="json"))
+        )
+        draft = draft.model_copy(update={"selection": selection})
+        execution_profile = "research_backtest"
+        unified = resolve_unified_framework_inputs(sessions, draft, profile=execution_profile)
+        window, context, resolved = unified.window, unified.context, unified.resolved
+        owned_data = unified.owned_data
+        unified.require_current(sessions)
+    else:
+        window, _, _ = sessions._resolve_window(draft, profile="production_current")
+        resolved = (
+            None
+            if isinstance(selection, FactorExperimentSelection)
+            else sessions.resolver.resolve(selection, window=window, profile="production_current")
+        )
+        context = (
+            sessions.resolver.resolve_investment(
+                selection.investment, window=window, profile="production_current"
+            )
+            if resolved is None
+            else resolved.investment
+        )
+        owned_data = data_service(sessions) if owned else None
     if len(context.market_keys) != 1 or context.market_keys[0] not in {"US", "CN"}:
         raise ProductRecommendationError("framework_product_calendar_market_unsupported")
     generator = (
@@ -102,15 +159,37 @@ def run_framework_due(
         raise ProductRecommendationError("product_due_period_is_not_available")
     decision = due[-1]
     run_id, reused = service._start_run(
-        binding, decision_session=decision, asset_pool_revision_id=context.asset_pool_revision_id
+        binding,
+        decision_session=decision,
+        asset_pool_revision_id=context.asset_pool_revision_id,
+        **(
+            {
+                "input_document": {
+                    "catalog": input_snapshot,
+                    "investment_context": context.run_context_id,
+                    "resolved_sources": resolved.fingerprint if resolved is not None else None,
+                    **({"unified": unified.document()} if unified is not None else {}),
+                }
+            }
+            if candidate
+            else {}
+        ),
     )
     if reused:
         return service._completed_result(binding, run_id, reused=True)
     try:
         # Use the same serial lane as experiments; the publication endpoint never
         # invents a backtest or reads a disposable result as a live recommendation.
-        prepared = sessions.lane.submit(
-            prepare_framework_execution,
+        guard = CURRENT_GUARD.get()
+
+        def guarded_prepare(*args, **kwargs):
+            if guard is not None and not guard():
+                raise ValueError("task_inputs_superseded")
+            return prepare_framework_execution(*args, **kwargs)
+
+        prepared = submit_measured(
+            sessions.lane,
+            guarded_prepare,
             selection,
             window=window,
             resolver=sessions.resolver,
@@ -120,10 +199,24 @@ def run_framework_due(
             maximum_signal_age=timedelta(days=draft.maximum_signal_age_days),
             resolved_inputs=resolved,
             owned_data=owned_data,
-            profile="production_current",
+            **(
+                {"owned_plan": unified.owned_plan, "input_snapshot": unified.snapshot}
+                if unified is not None
+                else {}
+            ),
+            profile=execution_profile,
         ).result()
+        require_current()
+        if (
+            candidate
+            and candidate_inputs(engine, unified=use_unified, configuration=binding.configuration)
+            != input_snapshot
+        ):
+            raise ProductRecommendationError("framework_product_inputs_changed_during_run")
         if prepared.investment.context.asset_pool_revision_id != context.asset_pool_revision_id:
             raise ProductRecommendationError("framework_product_inputs_changed_during_run")
+        if unified is not None:
+            unified.require_current(sessions)
         target = build_framework_targets(
             selection,
             prepared.investment,
@@ -165,10 +258,16 @@ def run_framework_due(
                 for r in rows.itertuples()
                 if pd.isna(r.score)
             }
+            selectable = cross_sectional_eligible(
+                prepared.investment, allocation.parent_decision_session, rows
+            )
+            missing_reasons.update(
+                {sid: "factor_history_not_ready" for sid in population - selectable}
+            )
             score_map = {
                 str(r.security_sid): float(r.score)
                 for r in rows.itertuples()
-                if pd.notna(r.score) and str(r.security_sid) in population
+                if pd.notna(r.score) and str(r.security_sid) in selectable
             }
         weights = dict(allocation.target.asset_weights)
         base_row = target.trace.loc[
@@ -194,6 +293,8 @@ def run_framework_due(
                 missing_reason=(
                     missing_reasons.get(sid, "score_unavailable")
                     if "cross_sectional" in prepared.scores and sid not in score_map
+                    else "not_selected_by_rank_or_buffer"
+                    if "cross_sectional" in prepared.scores and sid not in base_weights
                     else None
                 ),
             )
@@ -280,6 +381,9 @@ def run_framework_due(
             warning_codes=binding.warning_codes,
             members=tuple(sorted(members, key=lambda m: (m.member_role, m.member_key))),
         )
+        if unified is not None:
+            unified.require_current(sessions)
+        require_current()
         recommendation_id = service._persist_recommendation(
             binding,
             product_run_id=run_id,

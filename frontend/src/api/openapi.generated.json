@@ -129,6 +129,17 @@
             "title": "Bars",
             "type": "array"
           },
+          "input_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Fingerprint"
+          },
           "price_basis": {
             "default": "total_return_adjusted_close",
             "title": "Price Basis",
@@ -4454,7 +4465,8 @@
             "enum": [
               "not_activated",
               "active",
-              "suspended"
+              "suspended",
+              "invalidated"
             ],
             "title": "Lifecycle State",
             "type": "string"
@@ -9520,8 +9532,8 @@
   },
   "info": {
     "description": "The sole Asset Pool, Factor, Research Method, ephemeral Experiment and Product promotion interface.",
-    "title": "MigratoryBird-v0.26 Research API",
-    "version": "0.26.0"
+    "title": "MigratoryBird-v0.30 Research API",
+    "version": "0.30.0"
   },
   "openapi": "3.1.0",
   "paths": {

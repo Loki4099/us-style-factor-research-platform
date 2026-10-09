@@ -22,8 +22,10 @@ from style_rotation.experiment.execution_constraints import (
     build_execution_constraint_index,
     can_enter,
     can_exit,
+    can_value_holding,
     has_frozen_evidence,
     has_trade_restriction_evidence,
+    has_unknown_status_evidence,
     is_tradable,
 )
 from style_rotation.experiment.market_environment import require_market_execution_environment
@@ -94,6 +96,7 @@ class _SecurityPriceSeries:
     open_adj: np.ndarray
     close_adj: np.ndarray
     close_as_traded: np.ndarray | None
+    open_as_traded: np.ndarray | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,15 +403,24 @@ def _result_sessions(
     if frame.duplicated(["calendar_key", "session_date"]).any():
         raise BacktestRuntimeError("backtest_calendar_primary_key_is_duplicated")
     counts = frame.groupby("session_date", sort=True)["calendar_key"].nunique()
+    # Legacy contexts may carry an initial cash-only session before their first
+    # prediction. Preserve that baseline; holiday requests align to the admitted day.
+    baseline = context.window.requested_start
+    result_start = (
+        baseline
+        if baseline in counts.index and counts.loc[baseline] == len(context.calendar_keys)
+        else context.window.first_decision_session
+    )
     common = tuple(
         session
         for session, count in counts.items()
         if count == len(context.calendar_keys)
-        and context.window.requested_start <= session <= context.window.result_end_session
+        and result_start <= session <= context.window.result_end_session
     )
     if (
         not common
-        or common[0] != context.window.requested_start
+        or common[0] != result_start
+        or context.window.first_decision_session not in common
         or common[-1] != context.window.result_end_session
     ):
         raise BacktestRuntimeError("backtest_result_window_is_not_covered_by_calendar")
@@ -419,7 +431,7 @@ def _market_panel(frame: pd.DataFrame) -> _MarketPriceIndex:
     required = {"security_sid", "session_date", "open_adj", "close_adj"}
     if not required.issubset(frame.columns):
         raise BacktestRuntimeError("backtest_market_schema_is_incomplete")
-    optional = {"close_as_traded"} & set(frame.columns)
+    optional = {"close_as_traded", "open_as_traded"} & set(frame.columns)
     panel = frame.loc[:, sorted(required | optional)].copy()
     panel["security_sid"] = panel["security_sid"].astype(str)
     panel["session_date"] = pd.to_datetime(panel["session_date"], errors="raise").dt.normalize()
@@ -446,6 +458,16 @@ def _market_panel(frame: pd.DataFrame) -> _MarketPriceIndex:
             raise BacktestRuntimeError("backtest_market_security_session_is_duplicated")
     open_adj = panel["open_adj"].to_numpy(dtype=np.float64)
     close_adj = panel["close_adj"].to_numpy(dtype=np.float64)
+    # The fallback is an algebraic raw OHLC ratio for old canonical files;
+    # distribution-aware intake now stores the physical open explicitly.
+    open_as_traded = (
+        panel["open_as_traded"].to_numpy(dtype=np.float64) if "open_as_traded" in panel
+        else (open_adj / close_adj * panel["close_as_traded"].to_numpy(dtype=np.float64)
+              if "close_as_traded" in panel else None)
+    )
+    if open_as_traded is not None and "close_as_traded" in panel:
+        fallback = open_adj / close_adj * panel["close_as_traded"].to_numpy(dtype=np.float64)
+        open_as_traded = np.where(np.isfinite(open_as_traded), open_as_traded, fallback)
     close_as_traded = (
         panel["close_as_traded"].to_numpy(dtype=np.float64) if "close_as_traded" in panel else None
     )
@@ -460,6 +482,7 @@ def _market_panel(frame: pd.DataFrame) -> _MarketPriceIndex:
             session_days=session_days[start:end].copy(),
             open_adj=open_adj[start:end].copy(),
             close_adj=close_adj[start:end].copy(),
+            open_as_traded=(None if open_as_traded is None else open_as_traded[start:end].copy()),
             close_as_traded=(
                 None if close_as_traded is None else close_as_traded[start:end].copy()
             ),
@@ -504,6 +527,19 @@ def _simulate(
         assert strategy is not None
         target_id = strategy.target_dataset_id
     context_index = _index_context(context)
+    from style_rotation.experiment.distribution_accounting import (
+        events_for, open_entitlements, execution_target as distribution_target, close_entitlements,
+    )
+    distributions = events_for(context)
+    pending_distributions = ()
+    from style_rotation.experiment.cash_receivable import (
+        CashReceivable, applies as is_receivable, open_receivables, funded_target,
+    )
+    receivable_events = tuple(e for e in context.lifecycle_events if is_receivable(e))
+    pending_cash = ()
+    last_strategy_targets = {}
+    physical_price = lambda sid, day, field: _price(market, sid, day, field)
+    prior_physical_price = lambda sid, day, field: _price_on_or_before(market, sid, day, field)
     decision_by_execution = (
         {item.execution_session: item for item in strategy.decisions}
         if timing is None and strategy is not None
@@ -549,6 +585,15 @@ def _simulate(
         prior_gross = gross_nav
         prior_net = net_nav
         constraint_reasons: list[str] = []
+        unknown_held = tuple(
+            sid
+            for sid, weight in close_weights.items()
+            if weight > 0 and has_unknown_status_evidence(context_index, sid, session)
+        )
+        if unknown_held:
+            constraint_reasons.append("unverified_trading_status_orders_blocked")
+            if any(not _has_market_price(market, sid, session) for sid in unknown_held):
+                constraint_reasons.append("missing_price_last_valuation_carried")
         if previous_session is None:
             open_notionals: dict[str, float] = {}
             reserve_open = reserve_weight
@@ -557,9 +602,12 @@ def _simulate(
             for security_sid, weight in close_weights.items():
                 if weight <= 0:
                     continue
-                if _is_tradable(
-                    context, security_sid, session, index=context_index
-                ) and _has_market_price(market, security_sid, session):
+                if any(str(e.security_sid) == security_sid and e.effective_session == session
+                       for e in receivable_events):
+                    continue
+                if can_value_holding(context_index, security_sid, session) and _has_market_price(
+                    market, security_sid, session
+                ):
                     open_notionals[security_sid] = (
                         weight
                         * _price(market, security_sid, session, "open_adj")
@@ -576,7 +624,7 @@ def _simulate(
                     open_notionals[security_sid] = weight
                     constraint_reasons.append("removed_member_temporary_missing_market_bar")
                 else:
-                    _require_frozen_evidence(context, security_sid, session, index=context_index)
+                    _require_valuation_hold_evidence(context, security_sid, session, context_index)
                     open_notionals[security_sid] = weight
             reserve_factor, reserve_staleness, reserve_quality = reserve_by_end.get(
                 session,
@@ -586,7 +634,22 @@ def _simulate(
         if previous_session is None:
             reserve_staleness = None
             reserve_quality = "not_applicable"
-        overnight_factor = sum(open_notionals.values(), reserve_open)
+        if distributions or pending_distributions:
+            pending_distributions = open_entitlements(
+                events=distributions, session=session, previous_session=previous_session,
+                close_weights=close_weights, open_notionals=open_notionals,
+                pending=pending_distributions, price=physical_price, prior_price=prior_physical_price,
+            )
+        if receivable_events or pending_cash:
+            pending_cash, reserve_open = open_receivables(
+                events=receivable_events, pending=pending_cash, session=session,
+                close_weights=close_weights, open_notionals=open_notionals,
+                reserve_open=reserve_open,
+                prior_close=lambda sid, day: _price(market, sid, day, "close_as_traded"),
+                currency=settlement_currency,
+            )
+        receivable_open = sum(l.value for l in pending_cash)
+        overnight_factor = sum(open_notionals.values(), reserve_open + receivable_open)
         if not np.isfinite(overnight_factor) or overnight_factor <= 0:
             raise BacktestRuntimeError("backtest_overnight_factor_is_invalid")
         pretrade_weights = {
@@ -594,6 +657,7 @@ def _simulate(
             for security_sid, notional in open_notionals.items()
         }
         pretrade_reserve = reserve_open / overnight_factor
+        receivable_weight = receivable_open / overnight_factor
         new_strategy_decision = decision_by_execution.get(session)
         if new_strategy_decision is not None:
             # A new strategy target is the sole expiry event for every unfilled
@@ -611,6 +675,7 @@ def _simulate(
             pending_timing_decision = new_timing_decision
             latest_timing_decision = new_timing_decision
             target_risk_weight = float(1 - new_timing_decision.target.cash_weight)
+        executing_timing_decision = pending_timing_decision
         if pending_timing_decision is not None:
             target, shortfall_count, reasons = _timing_execution_target(
                 context=context,
@@ -652,6 +717,37 @@ def _simulate(
         else:
             target = None
         if target is not None:
+            last_strategy_targets = dict(target)
+        if pending_distributions:
+            intended_target = None if target is None else dict(target)
+            target, pending_distributions, distribution_reasons = distribution_target(
+                session=session, lots=pending_distributions, overnight_factor=overnight_factor,
+                pretrade_weights=pretrade_weights, target=target,
+                last_targets=last_strategy_targets,
+                can_sell=lambda sid, day: can_exit(context_index, sid, day)
+                    and _has_market_price(market, sid, day),
+            )
+            constraint_reasons.extend(distribution_reasons)
+            if intended_target is not None and any(
+                abs(target.get(sid, 0.0) - intended_target.get(sid, 0.0)) > 1e-12
+                for sid in set(target) | set(intended_target)
+            ):
+                # Unreceived rights may prevent both a sale and the buys it funds.
+                # Keep the original decision pending until legally executable.
+                if executing_timing_decision is not None:
+                    pending_timing_decision = executing_timing_decision
+                elif strategy_decision is not None:
+                    pending_strategy_decision = strategy_decision
+        target, funding_pending = funded_target(target, pretrade_weights, receivable_weight)
+        if funding_pending:
+            constraint_reasons.append("pending_cash_receivable_unavailable_for_purchase")
+            if executing_timing_decision is not None:
+                pending_timing_decision = executing_timing_decision
+            elif strategy_decision is not None:
+                pending_strategy_decision = strategy_decision
+        if pending_cash:
+            constraint_reasons.append("cash_receivable_pending_receipt")
+        if target is not None:
             all_sids = set(pretrade_weights) | set(target)
             changes = {
                 security_sid: target.get(security_sid, 0.0)
@@ -661,7 +757,7 @@ def _simulate(
             buys = sum(max(value, 0.0) for value in changes.values())
             sells = sum(max(-value, 0.0) for value in changes.values())
             gross_traded = buys + sells
-            target_reserve = 1.0 - sum(target.values())
+            target_reserve = 1.0 - sum(target.values()) - receivable_weight
             if target_reserve < -1e-12:
                 raise BacktestRuntimeError("backtest_target_budget_exceeds_one")
             target_reserve = max(0.0, target_reserve)
@@ -696,9 +792,9 @@ def _simulate(
         for security_sid, weight in posttrade_weights.items():
             if weight <= 0:
                 continue
-            if _is_tradable(
-                context, security_sid, session, index=context_index
-            ) and _has_market_price(market, security_sid, session):
+            if can_value_holding(context_index, security_sid, session) and _has_market_price(
+                market, security_sid, session
+            ):
                 close_notionals[security_sid] = (
                     weight
                     * _price(market, security_sid, session, "close_adj")
@@ -710,7 +806,7 @@ def _simulate(
                 close_notionals[security_sid] = weight
                 constraint_reasons.append("removed_member_temporary_missing_market_bar")
             else:
-                _require_frozen_evidence(context, security_sid, session, index=context_index)
+                _require_valuation_hold_evidence(context, security_sid, session, context_index)
                 close_notionals[security_sid] = weight
         close_notionals, posttrade_reserve, settled = _apply_lifecycle_settlements(
             context=context,
@@ -723,9 +819,14 @@ def _simulate(
         )
         if settled:
             constraint_reasons.append("lifecycle_settlement_applied")
-        intraday_factor = sum(close_notionals.values(), posttrade_reserve)
+        intraday_factor = sum(close_notionals.values(), posttrade_reserve + receivable_weight)
         if not np.isfinite(intraday_factor) or intraday_factor <= 0:
             raise BacktestRuntimeError("backtest_intraday_factor_is_invalid")
+        if pending_distributions:
+            pending_distributions = close_entitlements(
+                pending_distributions, session=session, overnight_factor=overnight_factor,
+                intraday_factor=intraday_factor, price=physical_price,
+            )
         gross_nav = prior_gross * overnight_factor * intraday_factor
         cost_fraction = gross_traded * rate
         if not 0 <= cost_fraction < 1:
@@ -738,7 +839,10 @@ def _simulate(
             for security_sid, notional in close_notionals.items()
         }
         reserve_weight = posttrade_reserve / intraday_factor
-        budget = sum(close_weights.values(), reserve_weight)
+        pending_cash = tuple(CashReceivable(l.event, l.value / overnight_factor / intraday_factor)
+                             for l in pending_cash)
+        cash_receivable_weight = sum(l.value for l in pending_cash)
+        budget = sum(close_weights.values(), reserve_weight + cash_receivable_weight)
         if not np.isclose(budget, 1.0, rtol=0.0, atol=1e-12):
             raise BacktestRuntimeError("backtest_close_weights_do_not_sum_to_one")
         for security_sid, weight in sorted(close_weights.items()):
@@ -785,6 +889,15 @@ def _simulate(
                 "reserve_rate_quality_status": reserve_quality,
             }
         )
+        if receivable_events:
+            path_rows[-1]["cash_receivable_weight"] = cash_receivable_weight
+            path_rows[-1]["cash_receivable_count"] = len(pending_cash)
+            path_rows[-1]["cash_receivable_details"] = [
+                dict(security_sid=str(l.event.security_sid), event_id=str(l.event.lifecycle_event_id),
+                     weight=l.value, receipt_session=str(l.event.settlement_session)
+                     if l.event.settlement_session else None) for l in pending_cash]
+        if context_index.unified:
+            path_rows[-1]["unknown_status_held_sids"] = "|".join(sorted(unknown_held)) or None
         if timing is not None:
             event = timing_by_close.get(session)
             path_rows[-1].update(
@@ -1090,7 +1203,9 @@ def _defense_execution_target(
             session,
         ):
             continue
-        _require_frozen_evidence(context, security_sid, session, index=context_index)
+        _require_trade_restriction_evidence(
+            context, security_sid, session, side="sell", index=context_index
+        )
     tradable = {
         security_sid: weight
         for security_sid, weight in pretrade_weights.items()
@@ -1155,6 +1270,16 @@ def _can_exit(
         raise BacktestRuntimeError(f"backtest_{error}") from error
 
 
+def _require_valuation_hold_evidence(context, security_sid, session, index):
+    # User-approved missing-input handling: retain the existing holding, make no
+    # trade, and preserve the last valuation until quotes/evidence resume. The
+    # daily path explicitly identifies every affected security. Never label the
+    # missing state as actual market suspension or issue new trading permission.
+    if has_unknown_status_evidence(index, security_sid, session):
+        return
+    _require_frozen_evidence(context, security_sid, session, index=index)
+
+
 def _require_frozen_evidence(
     context: ResolvedRunContext,
     security_sid: str,
@@ -1177,7 +1302,7 @@ def _require_trade_restriction_evidence(
     index: _BacktestContextIndex | None = None,
 ) -> None:
     lookup = index or _index_context(context)
-    if has_trade_restriction_evidence(lookup, security_sid, session):
+    if has_trade_restriction_evidence(lookup, security_sid, session, side=side):
         return
     raise BacktestRuntimeError(
         f"backtest_{side}_restriction_lacks_evidence:{security_sid}:{session}"
@@ -1453,6 +1578,8 @@ def _price_values(panel: _SecurityPriceSeries, field: str) -> np.ndarray:
         return panel.open_adj
     if field == "close_adj":
         return panel.close_adj
+    if field == "open_as_traded" and panel.open_as_traded is not None:
+        return panel.open_as_traded
     if field == "close_as_traded" and panel.close_as_traded is not None:
         return panel.close_as_traded
     raise BacktestRuntimeError("backtest_held_or_traded_security_price_is_invalid")
@@ -1542,6 +1669,11 @@ def _validate_holdings(
     observed = holdings.groupby("session_date")["close_weight"].sum()
     observed_by_session = path["session_date"].map(observed).fillna(0.0)
     expected_risk_weight = 1.0 - path["reserve_weight"].to_numpy(dtype=np.float64)
+    if "cash_receivable_weight" in path:
+        pending = path.cash_receivable_weight.to_numpy(dtype=np.float64)
+        if not np.isfinite(pending).all() or (pending < 0).any():
+            raise BacktestRuntimeError("backtest_receivable_weight_invalid")
+        expected_risk_weight -= pending
     if not np.allclose(
         observed_by_session.to_numpy(dtype=np.float64),
         expected_risk_weight,
@@ -1570,12 +1702,14 @@ class InvestmentBacktestResult:
 
     @property
     def result_fingerprint(self) -> str:
-        return sha256_hexdigest({
-            "schema": "migratory_bird.investment_backtest.v0.25",
-            "target_plan": self.target_plan.fingerprint,
-            "cost_profile": self.request.cost_profile_key,
-            "execution_policy": "exact_target_pending_retry_v1",
-        })
+        return sha256_hexdigest(
+            {
+                "schema": "migratory_bird.investment_backtest.v0.25",
+                "target_plan": self.target_plan.fingerprint,
+                "cost_profile": self.request.cost_profile_key,
+                "execution_policy": "exact_target_pending_retry_v1",
+            }
+        )
 
     @property
     def result_id(self) -> uuid.UUID:
